@@ -243,18 +243,29 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
       } catch {
         /* interior crop optional */
       }
-      // Recover bare digit from noisy raw like "(5)" when filters emptied text
+      // Recover bare digit from noisy raw like "(5)" when filters emptied text (R23)
       let textForLayout = best.text
       if (!textForLayout) {
-        const raw = String(best.rawApiText || '').replace(/\s+/g, ' ').trim()
-        const m = raw.match(/^[\s(]*(\d{1,3})[\s).,]*$/)
-        if (m) textForLayout = m[1]
+        const candidates = [
+          best.rawApiText,
+          best.beforeText,
+          best.afterText,
+          best.meanConfidence != null ? best.text : '',
+        ]
+        for (const cand of candidates) {
+          const raw = String(cand || '').replace(/\s+/g, ' ').trim()
+          const m = raw.match(/^[\s([{]*(\d{1,3})[\s)\]}.,]*$/)
+          if (m) {
+            textForLayout = m[1]
+            break
+          }
+        }
       }
       const rewritten = applySignLayoutToOcrText(textForLayout, layout)
       best = {
         ...best,
         signLayout: layout,
-        text: rewritten.applied ? rewritten.text : best.text,
+        text: rewritten.applied ? rewritten.text : best.text || (rewritten.applied ? rewritten.text : ''),
         signLayoutApplied: !!rewritten.applied,
       }
     }

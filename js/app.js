@@ -725,8 +725,13 @@ async function onShutter() {
     )
 
     const fullBoxes = mapBoxesToFullFrame(ocr.boxes, offset)
-    const opts = engineOptions(ocr.text)
-    const results = analyzeText(ocr.text, opts)
+  const opts = {
+    ...engineOptions(ocr.text),
+    // R23: rule-layer posted-digit promotion when red-circle layout found
+    signLayout: ocr.signLayout || null,
+    redCircleSign: !!ocr.signLayout?.found,
+  }
+  const results = analyzeText(ocr.text, opts)
     state.lastRawText = ocr.text
     state.lastBoxes = fullBoxes
     state.lastOcrMeta = {

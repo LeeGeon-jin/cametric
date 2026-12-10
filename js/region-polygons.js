@@ -1,7 +1,7 @@
 /**
- * R22: offline point-in-polygon for US / CA / UK (+ IE/MX as OTHER).
- * NE 10m admin-0 packed milli-degree delta rings — no 49°/Detroit/Niagara rect heuristics.
- * Overseas territories: see region-territories.js.
+ * R23: offline point-in-polygon for US / CA / UK (+ IE/MX as OTHER).
+ * NE 10m admin-0 packed milli-degree delta rings + OSM Blaine US patch.
+ * No 49°/Detroit/Niagara rect heuristics. Overseas territories: region-territories.js.
  */
 import { PACKED_REGION_POLYS } from './region-polygons-data.js'
 import { matchTerritory } from './region-territories.js'

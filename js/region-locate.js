@@ -317,8 +317,8 @@ export const REGION_CITY_FIXTURES = [
   { id: 'letterkenny', lat: 54.9539, lng: -7.7348, expect: 'OTHER' },
   { id: 'dundalk-ie', lat: 54.0, lng: -6.4167, expect: 'OTHER' },
   { id: 'point-roberts', lat: 48.99, lng: -123.065, expect: 'US' },
-  // NE 10m attributes Blaine city pin to CA (~130m of boundary); no 49° rect override (R22)
-  { id: 'blaine-wa', lat: 48.9937, lng: -122.7471, expect: 'CA' },
+  // R23: OSM Blaine city patch → US (NE 10m alone misattributes ~131m)
+  { id: 'blaine-wa', lat: 48.9937, lng: -122.7471, expect: 'US' },
   // Hawaii (state) still US; overseas territories via region-territories.js
   { id: 'honolulu', lat: 21.3069, lng: -157.8583, expect: 'US' },
   // R22 NE 10m must-pass (no rect heuristics)
@@ -328,6 +328,8 @@ export const REGION_CITY_FIXTURES = [
   { id: 'laval', lat: 45.606, lng: -73.712, expect: 'CA' },
   { id: 'windsor-u', lat: 42.304, lng: -83.066, expect: 'CA' },
   { id: 'sault-ste-marie-on', lat: 46.5219, lng: -84.3461, expect: 'CA' },
+  // R23: Sault grid sample (~130m) must stay CA after denser pack
+  { id: 'sault-grid', lat: 46.49, lng: -84.45, expect: 'CA' },
   { id: 'campobello', lat: 44.872, lng: -66.953, expect: 'CA' },
   { id: 'p48999-ca', lat: 48.999, lng: -108.099, expect: 'CA' },
   { id: 'el-paso', lat: 31.7619, lng: -106.485, expect: 'US' },

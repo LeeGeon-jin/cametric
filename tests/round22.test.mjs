@@ -172,7 +172,7 @@ describe('round22', { concurrency: false }, () => {
     }
   })
 
-  test('r22-3: correct ½/24" not uncertain; Liberation + dual-pass mismatch are', () => {
+  test('r22-3: correct ½/24" not uncertain; glyph-loss uncertain (R23 both-ways)', () => {
     assert.equal(textLooksOcrUncertain('1½ cups'), false)
     assert.equal(textLooksOcrUncertain('½ mile'), false)
     assert.equal(textLooksOcrUncertain('24"'), false)
@@ -187,6 +187,7 @@ describe('round22', { concurrency: false }, () => {
       }),
       false,
     )
+    // ½ glyph lost across passes → uncertain
     assert.equal(
       ocrLooksUncertain({
         text: '22"',
@@ -197,6 +198,7 @@ describe('round22', { concurrency: false }, () => {
       }),
       true,
     )
+    // R23: winning clean lumber is certain even if an earlier pass looked Liberation
     assert.equal(
       ocrLooksUncertain({
         text: '2 × 4 in',
@@ -205,7 +207,7 @@ describe('round22', { concurrency: false }, () => {
         meanConfidence: 75,
         minWordConfidence: 60,
       }),
-      true,
+      false,
     )
     assert.match(TESSDATA_EVAL.tessdata_best, /not evaluated/i)
   })

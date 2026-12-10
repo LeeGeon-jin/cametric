@@ -3054,13 +3054,33 @@ export function shouldUseSpeedLimitTable(text, hit, options = {}) {
   return false
 }
 
-/** R15: bare digits alone are never speed limits. */
-export function bareSpeedLimitEligible() {
-  return false
+/**
+ * R15 default: bare digits alone are never speed limits.
+ * R23: when a red-circle (or equivalent) sign layout was detected, bare posted digits
+ * must become LIMIT N at the rule layer so digits-read cannot yield empty results.
+ */
+export function bareSpeedLimitEligible(options = {}) {
+  return !!(options?.signLayout?.found || options?.redCircleSign || options?.forcePostedDigit)
+}
+
+/** Promote bare / paren OCR digits to LIMIT N when red-circle layout is known. */
+export function promotePostedDigitText(text, options = {}) {
+  const raw = String(text || '').trim()
+  if (!bareSpeedLimitEligible(options)) return raw
+  if (/\b(?:limit|speed\s*limit|max(?:imum)?\s+speed|mph)\b/i.test(raw)) return raw
+  const m = raw.replace(/^[([{]\s*/, '').replace(/\s*[)\]}.,]*$/, '').match(/^(\d{1,3})$/)
+  if (!m) return raw
+  const n = Number(m[1])
+  if (
+    ![5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100].includes(n)
+  ) {
+    return raw
+  }
+  return `LIMIT ${n}`
 }
 
 export function analyzeText(text, options = {}) {
-  text = normalizeOcrText(text)
+  text = promotePostedDigitText(normalizeOcrText(text), options)
   const base = detectUnits(text, { ...options, text })
   const packed = synthesizePackUnitPrices(base, text)
   const srcCfg = options.srcConfig || options.sourceCurrency || 'US'
@@ -3157,7 +3177,7 @@ export function analyzeText(text, options = {}) {
       const bareDollar = /(?<![A-Za-z])(?:\$|＄)/.test(raw) && !/[A-Za-z](?:\$|＄)/.test(raw)
       const barePound = /£/.test(raw) && !/\b(?:GBP|FKP|GIP|SHP)\b/i.test(raw)
       const bareYen = /[¥￥]/.test(raw)
-      // Only currencies that list bare `$` in symbolsForCurrency (not SGD S$ / HKD HK$ / …)
+      // R23: locked sources that list bare `$` (incl. SGD/HKD/TWD)
       const dollarLocks = new Set([
         'USD',
         'CAD',
@@ -3168,6 +3188,9 @@ export function analyzeText(text, options = {}) {
         'BMD',
         'BSD',
         'CVE',
+        'SGD',
+        'HKD',
+        'TWD',
       ])
       const poundLocks = new Set(['GBP', 'FKP', 'GIP', 'SHP'])
       const yenLocks = new Set(['JPY', 'CNY'])
