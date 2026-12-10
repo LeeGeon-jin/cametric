@@ -2,6 +2,8 @@
  * Camera stream, freeze frame, focal-box crop, overlay bboxes (PROMPT_SPEC §3.3–3.4).
  */
 
+import { objectContainRect } from './engine.js'
+
 export class CameraController {
   constructor({ video, overlay, frozenImg, focalBox, onError }) {
     this.video = video
@@ -11,6 +13,20 @@ export class CameraController {
     this.onError = onError || (() => {})
     this.stream = null
     this.frozen = false
+    this._contentSize = null
+  }
+
+  /** Intrinsic media size used for object-contain letterbox mapping. */
+  setContentSize(width, height) {
+    if (width > 0 && height > 0) this._contentSize = { width, height }
+  }
+
+  getContentSize() {
+    if (this._contentSize) return this._contentSize
+    if (this.video?.videoWidth) {
+      return { width: this.video.videoWidth, height: this.video.videoHeight }
+    }
+    return null
   }
 
   async start() {
@@ -83,7 +99,7 @@ export class CameraController {
   }
 
   /**
-   * Draw boxes in normalized 0–1 coords relative to the visible media element.
+   * Draw boxes in content-normalized 0–1 coords, mapped through object-contain letterboxing.
    */
   drawBBoxes(boxes = []) {
     if (!this.overlay) return
@@ -94,11 +110,18 @@ export class CameraController {
     ctx.clearRect(0, 0, w, h)
     ctx.lineWidth = Math.max(2, 2 * devicePixelRatio)
     ctx.font = `600 ${Math.round(13 * devicePixelRatio)}px ui-sans-serif, system-ui, sans-serif`
+
+    const content = this.getContentSize()
+    const lb =
+      content && content.width > 0 && content.height > 0
+        ? objectContainRect(w, h, content.width, content.height)
+        : { offsetX: 0, offsetY: 0, scale: 1, dispW: w, dispH: h }
+
     for (const box of boxes) {
-      const x = (box.x0 ?? 0) * w
-      const y = (box.y0 ?? 0) * h
-      const bw = Math.max(2, ((box.x1 ?? 0) - (box.x0 ?? 0)) * w)
-      const bh = Math.max(2, ((box.y1 ?? 0) - (box.y0 ?? 0)) * h)
+      const x = lb.offsetX + (box.x0 ?? 0) * lb.dispW
+      const y = lb.offsetY + (box.y0 ?? 0) * lb.dispH
+      const bw = Math.max(2, ((box.x1 ?? 0) - (box.x0 ?? 0)) * lb.dispW)
+      const bh = Math.max(2, ((box.y1 ?? 0) - (box.y0 ?? 0)) * lb.dispH)
       ctx.strokeStyle = 'rgba(96, 165, 250, 0.95)'
       ctx.fillStyle = 'rgba(59, 130, 246, 0.18)'
       ctx.fillRect(x, y, bw, bh)
@@ -113,6 +136,23 @@ export class CameraController {
         ctx.fillStyle = '#86efac'
         ctx.fillText(box.label, x + pad, ly - 4)
       }
+    }
+  }
+
+  /** Element-normalized (0–1) position for DOM bubbles, letterbox-aware. */
+  contentNormToElementNorm(nx, ny) {
+    const target =
+      this.frozen && this.frozenImg && !this.frozenImg.classList.contains('hidden')
+        ? this.frozenImg
+        : this.video
+    if (!target) return { x: nx, y: ny }
+    const rect = target.getBoundingClientRect()
+    const content = this.getContentSize()
+    if (!content || rect.width < 1 || rect.height < 1) return { x: nx, y: ny }
+    const lb = objectContainRect(rect.width, rect.height, content.width, content.height)
+    return {
+      x: (lb.offsetX + nx * lb.dispW) / rect.width,
+      y: (lb.offsetY + ny * lb.dispH) / rect.height,
     }
   }
 
@@ -186,6 +226,9 @@ export class CameraController {
       typeof canvasOrDataUrl === 'string'
         ? canvasOrDataUrl
         : canvasOrDataUrl.toDataURL('image/jpeg', 0.92)
+    if (canvasOrDataUrl && typeof canvasOrDataUrl !== 'string') {
+      this.setContentSize(canvasOrDataUrl.width, canvasOrDataUrl.height)
+    }
     if (this.video) this.video.classList.add('hidden')
     if (this.frozenImg) {
       this.frozenImg.src = url
