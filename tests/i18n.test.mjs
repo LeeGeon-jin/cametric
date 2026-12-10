@@ -15,10 +15,10 @@ const KEYS = Object.keys(
   JSON.parse(fs.readFileSync(path.join(i18nDir, 'en.json'), 'utf8')),
 ).sort()
 
-test('exactly 33 supported languages', () => {
-  assert.equal(SUPPORTED_LANGS.length, 33)
+test('exactly 34 supported languages', () => {
+  assert.equal(SUPPORTED_LANGS.length, 34)
   const files = fs.readdirSync(i18nDir).filter((f) => f.endsWith('.json'))
-  assert.equal(files.length, 33)
+  assert.equal(files.length, 34)
   for (const code of SUPPORTED_LANGS) {
     assert.ok(
       fs.existsSync(path.join(i18nDir, `${code}.json`)),
@@ -75,7 +75,15 @@ test('navigator.languages order preference', () => {
 })
 
 test('EU and SEA codes resolve', () => {
-  for (const code of ['de', 'pl', 'ga', 'mt', 'ko', 'th', 'vi', 'km', 'ms', 'id']) {
+  for (const code of ['de', 'pl', 'ga', 'mt', 'ko', 'th', 'vi', 'km', 'ms', 'id', 'fil']) {
     assert.equal(mapOneNavigatorLanguage(code), code)
   }
+})
+
+test('Filipino matches fil and tl', () => {
+  assert.equal(mapOneNavigatorLanguage('fil'), 'fil')
+  assert.equal(mapOneNavigatorLanguage('fil-PH'), 'fil')
+  assert.equal(mapOneNavigatorLanguage('tl'), 'fil')
+  assert.equal(mapOneNavigatorLanguage('tl-PH'), 'fil')
+  assert.equal(mapNavigatorLanguages(['tl-PH', 'en']), 'fil')
 })

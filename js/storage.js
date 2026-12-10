@@ -7,7 +7,7 @@ const DB_VERSION = 1
 const STORE = 'history'
 const PREF_KEY = 'cametric.prefs.v1'
 
-/** 33 UI languages — complete packs under i18n/*.json */
+/** 34 UI languages — complete packs under i18n/*.json */
 export const SUPPORTED_LANGS = [
   'en',
   'bg',
@@ -42,6 +42,7 @@ export const SUPPORTED_LANGS = [
   'km',
   'ms',
   'id',
+  'fil',
 ]
 
 function openDb() {
@@ -169,6 +170,9 @@ export function mapOneNavigatorLanguage(navLang) {
     return 'zh'
   }
 
+  // Filipino: fil and historical/alternate Tagalog tag tl
+  if (primaryOrFullIsFilipino(lower)) return 'fil'
+
   // Exact supported codes (case-insensitive primary)
   const primary = lower.split('-')[0]
   for (const code of SUPPORTED_LANGS) {
@@ -179,6 +183,11 @@ export function mapOneNavigatorLanguage(navLang) {
     if (code.toLowerCase() === primary) return code
   }
   return null
+}
+
+function primaryOrFullIsFilipino(lower) {
+  const primary = lower.split('-')[0]
+  return primary === 'fil' || primary === 'tl' || lower === 'fil' || lower === 'tl'
 }
 
 /**
