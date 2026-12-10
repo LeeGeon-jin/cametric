@@ -7,6 +7,44 @@ const DB_VERSION = 1
 const STORE = 'history'
 const PREF_KEY = 'cametric.prefs.v1'
 
+/** 34 UI languages — complete packs under i18n/*.json */
+export const SUPPORTED_LANGS = [
+  'en',
+  'bg',
+  'hr',
+  'cs',
+  'da',
+  'nl',
+  'et',
+  'fi',
+  'fr',
+  'de',
+  'el',
+  'hu',
+  'ga',
+  'it',
+  'lv',
+  'lt',
+  'mt',
+  'pl',
+  'pt',
+  'ro',
+  'sk',
+  'sl',
+  'es',
+  'sv',
+  'zh',
+  'zh-TW',
+  'ja',
+  'ko',
+  'th',
+  'vi',
+  'km',
+  'ms',
+  'id',
+  'fil',
+]
+
 function openDb() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION)
@@ -98,12 +136,80 @@ export function writePrefs(patch) {
   return next
 }
 
-export function mapNavigatorLanguage(navLang) {
-  const l = String(navLang || 'en').toLowerCase()
-  if (l.startsWith('zh')) return 'zh'
-  if (l.startsWith('ja')) return 'ja'
-  if (l.startsWith('es')) return 'es'
+/**
+ * Map one BCP-47 tag to a supported UI lang code, or null if unmatched.
+ * zh-TW / zh-HK / zh-MO / zh-Hant → Traditional (zh-TW)
+ * zh-CN / zh / zh-Hans → Simplified (zh)
+ */
+export function mapOneNavigatorLanguage(navLang) {
+  if (!navLang) return null
+  const raw = String(navLang).trim()
+  const lower = raw.toLowerCase().replace(/_/g, '-')
+
+  // Chinese variants first (exact region / script)
+  if (
+    lower === 'zh-tw' ||
+    lower === 'zh-hk' ||
+    lower === 'zh-mo' ||
+    lower.startsWith('zh-hant') ||
+    lower === 'zh-cht'
+  ) {
+    return 'zh-TW'
+  }
+  if (
+    lower === 'zh-cn' ||
+    lower === 'zh-sg' ||
+    lower.startsWith('zh-hans') ||
+    lower === 'zh-chs' ||
+    lower === 'zh'
+  ) {
+    return 'zh'
+  }
+  if (lower.startsWith('zh-')) {
+    // other zh-* default to Simplified unless clearly TW/HK already handled
+    return 'zh'
+  }
+
+  // Filipino: fil and historical/alternate Tagalog tag tl
+  if (primaryOrFullIsFilipino(lower)) return 'fil'
+
+  // Exact supported codes (case-insensitive primary)
+  const primary = lower.split('-')[0]
+  for (const code of SUPPORTED_LANGS) {
+    if (code.toLowerCase() === lower) return code
+  }
+  for (const code of SUPPORTED_LANGS) {
+    if (code.includes('-')) continue
+    if (code.toLowerCase() === primary) return code
+  }
+  return null
+}
+
+function primaryOrFullIsFilipino(lower) {
+  const primary = lower.split('-')[0]
+  return primary === 'fil' || primary === 'tl' || lower === 'fil' || lower === 'tl'
+}
+
+/**
+ * Walk navigator.languages (or a single language) → first supported match.
+ * Unmatched → English (default).
+ */
+export function mapNavigatorLanguages(languages) {
+  const list = Array.isArray(languages)
+    ? languages
+    : languages
+      ? [languages]
+      : []
+  for (const tag of list) {
+    const mapped = mapOneNavigatorLanguage(tag)
+    if (mapped && SUPPORTED_LANGS.includes(mapped)) return mapped
+  }
   return 'en'
+}
+
+/** @deprecated use mapNavigatorLanguages — kept for callers */
+export function mapNavigatorLanguage(navLang) {
+  return mapNavigatorLanguages(navLang ? [navLang] : [])
 }
 
 if (typeof window !== 'undefined') {
@@ -114,6 +220,9 @@ if (typeof window !== 'undefined') {
     readPrefs,
     writePrefs,
     mapNavigatorLanguage,
+    mapNavigatorLanguages,
+    mapOneNavigatorLanguage,
+    SUPPORTED_LANGS,
     defaultPrefs,
   }
 }
