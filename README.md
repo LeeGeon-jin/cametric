@@ -10,13 +10,13 @@ Spec: see [`PROMPT_SPEC.md`](./PROMPT_SPEC.md) (from Google AI Mode Q1–Q7).
 - On-device OCR (Tesseract): whitelist includes `€¢½¼¾…`; normalizes `Ib`/`Ibs`/`1b`→`lb` and `OZ`→`oz`; dual-pass contrast upsample; drops low-confidence / sanity-suspect readings (`2.500 lb`, absurd `215"`) instead of silent wrongs
 - Offline-capable Workbox service worker (models / CSS / JS cache-first; FX network-first)
 - **Region presets:** Auto (manual → currency hints in text → `navigator.languages` region tags such as `en-GB` → timezone) · US · UK · CA
-- **Scene presets:** baking / grocery / beverage / apparel / auto repair / weather / gas (nearby words also help AUTO)
+- **Scene / industry:** US/CA/UK only (same region gate as currency FX). Elsewhere the industry dropdown is hidden; only **explicit** imperial tokens convert (`12 oz`, `fl oz`, `gal`, `mph`, `°F`…) — no bare °/speed inference; `mph` stays precise (no limit table); `oz`→weight, `fl oz`/`gal`/`cup`→US customary. US/CA/UK keep AUTO industry + occasion infer.
 - Units: lb, oz / fl oz (beverage context), gal / pt / qt, cups (US cooking 236.59 ml · **FDA Nutrition Facts ≈240 ml** · UK/CA metric 250 ml), °F / bare °, mph / mpg (UK & CA use imperial gallon; **CA paint cans labeled “gallon” → US gal 3.785 L**), mi, sq ft, acre, psi, stone (+ `12 st 4 lb` merge), `7 lb 8 oz` merge, short/long/metric ton, hp, knots, bare inches (`12"`), clearance (`14'6"`), speed limits
 - **Explicit °C/°F always win** (`Oven 200°C` / `Oven 220C` stays °C). Bare oven °: **UK→°C**; CA ≤260→°C, ≥275→°F (`Roast 25 min at 400°` → 204.44 °C); US→°F. Thermostat/Fever ≥50 → °F. **Weather High/Low:** US→°F; CA/UK ≥50 → °F (`High 72°`), else °C (`High 5°`)
 - **Gas mark:** `Gas mark ½` / `Gas 4` / `GAS 6` → °C (**mark 3 = 160 °C**, standard UK gas mark table)
-- **US/UK speed limits:** posted mph→integer km/h table (5→8, 10→15, 15→25, 30→50, 70→110, …) **only** for posted-limit / sign contexts (`Speed limit`, bare `Max`/`Limit`/`MAXIMUM` N, zones, red-circle/square). Outside table → nearest 5. CA limits stay km/h. Wind/Gusts/Walk/Hurricane/`Max speed` and bare `30 mph` stay precise. Bare digits alone are never limits. Road-sign **miles→km** to 1 decimal (2→3.2; 5→`8.0`)
+- **US/UK speed limits:** posted mph→integer km/h table (5→8, 10→15, 15→25, 30→50, 70→110, …) for sign contexts (`Speed limit`, `MAX SPEED`, bare `Max`/`Limit`/`MAXIMUM` N, zones, red-circle/square, standalone `N MPH`). Outside table → nearest 5. CA limits stay km/h. Wind/Gusts/Walk/Hurricane/`Car max` stay precise. `Limit`/`Max` + unit or per/each/items/pack/customer/household ≠ limit. Already `km/h` never re-converts. Bare digits alone are never limits. Road-sign **miles→km** to 1 decimal (2→3.2; 5→`8.0`)
 - **ft vs Ft:** lowercase `ft` / `feet` is always length; Hungarian forint is capital `Ft` only (`1 990 Ft`; `990 Ft/kg` keeps `/kg`)
-- Ranges as spans (`1-2 cups`, `65-70°F`, `$2-$3/lb` → lower–upper, never a leading minus); thousands (`12,500 miles`); English `.` decimal; `de` `2.500,50`; `fr` space thousands (`2 500 lb` → `1 134 kg`); large near-integers drop spare decimals
+- Ranges as spans (`1-2 cups`, `65-70°F`, `$2-$3/lb` → lower–upper, never a leading minus); thousands (`12,500 miles`); English `.` decimal; `de`/`fr` `2.500 lb` → `1 134 kg` (English rejects ambiguous `2.500 lb`); `fr` space thousands (`2 500 lb`); large near-integers drop spare decimals
 - Price OCR: US/CA/UK auto keeps `$` / `US$` / `C$` / `CA$` / `£` / `p` / `¢` + ISO. **Short tokens never money** (`P` `D` `K` `L` `Q` `R` `Le` `MT` `Sr` `FG` `KM` `Br`…). `L`/`l` = litres (metric). Elsewhere: only after manual source currency; OFF → no currency bubbles
 - Cents / fractions / fr-CA: `99¢`, `79¢/lb`, `2½"`, `1½ cups`, `2,99 $/lb`; no cross-line pack merges (`$3.99/lb` + next-line `2 LB`)
 - Metric unit prices reuse distinctive symbols (`R$ 19,90/kg`, `¥500/kg`, `145.9p/litre`→£/L, `165.9 ¢/L`, `990 HUF/kg`, `99p/100g`) and keep the denominator after FX
@@ -164,8 +164,11 @@ Or open `index.html` behind HTTPS / localhost. Allow camera permission, align a 
 ## Tests
 
 ```bash
-node --test tests/*.mjs
+npm install   # installs playwright (dependency) + Chromium via postinstall
+npm test      # ensure-playwright then full Node test suite (incl. OCR harness)
 ```
+
+`playwright@1.49.1` is a runtime `dependency` (not only dev) so clean `npm ci` / production-style installs still get the module for `r15-ocr-playwright`. Browsers are fetched by `scripts/ensure-playwright.mjs` on `postinstall` and again at the start of `npm test` (no manual `npx playwright install` needed). Set `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` only if you intentionally skip browser fetch.
 
 ## License
 

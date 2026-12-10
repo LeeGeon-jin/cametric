@@ -37,6 +37,8 @@ async function runCase(label, text, opts, expect) {
   const ocr = await recognizeImage(canvas)
   const engineOpts = appEngineOptions({
     srcConfig: expect.region || 'US',
+    manualSrc: expect.region || 'US',
+    lang: 'en-US',
     sourceCurrencyConfig: 'OFF',
     currencyConfig: 'OFF',
     text: ocr.text,
@@ -47,6 +49,7 @@ async function runCase(label, text, opts, expect) {
     autoCurrencyRegion: true,
     targetCurrency: 'OFF',
     srcConfig: expect.region || 'US',
+    manualSrc: expect.region || 'US',
   })
   return {
     label,

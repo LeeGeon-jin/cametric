@@ -81,11 +81,9 @@ test('r14-b1: Limit/Max with weight units not speed; Max 7.5T is tonne', () => {
   assert.ok(
     analyzeText('Max 30 mph', { srcConfig: 'US' }).some((h) => h.label === '50 km/h'),
   )
-  // R15: Max speed / MAXIMUM SPEED → precise mph, not limit table
+  // R16: MAX SPEED / MAXIMUM SPEED → posted-limit table
   assert.ok(
-    analyzeText('MAX SPEED 70', { srcConfig: 'UK' }).some(
-      (h) => h.unit === 'mph' && /112\.7|112,7/.test(h.label),
-    ),
+    analyzeText('MAX SPEED 70', { srcConfig: 'UK', manualSrc: 'UK' }).some((h) => h.label === '110 km/h'),
   )
   assert.ok(analyzeText('Max 30', { srcConfig: 'US' }).some((h) => h.label === '50 km/h'))
   assert.ok(analyzeText('Limit 30', { srcConfig: 'US' }).some((h) => h.label === '50 km/h'))
@@ -160,18 +158,18 @@ test('r14-b6: $5-10 range; 99p/100g and 990 HUF/kg keep suffixes', () => {
   assert.ok(analyzeText('990 HUF/kg', us).some((h) => /\/kg/.test(h.label) && h.value === 990))
 })
 
-test('r14-b5: 320 layout — focal intact + results ≥3 lines + overlay ≥152', { timeout: 120000 }, () => {
+test('r14-b5: 320 layout — focal intact + results ≥3 lines + overlay ≥152 (Playwright)', { timeout: 120000 }, async () => {
   const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
   assert.match(css, /min-height:\s*152px/)
   assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*3\.6rem/)
   assert.match(css, /#focalBox[\s\S]*max-width:\s*calc\(100%/)
-
-  const chromePath = spawnSync('which', ['google-chrome'], { encoding: 'utf8' }).stdout.trim()
-  assert.ok(chromePath, 'google-chrome required')
-  const page = '/tmp/cametric-r14-layout.html'
-  fs.writeFileSync(
-    page,
-    `<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=320"/>
+  let chromium
+  try {
+    ;({ chromium } = await import('playwright'))
+  } catch (err) {
+    assert.fail('playwright missing: ' + err)
+  }
+  const html = `<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=320"/>
 <style>${css}
 html,body{margin:0;width:320px;height:568px}
 body{display:flex;flex-direction:column;background:#0f172a;color:#fff}
@@ -190,38 +188,40 @@ footer{flex-shrink:0;padding:6px}
   <li>8 km/h</li><li>3.2 km</li><li>£0.99</li>
 </ul></div></main>
 <footer><div style="min-height:3.75rem"></div></footer>
-<pre id="out"></pre>
-<script>
-  const f=document.getElementById('focalBox').getBoundingClientRect()
-  const r=document.getElementById('resultsPanel')
-  const lis=[...r.querySelectorAll('li')].map(li=>li.getBoundingClientRect())
-  const ov=document.getElementById('overlayContainer').getBoundingClientRect()
-  document.getElementById('out').textContent=JSON.stringify({
-    focalW:f.width,focalH:f.height,focalRight:f.right,viewportW:320,
-    resultH:r.getBoundingClientRect().height,
-    lineCount:lis.length,
-    overlayH:ov.height
+</body></html>`
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end(html)
   })
-</script></body></html>`,
-  )
-  const userData = fs.mkdtempSync('/tmp/cametric-chrome-r14-')
-  const dumped = spawnSync(
-    'bash',
-    [
-      '-lc',
-      `timeout 75 ${chromePath} --headless=new --disable-gpu --no-sandbox --disable-dev-shm-usage --allow-file-access-from-files --user-data-dir=${userData} --window-size=320,568 --virtual-time-budget=8000 --dump-dom file://${page} 2>/dev/null`,
-    ],
-    { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024, timeout: 120000 },
-  )
-  const dom = dumped.stdout || ''
-  const m = dom.match(/<pre id="out">([^<]+)<\/pre>/)
-  assert.ok(m, 'layout measure missing')
-  const json = JSON.parse(m[1])
-  assert.ok(json.focalRight <= 320 + 1, `focal clipped: ${json.focalRight}`)
-  assert.ok(json.focalW > 40 && json.focalH > 40, 'focal box missing')
-  assert.equal(json.lineCount, 3)
-  assert.ok(json.resultH >= 3 * 11 * 0.9, `results too short for 3 lines: ${json.resultH}`)
-  assert.ok(json.overlayH >= 152, `overlay ${json.overlayH} < 152`)
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const { port } = server.address()
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 568 } })
+    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' })
+    const json = await page.evaluate(() => {
+      const f = document.getElementById('focalBox').getBoundingClientRect()
+      const r = document.getElementById('resultsPanel')
+      const lis = [...r.querySelectorAll('li')].map((li) => li.getBoundingClientRect())
+      const ov = document.getElementById('overlayContainer').getBoundingClientRect()
+      return {
+        focalW: f.width,
+        focalH: f.height,
+        focalRight: f.right,
+        resultH: r.getBoundingClientRect().height,
+        lineCount: lis.length,
+        overlayH: ov.height,
+      }
+    })
+    assert.ok(json.focalRight <= 320 + 1, `focal clipped: ${json.focalRight}`)
+    assert.ok(json.focalW > 40 && json.focalH > 40, 'focal box missing')
+    assert.equal(json.lineCount, 3)
+    assert.ok(json.resultH >= 3 * 11 * 0.9, `results too short for 3 lines: ${json.resultH}`)
+    assert.ok(json.overlayH >= 152, `overlay ${json.overlayH} < 152`)
+  } finally {
+    await browser.close()
+    server.close()
+  }
 })
 
 test('r14-ocr-path: fake camera canvas → Tesseract → analyzeText (clean + degraded)', { timeout: 180000 }, async () => {
@@ -276,6 +276,8 @@ async function runCase(label, text, opts, expect) {
   const ocr = await recognizeImage(canvas)
   const engineOpts = appEngineOptions({
     srcConfig: expect.region || 'US',
+    manualSrc: expect.region || 'US',
+    lang: 'en-US',
     sourceCurrencyConfig: 'OFF',
     currencyConfig: 'OFF',
     text: ocr.text,
@@ -286,6 +288,7 @@ async function runCase(label, text, opts, expect) {
     autoCurrencyRegion: true,
     targetCurrency: 'OFF',
     srcConfig: expect.region || 'US',
+    manualSrc: expect.region || 'US',
   })
   return {
     label,

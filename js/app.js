@@ -16,6 +16,7 @@ import {
   resolveBubbleLayout,
   resolveFxSourceOptions,
   sourceCurrency,
+  isUscaukContext,
 } from './engine.js'
 import { appEngineOptions } from './app-engine-options.js'
 import { formatFxStatusMessage as formatFxStatusMessagePure } from './fx-status.js'
@@ -46,10 +47,43 @@ const state = {
 
 const $ = (id) => document.getElementById(id)
 
+function gateOptionsForUi(text = '') {
+  const prefs = readPrefs()
+  const manualSrc = $('srcConfig')?.value || prefs.srcConfig || 'AUTO'
+  const srcConfig = resolvedSrcConfig(text || state.lastRawText || '')
+  const lang = state.lang || prefs.lang || 'en'
+  const languages =
+    (typeof navigator !== 'undefined' && navigator.languages && [...navigator.languages]) ||
+    (typeof navigator !== 'undefined' && navigator.language ? [navigator.language] : [])
+  const timeZone =
+    (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || ''
+  return { srcConfig, manualSrc, lang, languages, timeZone }
+}
+
+/** R16: industry UI only for US/CA/UK; elsewhere hidden and prefs ignored. */
 function industryFromSrc() {
+  if (!isUscaukContext(gateOptionsForUi())) return 'off'
   const industryEl = $('industryMode')
   if (industryEl && industryEl.value) return industryEl.value
   return 'auto'
+}
+
+function syncIndustryVisibility() {
+  const wrap = $('industryControls')
+  const sel = $('industryMode')
+  const show = isUscaukContext(gateOptionsForUi())
+  if (wrap) {
+    wrap.classList.toggle('hidden', !show)
+    wrap.setAttribute('aria-hidden', show ? 'false' : 'true')
+  }
+  if (sel) {
+    sel.disabled = !show
+    if (show) {
+      const prefs = readPrefs()
+      const keep = sel.value && sel.value !== 'off' ? sel.value : prefs.industryMode || 'auto'
+      sel.value = keep === 'off' ? 'auto' : keep
+    }
+  }
 }
 
 function currencyLocale() {
@@ -656,9 +690,11 @@ function bindPrefs() {
   populateSourceCurrencySelect(prefs.sourceCurrencyConfig || 'OFF')
   if ($('industryMode')) $('industryMode').value = prefs.industryMode || 'auto'
   if ($('langSelect')) $('langSelect').value = lang
+  syncIndustryVisibility()
 
   $('srcConfig')?.addEventListener('change', (e) => {
     writePrefs({ srcConfig: e.target.value })
+    syncIndustryVisibility()
   })
   $('currencyConfig')?.addEventListener('change', (e) => {
     writePrefs({ currencyConfig: e.target.value })
@@ -679,12 +715,15 @@ function bindPrefs() {
     updateFxTimeLabel(state.fx)
   })
   $('industryMode')?.addEventListener('change', (e) => {
+    // R16: only persist industry while US/CA/UK UI is visible
+    if (!isUscaukContext(gateOptionsForUi())) return
     writePrefs({ industryMode: e.target.value })
   })
   $('langSelect')?.addEventListener('change', async (e) => {
     const next = e.target.value
     writePrefs({ lang: next, langManual: true, langMigratedV2: true })
     await loadI18n(next) // applyI18n → refreshDynamicUiAfterLang
+    syncIndustryVisibility()
   })
 
   return lang

@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'path'
+import http from 'node:http'
 import { fileURLToPath } from 'node:url'
-import { spawnSync } from 'node:child_process'
 import {
   analyzeText,
   convertSpeedLimitMph,
@@ -76,8 +76,8 @@ test('r13-speed-low: 5/10/15 + US square + UK red-circle (R15: no bare digits)',
       `${raw} (${region}) → ${expect}: ${JSON.stringify(hits.map((h) => h.label))}`,
     )
   }
-  // Bare mph stays precise (not table)
-  assert.ok(analyzeText('10 MPH', { srcConfig: 'US' }).some((h) => /16\.09|16,09/.test(h.label)))
+  // R16: standalone N MPH uses the posted-limit table
+  assert.ok(analyzeText('10 MPH', { srcConfig: 'US', manualSrc: 'US' }).some((h) => h.label === '15 km/h'))
 })
 
 test('r13-2: UK bare pence; exclude video res and p. refs', () => {
@@ -310,85 +310,44 @@ test('r13-select-short: collapsed option text is ISO code', async () => {
   assert.match(opt.textContent, /Solomon/)
 })
 
-test('r13-4: 320×568 overlay height ≥152px with results (Chrome)', async () => {
-  const chromePath = spawnSync('which', ['google-chrome'], { encoding: 'utf8' }).stdout.trim()
-  assert.ok(chromePath, 'google-chrome required')
-
-  // Inline the live overlay rules from styles.css (320 media) — real browser measure, no network.
+test('r13-4: 320×568 overlay height ≥152px with results (Playwright, no dump-dom)', { timeout: 120000 }, async () => {
   const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
   assert.match(css, /min-height:\s*152px/)
   assert.match(css, /@media \(max-width:\s*400px\)/)
-
-  const measurePage = '/tmp/cametric-r13-overlay.html'
-  fs.writeFileSync(
-    measurePage,
-    `<!doctype html>
-<html><head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=320, initial-scale=1" />
-<style>
-${css}
-html, body { margin: 0; width: 320px; height: 568px; overflow: hidden; }
-body { display: flex; flex-direction: column; background: #0f172a; }
-#viewport { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; background: #000; }
-#stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-#overlayContainer { position: absolute; left: 0; right: 0; /* top/bottom/min-height from styles.css */ }
-#resultsPanel.has-results { display: block; flex-shrink: 0; max-height: 12vh; overflow: auto; border-top: 1px solid #334155; padding: 8px; }
-footer { flex-shrink: 0; border-top: 1px solid #334155; padding: 6px; }
-</style>
-</head>
-<body>
+  let chromium
+  try {
+    ;({ chromium } = await import('playwright'))
+  } catch (err) {
+    assert.fail('playwright missing: ' + err)
+  }
+  const html = `<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=320"/>
+<style>${css}
+html,body{margin:0;width:320px;height:568px;overflow:hidden}
+body{display:flex;flex-direction:column;background:#0f172a}
+#viewport{flex:1;min-height:0;display:flex;flex-direction:column;position:relative;background:#000}
+#stage{position:relative;flex:1;min-height:0;overflow:hidden}
+#overlayContainer{position:absolute;left:0;right:0}
+#resultsPanel.has-results{display:block;flex-shrink:0;overflow:auto;border-top:1px solid #334155;padding:8px}
+footer{flex-shrink:0;border-top:1px solid #334155;padding:6px}
+</style></head><body>
 <header style="height:48px;flex-shrink:0"></header>
-<main id="viewport">
-  <div id="stage">
-    <div id="overlayContainer"></div>
-  </div>
-  <div id="resultsPanel" class="has-results"><ul><li>8 km/h</li><li>3.2 km</li><li>£0.99</li></ul></div>
-</main>
-<footer>
-  <div style="min-height:3.75rem"></div>
-  <div id="currencyPairRow"><select><option>OFF · target</option></select></div>
-</footer>
-<pre id="out"></pre>
-<script>
-  const ov = document.getElementById('overlayContainer')
-  const r = ov.getBoundingClientRect()
-  document.getElementById('out').textContent = JSON.stringify({
-    height: r.height, width: r.width, top: r.top, bottom: r.bottom,
-    minH: getComputedStyle(ov).minHeight
+<main id="viewport"><div id="stage"><div id="overlayContainer"></div></div>
+<div id="resultsPanel" class="has-results"><ul><li>8 km/h</li><li>3.2 km</li><li>£0.99</li></ul></div></main>
+<footer><div style="min-height:3.75rem"></div></footer></body></html>`
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end(html)
   })
-</script>
-</body></html>`,
-  )
-
-  const userData = fs.mkdtempSync('/tmp/cametric-chrome-')
-  const cmd = [
-    'timeout',
-    '75',
-    chromePath,
-    '--headless=new',
-    '--disable-gpu',
-    '--no-sandbox',
-    '--disable-dev-shm-usage',
-    '--allow-file-access-from-files',
-    `--user-data-dir=${userData}`,
-    '--window-size=320,568',
-    '--virtual-time-budget=8000',
-    '--dump-dom',
-    `file://${measurePage}`,
-  ].join(' ')
-  const dumped = spawnSync('bash', ['-lc', `${cmd} 2>/dev/null`], {
-    encoding: 'utf8',
-    maxBuffer: 10 * 1024 * 1024,
-    timeout: 120000,
-  })
-  assert.ok(
-    dumped.status === 0 || (dumped.stdout || '').includes('"height"'),
-    `chrome failed status=${dumped.status} err=${dumped.error || ''} out=${(dumped.stdout || '').slice(0, 200)}`,
-  )
-  const dom = dumped.stdout || ''
-  const m = dom.match(/<pre id="out">([^<]+)<\/pre>/)
-  assert.ok(m, 'overlay measure JSON missing: ' + dom.slice(0, 500))
-  const json = JSON.parse(m[1])
-  assert.ok(json.height >= 152, `overlay height ${json.height} < 152 at 320×568 with results`)
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const { port } = server.address()
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 568 } })
+    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' })
+    const height = await page.evaluate(() => document.getElementById('overlayContainer').getBoundingClientRect().height)
+    assert.ok(height >= 152, `overlay height ${height} < 152 at 320×568 with results`)
+  } finally {
+    await browser.close()
+    server.close()
+  }
 })

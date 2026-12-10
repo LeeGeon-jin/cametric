@@ -36,11 +36,19 @@ async function run(label, text, paintOpts, expect) {
   const canvas = paintText(text, paintOpts)
   const ocr = await recognizeImage(canvas)
   const hits = analyzeText(ocr.text, {
-    ...appEngineOptions({ srcConfig: expect.region || 'US', sourceCurrencyConfig: 'OFF', currencyConfig: 'OFF', text: ocr.text }),
+    ...appEngineOptions({
+      srcConfig: expect.region || 'US',
+      manualSrc: expect.region || 'US',
+      lang: 'en-US',
+      sourceCurrencyConfig: 'OFF',
+      currencyConfig: 'OFF',
+      text: ocr.text,
+    }),
     includeCurrencyHits: true,
     autoCurrencyRegion: true,
     targetCurrency: 'OFF',
     srcConfig: expect.region || 'US',
+    manualSrc: expect.region || 'US',
   })
   return {
     label,
