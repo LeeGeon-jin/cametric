@@ -2,6 +2,30 @@
  * CAMetric conversion + detection engine (PROMPT_SPEC / Q6–Q7 + fix-11).
  */
 
+import {
+  LANG_REGION_CURRENCIES,
+  CURRENCY_META,
+  TARGET_FX_CURRENCIES,
+  FX_REQUIRED_TARGETS,
+  CURRENCY_SYMBOLS,
+  getCurrencySymbol,
+  currencyOptionLabel,
+  disambiguateCurrencySymbol,
+  buildCurrencyDetectionRules,
+} from './currencies.js'
+
+export {
+  LANG_REGION_CURRENCIES,
+  CURRENCY_META,
+  TARGET_FX_CURRENCIES,
+  FX_REQUIRED_TARGETS,
+  CURRENCY_SYMBOLS,
+  getCurrencySymbol,
+  currencyOptionLabel,
+  disambiguateCurrencySymbol,
+  buildCurrencyDetectionRules,
+}
+
 export const LB_KG = 0.45359237
 export const OZ_G = 28.349523125
 export const FL_OZ_ML = 29.5735295625
@@ -44,19 +68,6 @@ export const FX_API_FALLBACKS = [
 
 /** Daily FX cache (~24h). */
 export const FX_STALE_MS = 24 * 60 * 60 * 1000
-export const FX_REQUIRED_TARGETS = ['CNY', 'JPY', 'EUR', 'TWD']
-
-export const CURRENCY_SYMBOLS = {
-  OFF: '',
-  CNY: '￥',
-  JPY: '¥',
-  EUR: '€',
-  TWD: 'NT$',
-  USD: '$',
-  GBP: '£',
-  CAD: 'CA$',
-  AUD: 'A$',
-}
 
 /** US men's shoe → EU / CN (no US+33 hack). */
 export const US_MEN_SHOE_EU = {
@@ -117,10 +128,6 @@ export const US_DRESS_SIZE = {
   12: { cn: 185, band: 'XL' },
   14: { cn: 190, band: 'XL' },
   16: { cn: 195, band: 'XXL' },
-}
-
-export function getCurrencySymbol(code) {
-  return CURRENCY_SYMBOLS[code] || code || ''
 }
 
 export function formatNumber(n, digits) {
@@ -623,42 +630,7 @@ export const DETECTION_RULES = [
     regex:
       /(?:(?:USD|US\$|GBP)\s*|[£$]\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:fl\.?\s*ozs?\.?|fluid\s*ounces?|flozs?)\b/gi,
   },
-  {
-    kind: 'currency',
-    unit: 'EUR',
-    sourceHint: 'EUR',
-    regex: /(?:€\s*|EUR\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
-  },
-  {
-    kind: 'currency',
-    unit: 'JPY',
-    sourceHint: 'JPY',
-    regex: /(?:¥\s*|JPY\s*|円\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
-  },
-  {
-    kind: 'currency',
-    unit: 'CAD',
-    sourceHint: 'CAD',
-    regex: /(?:CA\$\s*|C\$\s*|CAD\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
-  },
-  {
-    kind: 'currency',
-    unit: 'AUD',
-    sourceHint: 'AUD',
-    regex: /(?:A\$\s*|AU\$\s*|AUD\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
-  },
-  {
-    kind: 'currency',
-    unit: 'GBP',
-    sourceHint: 'GBP',
-    regex: /(?:GBP\s*|£\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
-  },
-  {
-    kind: 'currency',
-    unit: 'USD',
-    sourceHint: 'USD',
-    regex: /(?:(?:USD|US\$)\s*|\$\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
-  },
+  ...buildCurrencyDetectionRules(),
   {
     kind: 'unit',
     unit: 'fahrenheit',
@@ -1135,15 +1107,18 @@ export async function fetchFxRates({ force = false, maxAgeMs = FX_STALE_MS } = {
       const data = await res.json()
       const normalized = normalizeFxPayload(data, url)
       if (!normalized) throw new Error('FX payload missing rates')
-      // Prefer sources that cover required UI targets (esp. TWD).
+      // Prefer sources covering all language-table currencies; keep trying if incomplete.
       const missing = FX_REQUIRED_TARGETS.filter((c) => !Number.isFinite(normalized.rates[c]))
       if (missing.length) {
-        bestPartial = { ...normalized, missing }
-        // Keep trying for a fuller table (er-api has TWD; frankfurter does not).
-        if (missing.includes('TWD')) {
-          lastError = new Error(`FX missing ${missing.join(',')}`)
-          continue
+        if (
+          !bestPartial ||
+          missing.length < (bestPartial.missing?.length ?? Infinity)
+        ) {
+          bestPartial = { ...normalized, missing }
         }
+        lastError = new Error(`FX missing ${missing.slice(0, 8).join(',')}`)
+        // Continue — primary er-api usually covers the full set.
+        continue
       }
       if (typeof localStorage !== 'undefined') {
         const entry = writeFxCache({
@@ -1320,15 +1295,37 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
 /**
  * Explicit $ / £ / USD / GBP in the hit override srcConfig region FX base.
  */
-export function fxBaseFromHit(hit, fallbackSource = 'USD') {
+export function fxBaseFromHit(hit, fallbackSource = 'USD', options = {}) {
   const hint = hit?.sourceHint || hit?.unit
-  if (hint && CURRENCY_SYMBOLS[hint] != null && hint !== 'OFF') return hint
   const raw = String(hit?.raw || '')
+  const text = options.text || raw
+  const ctx = {
+    text,
+    lang: options.lang,
+    srcConfig: options.srcConfig || options.sourceCurrency,
+  }
+  // Distinctive prefixes / symbols first
+  const fromRaw = disambiguateCurrencySymbol(
+    raw.match(
+      /HK\$|NT\$|R\$|S\$|S\/|CA\$|C\$|AU\$|A\$|NZ\$|MX\$|MOP\$|₹|₩|₫|₱|₺|₴|zł|Kč|₽|฿|៛|₸|€|£|￥|¥|RM|Rp|лв|lei|Ft|kr\.?|(?<![A-Za-z])R(?=\s)|\$(?!\s)/i,
+    )?.[0] || hint,
+    ctx,
+  )
+  if (fromRaw) return fromRaw
+  if (hint && CURRENCY_SYMBOLS[hint] != null && hint !== 'OFF') {
+    // Re-disambiguate ambiguous SEK/ZAR defaults from detection
+    if (hint === 'SEK' || hint === 'ZAR') {
+      const d = disambiguateCurrencySymbol(hint === 'SEK' ? 'kr' : 'R', ctx)
+      if (d) return d
+    }
+    return hint
+  }
   if (/CA\$|C\$|CAD/i.test(raw)) return 'CAD'
   if (/AU\$|A\$|AUD/i.test(raw)) return 'AUD'
   if (/£|GBP/i.test(raw)) return 'GBP'
   if (/€|EUR/i.test(raw)) return 'EUR'
   if (/¥|JPY|円/.test(raw)) return 'JPY'
+  if (/￥|CNY|RMB|元/.test(raw)) return 'CNY'
   if (/\$|USD|US\$/i.test(raw)) return 'USD'
   return fallbackSource || 'USD'
 }
@@ -1336,7 +1333,7 @@ export function fxBaseFromHit(hit, fallbackSource = 'USD') {
 function resolveHitRate(hit, options) {
   const targetCurrency = options.targetCurrency || 'OFF'
   if (targetCurrency === 'OFF') return null
-  const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD')
+  const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD', options)
   // Never reuse region exchangeRate when the symbol disagrees with srcConfig.
   if (
     options.exchangeRate != null &&
@@ -1366,7 +1363,7 @@ export function enrichHit(hit, options = {}) {
     )
 
   if (hit.kind === 'price_per_weight') {
-    const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD')
+    const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD', options)
     const rate = resolveHitRate(hit, options)
     if (hit.unit === 'lb') {
       if (targetCurrency === 'OFF') {
@@ -1404,7 +1401,7 @@ export function enrichHit(hit, options = {}) {
       volumeLitresFactor(hit.unit, srcCfg) ||
       (hit.unit === 'gal' ? galFactor : null)
     if (litres != null) {
-      const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD')
+      const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD', options)
       const rate = resolveHitRate(hit, options)
       if (targetCurrency === 'OFF') {
         const ppl = pricePerLitre(hit.value, 1, litres)
@@ -1430,18 +1427,19 @@ export function enrichHit(hit, options = {}) {
   // Only currency symbol/code amounts get FX — never mph/speed/etc.
   if (hit.kind === 'currency') {
     const regionSrc = options.sourceCurrency || 'USD'
-    const src = fxBaseFromHit(hit, regionSrc)
+    const src = fxBaseFromHit(hit, regionSrc, options)
     if (targetCurrency === 'OFF') {
       const label = `${getCurrencySymbol(src)}${formatNumber(hit.value)}`
       return { ...hit, label, metricLabel: label }
     }
-    // Drop region exchangeRate when $ / £ overrides srcConfig FX base.
+    // Drop region exchangeRate when symbol overrides srcConfig FX base.
     const rateOpts =
       src === regionSrc
         ? { ...options, sourceCurrency: src }
         : { ...options, sourceCurrency: src, exchangeRate: undefined }
     const rate = resolveHitRate(hit, rateOpts)
     if (rate == null) {
+      // Never silently keep source currency when a target FX was requested.
       const label = unavailableLabel()
       return { ...hit, label, metricLabel: label, fxUnavailable: true }
     }
@@ -1723,6 +1721,9 @@ if (typeof window !== 'undefined') {
     fxRateAvailable,
     FX_STALE_MS,
     FX_REQUIRED_TARGETS,
+    TARGET_FX_CURRENCIES,
+    LANG_REGION_CURRENCIES,
+    CURRENCY_META,
     FX_API_FALLBACKS,
     NUMBER_CAPTURE,
     objectContainRect,

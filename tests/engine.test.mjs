@@ -245,7 +245,9 @@ test('9: currencyConfig Q7 wording keys exist in en pack', () => {
   assert.match(en.currency_twd, /NT\$|\$/)
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
   assert.ok(html.includes('data-i18n="currency_off"'))
-  assert.ok(html.includes('data-i18n="currency_cny"'))
+  // R6 #16: remaining FX options are populated from LANG_REGION_CURRENCIES in app.js
+  const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
+  assert.ok(app.includes('populateCurrencySelect'))
 })
 
 test('2: industryMode visible (not sr-only)', () => {
