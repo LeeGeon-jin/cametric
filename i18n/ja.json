@@ -48,5 +48,8 @@
   "apparel_eu_cn": "EU/CN",
   "apparel_cn": "CN",
   "net_label": "ネットワーク",
-  "frozen_alt": "凍結キャプチャ"
+  "frozen_alt": "凍結キャプチャ",
+  "src_ca": "🇨🇦 カナダ（米国液量/CAD）",
+  "fx_time_ok": "FX {t}",
+  "fx_time_stale": "FX {t}（失効）"
 }
