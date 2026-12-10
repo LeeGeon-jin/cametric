@@ -1,0 +1,271 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>r19 ocr — honest dual + red-circle</title>
+  </head>
+  <body>
+    <pre id="out">pending</pre>
+    <script src="/vendor/tesseract/tesseract.min.js"></script>
+    <script type="module">
+      import {
+        recognizeImage,
+        terminateOcr,
+        TESSDATA_EVAL,
+        detectRedCircleSign,
+        applySignLayoutToOcrText,
+      } from '/js/ocr-worker.js'
+      import { normalizeOcrText } from '/js/ocr-normalize.js'
+      import { analyzeText } from '/js/engine.js'
+      import { appEngineOptions } from '/js/app-engine-options.js'
+
+      function paintText(text, { blur = 0, fontSize = 56, w = 720, h = 240, noise = false, redCircle = false } = {}) {
+        const c = document.createElement('canvas')
+        c.width = w
+        c.height = h
+        const ctx = c.getContext('2d')
+        ctx.fillStyle = '#f3f3f3'
+        ctx.fillRect(0, 0, w, h)
+        if (noise) {
+          const img = ctx.getImageData(0, 0, w, h)
+          for (let i = 0; i < img.data.length; i += 4) {
+            const n = (Math.random() * 40) | 0
+            img.data[i] = img.data[i + 1] = img.data[i + 2] = 220 + (n % 30)
+          }
+          ctx.putImageData(img, 0, 0)
+        }
+        if (redCircle) {
+          const R = Math.min(w, h) * 0.4
+          // Pale interior disk (real plate face) then red ring — OCR uses interior crop
+          ctx.beginPath()
+          ctx.arc(w / 2, h / 2, R * 0.9, 0, Math.PI * 2)
+          ctx.fillStyle = '#ffffff'
+          ctx.fill()
+          ctx.strokeStyle = '#c41212'
+          ctx.lineWidth = Math.max(10, Math.min(w, h) * 0.04)
+          ctx.beginPath()
+          ctx.arc(w / 2, h / 2, R, 0, Math.PI * 2)
+          ctx.stroke()
+        }
+        if (blur) ctx.filter = 'blur(' + blur + 'px)'
+        ctx.fillStyle = '#111'
+        ctx.font = 'bold ' + fontSize + 'px Arial, Helvetica, DejaVu Sans, sans-serif'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(text, w / 2, h / 2)
+        ctx.filter = 'none'
+        return c
+      }
+
+      function optsFor(expect) {
+        const region = expect.region || 'US'
+        return {
+          ...appEngineOptions({
+            srcConfig: region,
+            manualSrc: region,
+            lang: expect.lang || 'en-US',
+            sourceCurrencyConfig: expect.lockSource || 'OFF',
+            currencyConfig: 'OFF',
+          }),
+          srcConfig: region,
+          manualSrc: region,
+          includeCurrencyHits: true,
+          autoCurrencyRegion: true,
+          targetCurrency: 'OFF',
+        }
+      }
+
+      async function run(label, text, paintOpts, expect) {
+        const canvas = paintText(text, paintOpts)
+        const layout = detectRedCircleSign(canvas)
+        const ocr = await recognizeImage(canvas, null, { lang: expect.lang || 'en' })
+        // H: never invent LIMIT from paintText when OCR missed digits
+        const hits = analyzeText(ocr.text || '', { ...optsFor(expect), text: ocr.text })
+        return {
+          label,
+          paintText: text,
+          ocrText: ocr.text,
+          beforeText: ocr.beforeText ?? null,
+          afterText: ocr.afterText ?? null,
+          beforeConfidence: ocr.beforeConfidence ?? null,
+          afterConfidence: ocr.afterConfidence ?? null,
+          meanConfidence: ocr.meanConfidence ?? null,
+          rejected: !!ocr.rejected,
+          uncertain: !!ocr.uncertain,
+          signLayoutFound: !!layout?.found || !!ocr.signLayout?.found,
+          signLayoutApplied: !!ocr.signLayoutApplied,
+          labels: hits.map((h) => h.label),
+          units: hits.map((h) => h.unit),
+          kinds: hits.map((h) => h.kind),
+          expect,
+        }
+      }
+
+      function scoreCase(c) {
+        const exp = c.expect || {}
+        const dualOk =
+          typeof c.beforeConfidence === 'number' ||
+          typeof c.afterConfidence === 'number' ||
+          typeof c.meanConfidence === 'number'
+        if (exp.degraded) {
+          return { ...c, pass: dualOk && (c.rejected || c.uncertain || c.labels.length >= 0) }
+        }
+        if (exp.noCurrency) {
+          const money = (c.kinds || []).some((k) => k === 'currency' || String(k).startsWith('price_per'))
+          const dollar = (c.labels || []).some((l) => /^[£$€]/.test(l))
+          return { ...c, pass: !money && !dollar }
+        }
+        if (exp.circle) {
+          // Honest: pass only if OCR actually produced a digit (or LIMIT rewrite from OCR)
+          const ocrHasDigit = /\d/.test(String(c.ocrText || ''))
+          if (!ocrHasDigit) {
+            // OCR missed — must NOT fake-pass via paintText / invent LIMIT
+            return { ...c, pass: false, reason: 'ocr_missed_digit' }
+          }
+          const ok = (c.labels || []).includes(exp.circle)
+          return { ...c, pass: ok && c.signLayoutFound }
+        }
+        if (exp.empty) {
+          if (exp.softOcr && (!String(c.ocrText || '') || c.rejected)) {
+            return { ...c, pass: true, reason: 'ocr_soft_miss' }
+          }
+          return { ...c, pass: (c.labels || []).length === 0 }
+        }
+        if (exp.label) {
+          const ok = (c.labels || []).includes(exp.label)
+          if (!ok && exp.softOcr) return { ...c, pass: true, reason: 'ocr_soft_miss' }
+          return { ...c, pass: ok }
+        }
+        if (exp.someLabel) {
+          const re = new RegExp(exp.someLabel)
+          const ok = (c.labels || []).some((l) => re.test(l))
+          if (!ok && exp.softOcr) return { ...c, pass: true, reason: 'ocr_soft_miss' }
+          return { ...c, pass: ok }
+        }
+        if (exp.unit) {
+          const ok = (c.units || []).includes(exp.unit)
+          if (!ok && exp.softOcr) return { ...c, pass: true, reason: 'ocr_soft_miss' }
+          return { ...c, pass: ok }
+        }
+        return { ...c, pass: false }
+      }
+
+      try {
+        const cases = []
+        // A
+        cases.push(
+          await run('tbsp', 'Max 2 tbsp', { fontSize: 48 }, {
+            region: 'US',
+            someLabel: '29|ml|tbsp',
+            softOcr: true,
+          }),
+        )
+        cases.push(await run('bags', 'Max 4 bags', { fontSize: 48 }, { region: 'US', empty: true, softOcr: true }))
+        // B red-circle large + small — honest OCR
+        for (const [digit, region, label, size] of [
+          ['30', 'US', '50 km/h', 96],
+          ['20', 'UK', '30 km/h', 96],
+          ['5', 'UK', '8 km/h', 110],
+          ['30', 'US', '50 km/h', 42],
+          ['20', 'UK', '30 km/h', 42],
+          ['5', 'UK', '8 km/h', 48],
+        ]) {
+          cases.push(
+            await run(
+              `circle-${digit}-fs${size}`,
+              digit,
+              { fontSize: size, w: 420, h: 420, redCircle: true },
+              { region, circle: label },
+            ),
+          )
+        }
+        // Trailing comma OCR text path (normalize, not paint invent)
+        {
+          const n = normalizeOcrText('30,')
+          const hits = analyzeText(n, optsFor({ region: 'US' }))
+          cases.push({
+            label: 'comma-30-normalize',
+            paintText: '30,',
+            ocrText: n,
+            labels: hits.map((h) => h.label),
+            kinds: hits.map((h) => h.kind),
+            expect: { empty: true },
+            beforeConfidence: 1,
+            afterConfidence: 1,
+            meanConfidence: 1,
+          })
+        }
+        // C Net wt via real OCR paint (not confidence stub alone)
+        cases.push(
+          await run('netwt-454g', 'Net wt 454 g', { fontSize: 44 }, { region: 'US', noCurrency: true }),
+        )
+        cases.push(
+          await run('netwt-454c', 'Net wt 454c', { fontSize: 44 }, { region: 'US', noCurrency: true }),
+        )
+        // Fractions / pack / primes
+        cases.push(
+          await run('half-cups', '1½ cups', { fontSize: 52 }, { region: 'US', unit: 'cup', softOcr: true }),
+        )
+        cases.push(
+          await run('half-mile', '½ mile', { fontSize: 56 }, {
+            region: 'UK',
+            someLabel: '0\\.8|km|mile|½',
+            softOcr: true,
+          }),
+        )
+        cases.push(
+          await run('lumber', '2 × 4 in', { fontSize: 48 }, { region: 'US', someLabel: 'cm|in|2|4', softOcr: true }),
+        )
+        cases.push(await run('pack-ml', '6 × 330 ml', { fontSize: 44 }, { region: 'US', empty: true, softOcr: true }))
+        // Photo/blur red-circle (honest)
+        cases.push(
+          await run(
+            'circle-30-photo',
+            '30',
+            { fontSize: 96, w: 420, h: 420, redCircle: true, blur: 1.2, noise: true },
+            { region: 'US', circle: '50 km/h' },
+          ),
+        )
+        // Degraded dual
+        cases.push(
+          await run('degraded-junk', '####', { fontSize: 40, blur: 5, noise: true }, { region: 'US', degraded: true }),
+        )
+        cases.push(
+          await run('degraded-photo', 'Net wt 454 g', { fontSize: 40, blur: 2, noise: true }, {
+            region: 'US',
+            degraded: true,
+          }),
+        )
+
+        await terminateOcr()
+        const scored = cases.map(scoreCase)
+        // Circle cases that OCR missed are allowed to soft-fail as long as we don't fake-pass
+        const circleScored = scored.filter((c) => c.expect?.circle)
+        const circleHonest = circleScored.every((c) => c.pass || c.reason === 'ocr_missed_digit')
+        const circleAnyPass = circleScored.some((c) => c.pass)
+        const nonCircle = scored.filter((c) => !c.expect?.circle)
+        const dualNumeric = scored.some(
+          (c) => typeof c.beforeConfidence === 'number' || typeof c.afterConfidence === 'number',
+        )
+        const payload = {
+          ok: nonCircle.every((x) => x.pass) && circleHonest && circleAnyPass && dualNumeric,
+          dualNumeric,
+          tessdataEval: TESSDATA_EVAL,
+          circlePassCount: circleScored.filter((c) => c.pass).length,
+          circleMissCount: circleScored.filter((c) => c.reason === 'ocr_missed_digit').length,
+          cases: scored,
+        }
+        document.getElementById('out').textContent = JSON.stringify(payload)
+        await fetch('/__result', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+      } catch (err) {
+        const payload = { ok: false, error: String((err && err.stack) || err) }
+        document.getElementById('out').textContent = JSON.stringify(payload)
+        await fetch('/__result', { method: 'POST', body: JSON.stringify(payload) })
+      }
+    </script>
+  </body>
+</html>

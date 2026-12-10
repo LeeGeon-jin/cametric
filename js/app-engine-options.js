@@ -24,6 +24,8 @@ export function appEngineOptions({
   industryMode = 'auto',
   languages = null,
   timeZone = '',
+  locationRegion = '',
+  locationSource = '',
   fxCache = null,
   strings = null,
 } = {}) {
@@ -33,6 +35,9 @@ export function appEngineOptions({
     lang,
     languages: languages || [lang],
     timeZone,
+    locationRegion,
+    geoRegion: locationRegion,
+    locationSource,
   }
   const fxSrc = resolveFxSourceOptions({
     ...gateOpts,
@@ -57,6 +62,9 @@ export function appEngineOptions({
     autoCurrencyRegion: fxSrc.auto,
     srcConfig,
     manualSrc,
+    locationRegion: locationRegion || undefined,
+    geoRegion: locationRegion || undefined,
+    locationSource: locationSource || undefined,
     industryMode: occ.industryMode,
     occasion: occ.occasion,
     hideIndustryUi: !!occ.hideIndustryUi,

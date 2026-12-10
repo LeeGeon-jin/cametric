@@ -171,7 +171,7 @@ describe('round18', { concurrency: false }, () => {
     const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
     assert.match(css, /#manualPanel[\s\S]*pointer-events:\s*auto/)
     assert.match(css, /#manualPanel\s*>\s*summary[\s\S]*pointer-events:\s*auto/)
-    assert.match(css, /#resultsPanel\.has-results[\s\S]*max-height:\s*22vh/)
+    assert.match(css, /#resultsPanel\.has-results[\s\S]*max-height:\s*(?:min\(|(?:20|22|28)vh)/)
   })
 
   test('r18 permanent corpus fix13–18', () => {

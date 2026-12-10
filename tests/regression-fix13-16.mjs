@@ -121,4 +121,11 @@ export const REVERSE_SOURCE_CORPUS = [
   'lei 20', 'kr 50', '50 kr', 'P 50', 'Sr 10', 'Rs 500', 'Ft 100', '100 Ft',
   'km 5', 'page 12', 'Grade 3', '1080p', 'zip MT 10001',
   'Vitamin D 1000', 'R 99', 'FG 100', 'Br 200', '720p',
+  // R19 E — additional silent-wrong money traps
+  'Q 4', 'MT 59601', 'US$ 99', 'kr 5', '5 Ft tall', 'zip MT 59601',
+]
+
+/** Locked FX sources that must not invent reverse short-token money (R19 H). */
+export const REVERSE_LOCK_SOURCES = [
+  'EUR', 'JPY', 'SGD', 'AUD', 'CHF', 'GTQ', 'ZMW', 'HNL', 'GMD', 'MZN', 'SLE', 'KMF',
 ]

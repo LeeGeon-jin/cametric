@@ -44,9 +44,15 @@ export function normalizeOcrText(raw) {
   s = s.replace(/\b(\d+(?:[.,]\d+)?)[ \t]*OZs?\b/g, '$1 oz')
   s = s.replace(/\b(\d+(?:[.,]\d+)?)[ \t]*Oz\b/g, '$1 oz')
 
-  // R18 C: Net wt / weight — OCR "454c" is grams, never cents
+  // R18/R19 C: Net wt / weight — OCR "454c" / "454 ¢g" / "454¢g" is grams, never cents
+  s = s.replace(/\b(\d+(?:[.,]\d+)?)\s*¢\s*g\b/gi, '$1 g')
+  s = s.replace(/\b(\d+(?:[.,]\d+)?)¢g\b/gi, '$1 g')
   s = s.replace(
     /\b((?:net|gross|drained)?\s*wts?\.?|weight|nett?)\b([^\n]{0,32}?)(\d+(?:[.,]\d+)?)[ \t]*c\b/gi,
+    '$1$2$3 g',
+  )
+  s = s.replace(
+    /\b((?:net|gross|drained)?\s*wts?\.?|weight|nett?)\b([^\n]{0,32}?)(\d+(?:[.,]\d+)?)\s*¢\s*g?\b/gi,
     '$1$2$3 g',
   )
   // Trailing price cents often OCR as plain "c" — never capital C (Celsius)
@@ -58,11 +64,29 @@ export function normalizeOcrText(raw) {
   })
   s = s.replace(/\b(\d+(?:[.,]\d+)?)c\/(?=lbs?|lb\b|kg\b)/g, '$1¢/')
 
-  // Drop standalone × / x before distance — never eat the "x" inside Max/next
-  // R16: do NOT strip × before ml (×330ml must stay millilitres, not miles)
+  // R19 B: OCR often appends a trailing comma on plate digits (`30,` / `20,`)
+  s = s.replace(/\b(\d{1,3}),(?!\d)/g, '$1')
+
+  // Spoon OCR typos (thsp / tbs / tbls → tbsp)
+  s = s.replace(/\b(tbsps?|tablespoons?|thsps?|tbls?|tbs)\b/gi, (m) =>
+    /^tbsps?$/i.test(m) || /^tablespoons?$/i.test(m) ? m : 'tbsp',
+  )
+
+  // Pack `6 × 330 ml` often loses × and misreads ml→mi → drop silent mile conversion
+  s = s.replace(
+    /\b(\d{1,2})\s*[×xX]?\s*(250|330|355|375|440|500|750)\s*mi\b/gi,
+    '$1 × $2 ml',
+  )
+
+  // Lumber `2 × 4 in` → both dimensions in inches (R19 C silent-wrong fix)
+  s = s.replace(
+    /\b(\d+(?:\.\d+)?)\s*[×xX]\s*(\d+(?:\.\d+)?)\s*(?:inches|inch|ins?\.?|["\u201D\u2033])\b/gi,
+    '$1 in × $2 in',
+  )
+
+  // Drop × / x ONLY before distance miles/mph — never eat pack `6 × 330 ml` or lumber dims
+  // (R16/R19: previous broad strip backtracked into `330` as `33`+`0 ml` and destroyed packs)
   s = s.replace(/(?<![A-Za-z])[×xX][ \t]+(?=\d+(?:[.,]\d+)?[ \t]*(?:mi|miles?|mph)\b)/g, '')
-  // Strip multiplication glyph glued to non-volume numbers only (leave ×330ml alone)
-  s = s.replace(/×[ \t]*(?=\d+(?:[.,]\d+)?(?!\s*(?:ml|mL|millilitres?|milliliters?)\b))/g, '')
 
   // mi ↔ ml: only flip obvious volume / distance mistakes
   // R16: never treat ×N ml / pack sizes as miles
@@ -207,14 +231,17 @@ export function ocrSanityCheck(text, hit = null, options = {}) {
     return { reject: true, reason: 'absurd_inches', uncertain: true }
   }
 
-  // Multiplication glyph left glued to distance (not ×330ml)
+  // Multiplication glyph glued to distance miles/mph only (R19: allow lumber `2 in × 4 in` / pack `6 × 330 ml`)
+  if (/[×xX]\s*\d+(?:[.,]\d+)?\s*(?:mi|miles?|mph)\b/i.test(raw) && !/[×xX]\s*\d+(?:[.,]\d+)?\s*ml\b/i.test(raw)) {
+    return { reject: true, reason: 'times_distance', uncertain: true }
+  }
+
+  // Pack-size OCR (6 330 mi / 6 × 330 mi) must not become silent long-distance miles
   if (
-    (/[×xX]\s*\d+(?:[.,]\d+)?\s*(?:mi|miles?|mph)\b/i.test(raw) || /[×xX]\s*\d/.test(raw)) &&
-    !/[×xX]\s*\d+(?:[.,]\d+)?\s*ml\b/i.test(raw)
+    (unit === 'mi' || unit === 'mile' || unit === 'miles') &&
+    /\b\d{1,2}\s*[×xX]?\s*(?:250|330|355|375|440|500|750)\s*(?:mi|miles?)\b/i.test(rawText || raw)
   ) {
-    if (/[×]/.test(raw) || /\bx\s+\d/i.test(raw)) {
-      return { reject: true, reason: 'times_distance', uncertain: true }
-    }
+    return { reject: true, reason: 'pack_ml_as_miles', uncertain: true }
   }
 
   // Fractions / primes must not become wild integers (½ → 12 style)

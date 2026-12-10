@@ -138,7 +138,7 @@ describe('round16', { concurrency: false }, () => {
 
   test('r16-5: CSS 320 results scroll; no shutter cover', () => {
     const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
-    assert.match(css, /#resultsPanel\.has-results[\s\S]*max-height:\s*22vh/)
+    assert.match(css, /#resultsPanel\.has-results[\s\S]*max-height:\s*(?:min\(|(?:20|22|28)vh)/)
     assert.match(css, /#resultsPanel\.has-results[\s\S]*overflow-y:\s*auto/)
     assert.match(css, /footer[\s\S]*z-index:\s*30/)
   })

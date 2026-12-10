@@ -439,6 +439,11 @@ export function shouldAutoSourceCurrency(srcConfig, options = {}) {
     return ['US', 'UK', 'CA', 'GB', 'USD', 'CAD', 'GBP', 'IMP'].includes(manualSrc)
   }
 
+  // R19: GPS/IP location wins over lang/tz when present
+  const loc = String(options.locationRegion || options.geoRegion || '').toUpperCase()
+  if (loc === 'OTHER' || loc === 'OUTSIDE') return false
+  if (loc === 'US' || loc === 'UK' || loc === 'CA' || loc === 'GB') return true
+
   const langBag = []
   if (options.lang) langBag.push(options.lang)
   if (options.numberLocale) langBag.push(options.numberLocale)
@@ -487,6 +492,15 @@ export function shouldAutoOccasion(srcConfig, options = {}) {
 export function isUscaukContext(options = {}) {
   const manual = options.manualSrc ?? options.manualRegion
   const region = String(options.srcConfig || options.region || '').toUpperCase()
+  // R19 GPS/IP: explicit OTHER is never USCAUK (even with en-US lang/tz).
+  const loc = String(options.locationRegion || options.geoRegion || '').toUpperCase()
+  if (loc === 'OTHER' || loc === 'OUTSIDE') return false
+  if (
+    (loc === 'US' || loc === 'UK' || loc === 'CA' || loc === 'GB') &&
+    (!manual || String(manual).toUpperCase() === 'AUTO')
+  ) {
+    return true
+  }
   // Legacy/test callers pass only srcConfig:'US'|'UK'|'CA' (manualSrc omitted) — treat as USCAUK.
   // App always passes manualSrc ('AUTO' or picked); AUTO alone does not unlock (needs lang/tz).
   if (
@@ -671,8 +685,11 @@ export function regionPreset(srcConfig) {
 }
 
 /**
- * Auto region priority: manual src (not AUTO) > £ / C$ / CA$ in text > timezone > lang.
- * Returns 'US' | 'UK' | 'CA'.
+ * Auto region priority (R19):
+ * manual src (not AUTO) > GPS/IP locationRegion > £ / C$ in text > lang > timezone.
+ * Returns 'US' | 'UK' | 'CA' | 'OTHER'.
+ * Legacy callers without location: lang/tz miss still default US (unit preset only);
+ * USCAUK gate uses shouldAutoSourceCurrency / locationRegion separately.
  */
 export function inferRegionPreset({
   manualSrc = 'AUTO',
@@ -680,13 +697,23 @@ export function inferRegionPreset({
   lang = '',
   languages = null,
   timeZone = '',
+  locationRegion = '',
+  geoRegion = '',
 } = {}) {
   const man = String(manualSrc || 'AUTO').toUpperCase()
   if (man && man !== 'AUTO') {
     if (man === 'UK' || man === 'GB' || man === 'GBP') return 'UK'
     if (man === 'CA' || man === 'CAD') return 'CA'
     if (man === 'US' || man === 'USD') return 'US'
+    return 'OTHER'
   }
+
+  const loc = String(locationRegion || geoRegion || '').toUpperCase()
+  if (loc === 'UK' || loc === 'GB') return 'UK'
+  if (loc === 'CA') return 'CA'
+  if (loc === 'US') return 'US'
+  if (loc === 'OTHER' || loc === 'OUTSIDE') return 'OTHER'
+
   const t = String(text || '')
   if (/£|\bGBP\b|\bUK\b/i.test(t)) return 'UK'
   if (/C\$|CA\$|\bCAD\b|\bCanada\b/i.test(t)) return 'CA'
@@ -699,6 +726,7 @@ export function inferRegionPreset({
     const l = String(raw || '').toLowerCase().replace('_', '-')
     if (l === 'en-gb' || l.startsWith('en-gb') || l === 'en-uk' || l.endsWith('-gb')) return 'UK'
     if (l === 'en-ca' || l.startsWith('en-ca') || l.endsWith('-ca')) return 'CA'
+    if (l === 'en-us' || l.startsWith('en-us') || l.endsWith('-us')) return 'US'
   }
 
   const tz = String(timeZone || '')
@@ -711,9 +739,17 @@ export function inferRegionPreset({
     if (/London|Edinburgh|Dublin|Isle_of_Man|Jersey|Guernsey/i.test(resolved)) return 'UK'
     if (/Toronto|Vancouver|Montreal|Edmonton|Winnipeg|Halifax|America\/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina)/i.test(resolved))
       return 'CA'
+    if (
+      /New_York|Chicago|Los_Angeles|Denver|Phoenix|America\/(New_York|Chicago|Los_Angeles|Denver|Phoenix|Detroit|Indiana|Kentucky|Boise|Anchorage|Honolulu|Juneau|Adak)/i.test(
+        resolved,
+      )
+    ) {
+      return 'US'
+    }
   } catch {
     /* ignore */
   }
+  // Unit-preset default for unknown locale (gate still requires USCAUK signals)
   return 'US'
 }
 
@@ -1228,12 +1264,13 @@ export const DETECTION_RULES = [
     regex: /(\d+(?:[.,]\d+)?)\s*(?:¢|cents?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
   },
   // Bare cents: 99¢ (¢ is non-word — avoid \\b after it)
+  // R19: do not treat `454 ¢g` / `¢g` as money (grams OCR junk)
   {
     kind: 'currency',
     unit: 'USD',
     sourceHint: 'USD',
     scale: 0.01,
-    regex: /(\d+(?:[.,]\d+)?)\s*(?:¢|cents?(?![A-Za-z]))(?!\s*(?:\/|\bper\b))/gi,
+    regex: /(\d+(?:[.,]\d+)?)\s*(?:¢|cents?(?![A-Za-z]))(?!\s*(?:\/|\bper\b|g\b))/gi,
   },
   {
     kind: 'price_per_weight',
@@ -1566,7 +1603,7 @@ export const DETECTION_RULES = [
     kind: 'unit',
     unit: 'speed_limit',
     regex:
-      /\b(?<!(?:Car|Cars|Vehicle|Vehicles|Automotive)\s)(?:max(?:imum)?|limit|posted)\s*:?\s*(-?\d+(?:\.\d+)?)(?!\d)(?!\s*(?:[Tt]\b|kg\b|g\b|lbs?\b|oz\b|fl\.?\s*oz|tons?|tonnes?|ml\b|L\b|mph\b|speeds?\b|gals?|gallons?|cups?|psis?|qts?|quarts?|pints?|pts?\b|fts?|feet|foot|ins?\b|inches|yards?|yds?|mi\b|miles?|acres?|stone|st\b|hp\b|mpg\b|kn\b|knots?|per\b|each\b|items?\b|packs?\b|customers?\b|households?\b))/gi,
+      /\b(?<!(?:Car|Cars|Vehicle|Vehicles|Automotive)\s)(?:max(?:imum)?|limit|posted)\s*:?\s*(-?\d+(?:\.\d+)?)(?!\d)(?!\s*[A-Za-z]{2,})(?!\s*(?:[Tt]\b|kg\b|g\b|lbs?\b|oz\b|fl\.?\s*oz|tons?|tonnes?|ml\b|L\b|mph\b|speeds?\b|gals?|gallons?|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|psis?|qts?|quarts?|pints?|pts?\b|fts?|feet|foot|ins?\b|inches|yards?|yds?|mi\b|miles?|acres?|stone|st\b|hp\b|mpg\b|kn\b|knots?|bags?|boxes?|bottles?|cans?|per\b|each\b|items?\b|packs?\b|customers?\b|households?\b))/gi,
   },
   {
     kind: 'unit',
@@ -2885,12 +2922,24 @@ export function isSpeedLimitMphContext(text, hit) {
   ) {
     return false
   }
-  // R17: all-caps road-sign MAX SPEED uses the table; title-case Max speed is precise
-  if (/\bMAX(?:IMUM)?\s+SPEEDS?\b/.test(rawText) || /\bMAX(?:IMUM)?\s+SPEEDS?\b/.test(win)) {
-    return true
+  const hitRaw = String(hit?.raw || '')
+  // R18 supplement: multiline uppercase `N MPH` is OCR list text → exact km/h
+  // (must not inherit table from a sibling MAX SPEED line).
+  if (/\r|\n/.test(rawText) && /\b\d+(?:\.\d+)?\s*MPH\b/.test(hitRaw)) {
+    return false
+  }
+  // R17: all-caps road-sign MAX SPEED uses the table — only for that hit / local window,
+  // never force every mph token in the same OCR blob onto the plate table.
+  if (/\bMAX(?:IMUM)?\s+SPEEDS?\b/.test(hitRaw)) return true
+  if (/\bMAX(?:IMUM)?\s+SPEEDS?\s*:?\s*-?\d+(?:\.\d+)?\b/.test(win) && /\bMAX(?:IMUM)?\s+SPEEDS?\b/.test(win)) {
+    // Window contains the MAX SPEED span itself (not merely a distant sibling)
+    const maxNear = win.search(/\bMAX(?:IMUM)?\s+SPEEDS?\b/)
+    const hitAt = win.indexOf(hitRaw)
+    if (maxNear >= 0 && (hitAt < 0 || Math.abs(maxNear - hitAt) <= 24)) return true
   }
   if (/\bmax(?:imum)?\s+speeds?\b/i.test(blob)) return false
-  // R16: standalone `N MPH` / `N mph` plate → table
+  // R16: standalone single-line `N MPH` / `N mph` plate → table
+  // (R18s item 2: lone lowercase `30 mph` stays table)
   if (/^\s*-?\d+(?:\.\d+)?\s*(?:mph|mi\/h)\s*$/i.test(rawText.trim())) return true
   return (
     /\bspeed\s*limits?\b/i.test(win) ||
