@@ -78,23 +78,22 @@ body {
     top: auto;
     left: auto;
   }
-  footer {
-    gap: 0.35rem;
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
-  }
   footer #shutterBtn {
-    width: 3.5rem;
-    height: 3.5rem;
+    width: 3.25rem;
+    height: 3.25rem;
   }
-  /* Full currency option text — widen dock cell; native <option> stays complete */
+  footer #shutterBtn > span {
+    width: 2rem;
+    height: 2rem;
+  }
+  /* Closed select may ellipsize; native <option> text stays complete */
   footer .justify-self-end {
     min-width: 0;
-    width: min(11.5rem, 46vw);
-    max-width: 46vw;
+    width: 100%;
+    max-width: 100%;
   }
   #currencyConfig {
-    max-width: none;
+    max-width: 100%;
     font-size: 9px;
   }
 }
