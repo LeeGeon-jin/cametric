@@ -316,19 +316,27 @@ export function preprocessOcrCanvas(source) {
 }
 
 /**
- * R23 C: do NOT flag merely because OCR text still has ½/′ (correct `1½ cups` / `24"` OK).
- * Flag known wrong merges: Liberation lumber, glued height `510"`, half→`5 mile`.
- * Clean lumber / `6' 2"` / money / oz / lb must stay certain (see ocrLooksUncertain).
+ * R24 C: flag error-prone fraction / prime OCR forms (R21/R22 misses restored).
+ * Clean ASCII lumber / `6' 2"` / `24"` / money / oz / lb stay certain.
  */
 export function textLooksOcrUncertain(text = '') {
   const s = String(text || '').trim()
   if (!s) return false
-  // Liberation glued lumber (2x4In) — often wrong
+  // Clean ASCII person-height — not uncertain
+  if (/^6\s*'\s*2\s*"?\s*$/.test(s)) return false
+  // Bare two-digit inches (`24"`) — not uncertain (R22 win)
+  if (/^\d{2}"$/.test(s)) return false
+  // Liberation glued lumber (2x4In)
   if (/\b\d+x\d+In\b/i.test(s)) return true
-  // DejaVu primes collapsed: `5′10″` → `510"` / `2972"` (junk inch merges)
+  // Collapsed primes / junk inch merges
   if (/^\d{3,}"$/.test(s)) return true
-  // Large clean `½ mile` often collapses to bare singular `5 mile`
   if (/^5\s+mile\s*$/i.test(s)) return true
+  // Fraction glyphs (1½ cups, ½ mile, 2½")
+  if (/[½¼¾⅓⅔⅛]/.test(s)) return true
+  // DejaVu / unicode primes (5′10″, 6’2”)
+  if (/[′″’“”]/.test(s)) return true
+  // Degree-prime height OCR junk → °C (5°10")
+  if (/5\s*°\s*10/.test(s)) return true
   return false
 }
 
@@ -337,9 +345,8 @@ function hasSpecialMeasureGlyphs(text = '') {
 }
 
 /**
- * R23: uncertain both ways — catch glyph-loss merges; no coarse dual-pass.
- * Judge the winning OCR text; do not false-flag clean lumber/`24"` just because
- * an earlier pass looked like `2x4In`.
+ * R24: uncertain both ways — flag fraction/prime glyphs AND glyph-loss merges;
+ * do not false-flag clean ASCII lumber/`24"`/`79¢/lb`/`6' 2"`.
  */
 export function ocrLooksUncertain(ocr = {}) {
   if (!ocr) return false

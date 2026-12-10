@@ -243,29 +243,32 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
       } catch {
         /* interior crop optional */
       }
-      // Recover bare digit from noisy raw like "(5)" when filters emptied text (R23)
-      let textForLayout = best.text
-      if (!textForLayout) {
-        const candidates = [
-          best.rawApiText,
-          best.beforeText,
-          best.afterText,
-          best.meanConfidence != null ? best.text : '',
-        ]
-        for (const cand of candidates) {
-          const raw = String(cand || '').replace(/\s+/g, ' ').trim()
-          const m = raw.match(/^[\s([{]*(\d{1,3})[\s)\]}.,]*$/)
-          if (m) {
-            textForLayout = m[1]
-            break
-          }
+      // R24: recover posted digit from empty/junk OCR (`(5)`, `i0`, `Qa`, `2(`)
+      const candidates = [
+        best.text,
+        best.rawApiText,
+        best.beforeText,
+        best.afterText,
+      ]
+      let textForLayout = ''
+      let rewritten = { text: best.text || '', applied: false }
+      for (const cand of candidates) {
+        const raw = String(cand || '').replace(/\s+/g, ' ').trim()
+        if (!raw) continue
+        rewritten = applySignLayoutToOcrText(raw, layout)
+        if (rewritten.applied) {
+          textForLayout = raw
+          break
         }
+        if (!textForLayout) textForLayout = raw
       }
-      const rewritten = applySignLayoutToOcrText(textForLayout, layout)
+      if (!rewritten.applied && textForLayout) {
+        rewritten = applySignLayoutToOcrText(textForLayout, layout)
+      }
       best = {
         ...best,
         signLayout: layout,
-        text: rewritten.applied ? rewritten.text : best.text || (rewritten.applied ? rewritten.text : ''),
+        text: rewritten.applied ? rewritten.text : best.text || '',
         signLayoutApplied: !!rewritten.applied,
       }
     }

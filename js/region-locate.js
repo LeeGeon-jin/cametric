@@ -331,7 +331,8 @@ export const REGION_CITY_FIXTURES = [
   // R23: Sault grid sample (~130m) must stay CA after denser pack
   { id: 'sault-grid', lat: 46.49, lng: -84.45, expect: 'CA' },
   { id: 'campobello', lat: 44.872, lng: -66.953, expect: 'CA' },
-  { id: 'p48999-ca', lat: 48.999, lng: -108.099, expect: 'CA' },
+  // R24: ~111m south of 49°N → US (IBC parallel); was mislabeled CA under NE bias
+  { id: 'p48999-us', lat: 48.999, lng: -108.099, expect: 'US' },
   { id: 'el-paso', lat: 31.7619, lng: -106.485, expect: 'US' },
   { id: 'key-west', lat: 24.5551, lng: -81.78, expect: 'US' },
   { id: 'ketchikan', lat: 55.3422, lng: -131.6461, expect: 'US' },

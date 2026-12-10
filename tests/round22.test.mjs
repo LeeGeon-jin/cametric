@@ -116,7 +116,9 @@ describe('round22', { concurrency: false }, () => {
     assert.doesNotMatch(polySrc, /inVancouverIslandArea/)
     assert.doesNotMatch(polySrc, /REGION_POINT_BOXES/)
     assert.match(polySrc, /COASTAL_SNAP_DEG/)
-    assert.match(polySrc, /No 49°N \/ Detroit River \/ Niagara/)
+    // R24: IBC 49°N pack knife (not Detroit/Niagara rectangle heuristics)
+    assert.match(polySrc, /IBC 49/)
+    assert.doesNotMatch(polySrc, /Detroit River|Niagara/)
     const locate = fs.readFileSync(path.join(root, 'js/region-locate.js'), 'utf8')
     assert.doesNotMatch(locate, /REGION_POINT_BOXES/)
     assert.match(locate, /montreal-mile-end/)
@@ -172,9 +174,9 @@ describe('round22', { concurrency: false }, () => {
     }
   })
 
-  test('r22-3: correct ½/24" not uncertain; glyph-loss uncertain (R23 both-ways)', () => {
-    assert.equal(textLooksOcrUncertain('1½ cups'), false)
-    assert.equal(textLooksOcrUncertain('½ mile'), false)
+  test('r22-3: R24 fraction glyphs uncertain; 24" certain; glyph-loss uncertain', () => {
+    assert.equal(textLooksOcrUncertain('1½ cups'), true)
+    assert.equal(textLooksOcrUncertain('½ mile'), true)
     assert.equal(textLooksOcrUncertain('24"'), false)
     assert.equal(textLooksOcrUncertain('2x4In'), true)
     assert.equal(
@@ -185,7 +187,7 @@ describe('round22', { concurrency: false }, () => {
         meanConfidence: 90,
         minWordConfidence: 88,
       }),
-      false,
+      true,
     )
     // ½ glyph lost across passes → uncertain
     assert.equal(

@@ -16,6 +16,7 @@ import {
 } from './currencies.js'
 import { currencyHitAllowed } from './currency-guards.js'
 import { normalizeOcrText, ocrSanityCheck } from './ocr-normalize.js'
+import { recoverPostedDigitFromOcrJunk } from './sign-layout.js'
 import {
   REGION_OCCASION_MATRIX,
   OCCASIONS,
@@ -3063,20 +3064,15 @@ export function bareSpeedLimitEligible(options = {}) {
   return !!(options?.signLayout?.found || options?.redCircleSign || options?.forcePostedDigit)
 }
 
-/** Promote bare / paren OCR digits to LIMIT N when red-circle layout is known. */
+/** Promote bare / paren / junk OCR digits to LIMIT N when red-circle layout is known. */
 export function promotePostedDigitText(text, options = {}) {
   const raw = String(text || '').trim()
   if (!bareSpeedLimitEligible(options)) return raw
   if (/\b(?:limit|speed\s*limit|max(?:imum)?\s+speed|mph)\b/i.test(raw)) return raw
-  const m = raw.replace(/^[([{]\s*/, '').replace(/\s*[)\]}.,]*$/, '').match(/^(\d{1,3})$/)
-  if (!m) return raw
-  const n = Number(m[1])
-  if (
-    ![5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100].includes(n)
-  ) {
-    return raw
-  }
-  return `LIMIT ${n}`
+  // R24: reuse sign-layout recovery (`i0`→30, `Qa`→5, `(5)`→5)
+  const recovered = recoverPostedDigitFromOcrJunk(raw)
+  if (recovered != null) return `LIMIT ${recovered}`
+  return raw
 }
 
 export function analyzeText(text, options = {}) {
@@ -3177,7 +3173,7 @@ export function analyzeText(text, options = {}) {
       const bareDollar = /(?<![A-Za-z])(?:\$|＄)/.test(raw) && !/[A-Za-z](?:\$|＄)/.test(raw)
       const barePound = /£/.test(raw) && !/\b(?:GBP|FKP|GIP|SHP)\b/i.test(raw)
       const bareYen = /[¥￥]/.test(raw)
-      // R23: locked sources that list bare `$` (incl. SGD/HKD/TWD)
+      // R24: every locked source that lists bare `$` / `£` / yen glyphs
       const dollarLocks = new Set([
         'USD',
         'CAD',
@@ -3191,8 +3187,25 @@ export function analyzeText(text, options = {}) {
         'SGD',
         'HKD',
         'TWD',
+        'ARS',
+        'BBD',
+        'BND',
+        'BZD',
+        'CLP',
+        'COP',
+        'DOP',
+        'FJD',
+        'GYD',
+        'JMD',
+        'LRD',
+        'NAD',
+        'SBD',
+        'SRD',
+        'TTD',
+        'UYU',
+        'XCD',
       ])
-      const poundLocks = new Set(['GBP', 'FKP', 'GIP', 'SHP'])
+      const poundLocks = new Set(['GBP', 'FKP', 'GIP', 'SHP', 'SSP'])
       const yenLocks = new Set(['JPY', 'CNY'])
       if (bareDollar && dollarLocks.has(lockedSrc)) {
         return { ...h, unit: lockedSrc, sourceHint: lockedSrc }
