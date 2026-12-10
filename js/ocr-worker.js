@@ -1,11 +1,31 @@
 /**
  * Tesseract.js OCR wrapper — local vendor build (offline); prefers focal-box crops.
+ * Round 14: expanded whitelist, normalize confusions, reject silent low-confidence junk.
  */
+
+import {
+  normalizeOcrText,
+  filterOcrWords,
+  looksLikeMeasurement,
+  OCR_CHAR_WHITELIST,
+} from './ocr-normalize.js'
+
+export { OCR_CHAR_WHITELIST }
 
 let workerPromise = null
 
 function resolveAsset(path) {
-  return new URL(path, document.baseURI).toString()
+  const rel = String(path || '').replace(/^\.\//, '')
+  // Root-absolute on http(s) so OCR works from /tests harness pages, not only /
+  try {
+    const href = typeof location !== 'undefined' ? location.href : document.baseURI
+    if (/^https?:/i.test(href)) {
+      return new URL('/' + rel, location.origin).toString()
+    }
+  } catch {
+    /* fall through */
+  }
+  return new URL(rel, document.baseURI).toString()
 }
 
 export async function getOcrWorker(onProgress) {
@@ -23,9 +43,10 @@ export async function getOcrWorker(onProgress) {
       },
     })
     await worker.setParameters({
-      tessedit_char_whitelist:
-        "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ$£°./-#'\"%() ",
+      tessedit_char_whitelist: OCR_CHAR_WHITELIST,
       preserve_interword_spaces: '1',
+      // Slightly favor dictionary + word spacing for price tags / signs
+      tessedit_pageseg_mode: '6',
     })
     return worker
   })()
@@ -34,15 +55,28 @@ export async function getOcrWorker(onProgress) {
 
 /**
  * Recognize image/canvas. Returns text + normalized boxes (0–1 within the image).
+ * Low-confidence garbage is dropped rather than shown as a wrong conversion.
  */
 export async function recognizeImage(canvasOrDataUrl, onProgress) {
   const worker = await getOcrWorker(onProgress)
   const result = await worker.recognize(canvasOrDataUrl)
-  const text = result?.data?.text || ''
   const width = result?.data?.imageWidth || canvasOrDataUrl.width || 1
   const height = result?.data?.imageHeight || canvasOrDataUrl.height || 1
   const words = result?.data?.words || []
-  const boxes = words
+  const apiText = String(result?.data?.text || '')
+  const filtered = filterOcrWords(words, {
+    minWordConfidence: 40,
+    minMeanConfidence: 45,
+  })
+  let rejected = !!filtered.rejected
+  let rawText = rejected ? '' : normalizeOcrText(filtered.text || apiText)
+  // Short grocery / road labels often score low; keep when pattern is clear
+  if (rejected && looksLikeMeasurement(apiText)) {
+    rejected = false
+    rawText = normalizeOcrText(apiText)
+  }
+  const sourceWords = rejected ? [] : filtered.boxes.length ? filtered.boxes : words
+  const boxes = sourceWords
     .filter((w) => w.text && w.bbox)
     .map((w) => ({
       x0: w.bbox.x0 / width,
@@ -52,7 +86,14 @@ export async function recognizeImage(canvasOrDataUrl, onProgress) {
       label: w.text,
       confidence: w.confidence,
     }))
-  return { text, boxes, confidence: result?.data?.confidence ?? null, width, height }
+  return {
+    text: rawText,
+    boxes,
+    confidence: filtered.meanConfidence ?? result?.data?.confidence ?? null,
+    rejected,
+    width,
+    height,
+  }
 }
 
 /**
@@ -81,5 +122,13 @@ export async function terminateOcr() {
 }
 
 if (typeof window !== 'undefined') {
-  window.CAMetricOcr = { getOcrWorker, recognizeImage, mapBoxesToFullFrame, terminateOcr }
+  window.CAMetricOcr = {
+    getOcrWorker,
+    recognizeImage,
+    mapBoxesToFullFrame,
+    terminateOcr,
+    normalizeOcrText,
+    filterOcrWords,
+    OCR_CHAR_WHITELIST,
+  }
 }

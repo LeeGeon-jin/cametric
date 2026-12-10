@@ -7,6 +7,7 @@ Spec: see [`PROMPT_SPEC.md`](./PROMPT_SPEC.md) (from Google AI Mode Q1–Q7).
 ## Features
 
 - Rear-camera preview + focal box + shutter snapshot workflow
+- On-device OCR (Tesseract): whitelist includes `€¢½¼¾…`; normalizes `Ib`/`1b`→`lb`; drops hopeless low-confidence junk instead of silent wrongs
 - Offline-capable Workbox service worker (models / CSS / JS cache-first; FX network-first)
 - **Region presets:** Auto (manual → currency hints in text → `navigator.languages` region tags such as `en-GB` → timezone) · US · UK · CA
 - **Scene presets:** baking / grocery / beverage / apparel / auto repair / weather / gas (nearby words also help AUTO)
@@ -17,7 +18,8 @@ Spec: see [`PROMPT_SPEC.md`](./PROMPT_SPEC.md) (from Google AI Mode Q1–Q7).
 - **ft vs Ft:** lowercase `ft` / `feet` is always length; Hungarian forint is capital `Ft` only (`1 990 Ft`; `990 Ft/kg` keeps `/kg`)
 - Ranges as spans (`1-2 cups`, `65-70°F`, `$2-$3/lb` → lower–upper, never a leading minus); thousands (`12,500 miles`); English `.` decimal; `de` `2.500,50`; `fr` space thousands (`2 500 lb` → `1 134 kg`); large near-integers drop spare decimals
 - Price OCR: US/CA/UK auto keeps `$` / `US$` / `C$` / `CA$` / `£` / `p` / `¢` + ISO. **Short tokens never money** (`P` `D` `K` `L` `Q` `R` `Le` `MT` `Sr` `FG` `KM` `Br`…). `L`/`l` = litres (metric). Elsewhere: only after manual source currency; OFF → no currency bubbles
-- Metric unit prices reuse distinctive symbols (`R$ 19,90/kg`, `¥500/kg`, `145.9p/litre`→£/L, `165.9 ¢/L`, `990 Ft/kg`) and keep the denominator after FX
+- Cents / fractions / fr-CA: `99¢`, `79¢/lb`, `2½"`, `1½ cups`, `2,99 $/lb`; no cross-line pack merges (`$3.99/lb` + next-line `2 LB`)
+- Metric unit prices reuse distinctive symbols (`R$ 19,90/kg`, `¥500/kg`, `145.9p/litre`→£/L, `165.9 ¢/L`, `990 HUF/kg`, `99p/100g`) and keep the denominator after FX
 - i18n: 35 UI languages; currency dropdown names via `Intl.DisplayNames`
 - **Currency FX (source → target):** US/CA/UK auto-source USD/CAD/GBP. Elsewhere, pick a **source currency** (“from X → Y”); OFF until chosen (units still convert; no money bubbles). Source + target persist; both lists ≈114 ISO codes. Missing rates → unavailable
 - FX freshness by **data date** (provider UTC date), not fetch wall-clock alone; status shows data date + source

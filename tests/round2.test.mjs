@@ -45,16 +45,25 @@ test('r2-2: never append FX to mph/speed', () => {
   })
   assert.equal(text, '96.56 km/h')
   assert.ok(!text.includes('￥'))
+  // R13+: "Limit … mph" uses the posted-limit table (60→100), still never FX
   const results = analyzeText('Limit 60 mph near $3.50', {
     targetCurrency: 'CNY',
     exchangeRate: 7.2,
     sourceCurrency: 'USD',
     includeCurrencyHits: true,
+    srcConfig: 'US',
   })
-  const mph = results.find((r) => r.unit === 'mph' || r.unitResolved === 'mph')
-  assert.ok(mph)
-  assert.equal(mph.label, '96.56 km/h')
-  assert.ok(!String(mph.label).includes('￥'))
+  const speed = results.find(
+    (r) =>
+      r.unit === 'mph' ||
+      r.unit === 'speed_limit' ||
+      r.unitResolved === 'mph' ||
+      r.unitResolved === 'speed_limit',
+  )
+  assert.ok(speed)
+  assert.match(String(speed.label), /km\/h/)
+  assert.ok(!String(speed.label).includes('￥'))
+  assert.equal(speed.label, '100 km/h')
 })
 
 test('r2-5: i18n /L and EU/CN apparel strings (no 斤)', () => {

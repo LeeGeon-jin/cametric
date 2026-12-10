@@ -61,6 +61,7 @@ const hashFiles = [
   'js/camera.js',
   'js/storage.js',
   'js/ocr-worker.js',
+  'js/ocr-normalize.js',
   'css/styles.css',
   'css/tailwind.css',
   'manifest.json',
