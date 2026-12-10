@@ -124,18 +124,27 @@ test('cm-3: OFF source → no FX; units still convert', () => {
   })
   assert.ok(unitHits.some((h) => /kg/.test(h.label)))
 
+  // Non-auto + source OFF → no currency bubbles (units still convert above)
   const priceHits = analyzeText('$ 99', {
-    includeCurrencyHits: true,
+    includeCurrencyHits: false,
     targetCurrency: 'OFF',
     sourceCurrency: 'USD',
     lockSourceCurrency: false,
     autoCurrencyRegion: false,
+    sourceCurrencyConfig: 'OFF',
     lang: 'es',
     fxCache,
   })
-  assert.ok(priceHits.some((h) => h.kind === 'currency' && h.value === 99))
-  // No EUR conversion when target/source effectively OFF
-  assert.ok(!priceHits.some((h) => /€|EUR/.test(h.label) && !/\$/.test(h.label)))
+  assert.ok(!priceHits.some((h) => h.kind === 'currency'))
+  // Explicit detection still works when tests force includeCurrencyHits
+  const detected = analyzeText('$ 99', {
+    includeCurrencyHits: true,
+    targetCurrency: 'OFF',
+    autoCurrencyRegion: true,
+    srcConfig: 'US',
+    manualSrc: 'US',
+  })
+  assert.ok(detected.some((h) => h.kind === 'currency' && h.value === 99))
 })
 
 test('cm-4: manual source locks FX base (from X → Y)', () => {

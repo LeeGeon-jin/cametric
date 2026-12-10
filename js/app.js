@@ -478,8 +478,8 @@ function engineOptions(text = '') {
     industryMode: industryFromSrc(),
     fxCache: state.fx,
     exchangeRate: rate,
-    // Always surface recognized price OCR; OFF only disables FX conversion.
-    includeCurrencyHits: true,
+    // R11: OFF (no target or no source) → no currency bubbles; unit prices still convert.
+    includeCurrencyHits: fxEnabled,
     lang,
     numberLocale: lang,
     timeZone,

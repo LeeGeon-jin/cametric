@@ -130,11 +130,14 @@ test('r9-6: longest $ prefixes US$/FJ$/EC$/B$/T$/SI$/G$/Z$', () => {
   assert.equal(disambiguateCurrencySymbol('C$', {}), 'CAD')
 })
 
-test('r9-7: local symbols FCFA/MT/L and extras', () => {
+test('r9-7: local symbols FCFA/ISO; L is litre not LSL (R11)', () => {
   assert.ok(analyzeText('5000 FCFA', off).some((h) => h.unit === 'XAF' && h.value === 5000))
   assert.ok(analyzeText('CFA 500', off).some((h) => h.unit === 'XOF'))
-  assert.ok(analyzeText('500 MT', off).some((h) => h.unit === 'MZN'))
-  assert.ok(analyzeText('50 L', off).some((h) => h.unit === 'LSL' && h.value === 50))
+  assert.ok(analyzeText('MZN 500', off).some((h) => h.unit === 'MZN' && h.value === 500))
+  // R11: bare MT / L never money — L/l → litre
+  assert.ok(!analyzeText('500 MT', off).some((h) => h.kind === 'currency'))
+  assert.ok(analyzeText('50 L', off).some((h) => h.unit === 'litre' && h.value === 50))
+  assert.ok(!analyzeText('50 L', off).some((h) => h.unit === 'LSL'))
   assert.equal(disambiguateCurrencySymbol('₾', {}), 'GEL')
   assert.equal(disambiguateCurrencySymbol('֏', {}), 'AMD')
   assert.equal(disambiguateCurrencySymbol('₼', {}), 'AZN')

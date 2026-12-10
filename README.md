@@ -11,14 +11,14 @@ Spec: see [`PROMPT_SPEC.md`](./PROMPT_SPEC.md) (from Google AI Mode Q1–Q7).
 - **Region presets:** Auto (manual → currency hints in text → `navigator.languages` region tags such as `en-GB` → timezone) · US · UK · CA
 - **Scene presets:** baking / grocery / beverage / apparel / auto repair / weather / gas (nearby words also help AUTO)
 - Units: lb, oz / fl oz (beverage context), gal / pt / qt, cups (US cooking 236.59 ml · **FDA Nutrition Facts ≈240 ml** · UK/CA metric 250 ml), °F / bare °, mph / mpg (UK & CA use imperial gallon; **CA paint cans labeled “gallon” → US gal 3.785 L**), mi, sq ft, acre, psi, stone (+ `12 st 4 lb` merge), `7 lb 8 oz` merge, short/long/metric ton, hp, knots, bare inches (`12"`), clearance (`14'6"`), speed limits
-- **Explicit °C/°F always win** (`Oven 200°C` stays °C). Bare oven °: UK→°C; CA ≤260→°C, ≥275→°F; US→°F. Thermostat/Fever high values → °F; weather High/Low stay regional
-- **Gas mark:** `Gas mark ½` / `Gas 4` / `GAS 6` → °C (mark 3 = 160 °C)
-- **ft vs Ft:** lowercase `ft` / `feet` is always length; Hungarian forint is capital `Ft` only (`1 990 Ft` with spaces)
-- Ranges as spans (`2-3 lbs` → `0.91–1.36 kg`), thousands (`12,500 miles`); English locales treat `.` as decimal (`2.500 lb` → 1.13 kg); `de` keeps `2.500,50`; display formatting follows UI language
-- Price OCR: longest `$` prefixes (`US$`, `FJ$`, `EC$`, `B$`→BND default / Bahamas→BSD); local suffixes (`19,99 zł`, `5000 FCFA`, `R99`, …); place-name `Rs`/`₨` (Karachi → PKR). Bare `$` locale→currency auto is **US/CA/UK only** (USD/CAD/GBP)
-- Metric unit prices reuse full currency recognition (`R$ 19,90/kg`, `¥500/kg`, `145.9p/litre`→£/L, `165.9 ¢/L`) and keep the denominator after FX
+- **Explicit °C/°F always win** (`Oven 200°C` / `Oven 220C` stays °C). Bare oven °: **UK→°C**; CA ≤260→°C, ≥275→°F (`Roast 25 min at 400°` → 204.44 °C); US→°F. Thermostat/Fever ≥50 → °F. **Weather High/Low:** US→°F; CA/UK ≥50 → °F (`High 72°`), else °C (`High 5°`)
+- **Gas mark:** `Gas mark ½` / `Gas 4` / `GAS 6` → °C (**mark 3 = 160 °C**, standard UK gas mark table)
+- **ft vs Ft:** lowercase `ft` / `feet` is always length; Hungarian forint is capital `Ft` only (`1 990 Ft`; `990 Ft/kg` keeps `/kg`)
+- Ranges as spans (`1-2 cups`, `65-70°F`, `$2-$3/lb` → lower–upper, never a leading minus); thousands (`12,500 miles`); English `.` decimal; `de` `2.500,50`; `fr` space thousands (`2 500 lb` → `1 134 kg`); large near-integers drop spare decimals
+- Price OCR: US/CA/UK auto keeps `$` / `US$` / `C$` / `CA$` / `£` / `p` / `¢` + ISO. **Short tokens never money** (`P` `D` `K` `L` `Q` `R` `Le` `MT` `Sr` `FG` `KM` `Br`…). `L`/`l` = litres (metric). Elsewhere: only after manual source currency; OFF → no currency bubbles
+- Metric unit prices reuse distinctive symbols (`R$ 19,90/kg`, `¥500/kg`, `145.9p/litre`→£/L, `165.9 ¢/L`, `990 Ft/kg`) and keep the denominator after FX
 - i18n: 35 UI languages; currency dropdown names via `Intl.DisplayNames`
-- **Currency FX (source → target):** US/CA/UK auto-source USD/CAD/GBP. Elsewhere, pick a **source currency** (“from X → Y”); OFF until chosen (units still convert). Source + target persist; both lists ≈114 ISO codes. Missing rates → unavailable
+- **Currency FX (source → target):** US/CA/UK auto-source USD/CAD/GBP. Elsewhere, pick a **source currency** (“from X → Y”); OFF until chosen (units still convert; no money bubbles). Source + target persist; both lists ≈114 ISO codes. Missing rates → unavailable
 - FX freshness by **data date** (provider UTC date), not fetch wall-clock alone; status shows data date + source
 - History in IndexedDB
 - Metric-only price units (kg / L — no traditional Chinese market units)

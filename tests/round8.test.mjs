@@ -149,14 +149,14 @@ test('r8-7: regional $ and Rs → local FX codes', () => {
   assert.ok(lk.some((h) => ['PKR', 'INR', 'LKR', 'NPR'].includes(h.unit)))
 })
 
-test('r8-8: local symbols FCFA/MT/TSh/USh/R99/J$/₡', () => {
+test('r8-8: local symbols FCFA/ISO/TSh/USh/J$/₡ (R11 drops bare MT/R)', () => {
   const samples = [
     ['FCFA 1000', 'XAF'],
     ['CFA 500', 'XOF'],
-    ['MT 250', 'MZN'],
+    ['MZN 250', 'MZN'],
     ['TSh 2000', 'TZS'],
     ['USh 3000', 'UGX'],
-    ['R99', 'ZAR'],
+    ['ZAR 99', 'ZAR'],
     ['J$50', 'JMD'],
     ['TT$20', 'TTD'],
     ['₡500', 'CRC'],
@@ -166,6 +166,13 @@ test('r8-8: local symbols FCFA/MT/TSh/USh/R99/J$/₡', () => {
     assert.ok(
       hits.some((h) => h.kind === 'currency' && (h.unit === code || h.sourceHint === code)),
       `${raw} → ${code}: ${JSON.stringify(hits)}`,
+    )
+  }
+  // R11 reverse: short tokens never money
+  for (const raw of ['MT 250', 'R99', '50 L', 'P 50']) {
+    assert.ok(
+      !detectUnits(raw).some((h) => h.kind === 'currency'),
+      `no currency for ${raw}`,
     )
   }
 })
