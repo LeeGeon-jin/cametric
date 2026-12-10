@@ -4,7 +4,7 @@
   "align_label": "Подравнете етикета в тази рамка",
   "resume": "На живо",
   "history": "История",
-  "currency_label": "Валута",
+  "currency_label": "Целева валута",
   "clear": "Изчисти",
   "close": "Затвори",
   "loading": "Зареждане…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Автоматичен регион",
   "industry_weather": "Време",
   "industry_gas": "Гориво",
-  "fx_unavailable": "{code} недостъпен"
+  "fx_unavailable": "{code} недостъпен",
+  "source_currency_label": "Изходна валута",
+  "source_currency_off": "OFF ❌ Изберете изходна",
+  "currency_from_to_hint": "От изходна → към целева",
+  "currency_to_arrow": "→"
 }

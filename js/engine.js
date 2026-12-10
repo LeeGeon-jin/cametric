@@ -14,6 +14,7 @@ import {
   localeCurrencyHint,
   buildCurrencyDetectionRules,
 } from './currencies.js'
+import { currencyHitAllowed } from './currency-guards.js'
 import {
   REGION_OCCASION_MATRIX,
   OCCASIONS,
@@ -37,6 +38,7 @@ export {
   disambiguateCurrencySymbol,
   localeCurrencyHint,
   buildCurrencyDetectionRules,
+  currencyHitAllowed,
   REGION_OCCASION_MATRIX,
   OCCASIONS,
   OCCASION_HINTS,
@@ -172,6 +174,19 @@ export const US_DRESS_SIZE = {
   16: { cn: 195, band: 'XXL' },
 }
 
+/** Locales that group thousands with a space (fr, …). */
+export function usesSpaceThousands(locale) {
+  const x = String(locale || '')
+    .toLowerCase()
+    .replace(/_/g, '-')
+  if (!x) return false
+  if (x === 'fr' || x.startsWith('fr-')) return true
+  if (x === 'ru' || x.startsWith('ru-')) return true
+  if (x === 'sv' || x.startsWith('sv-')) return true
+  if (x === 'nb' || x.startsWith('nb-') || x === 'nn' || x.startsWith('nn-')) return true
+  return false
+}
+
 export function formatNumber(n, digits, localeOrOptions) {
   if (!Number.isFinite(n)) return '—'
   const locale =
@@ -179,10 +194,11 @@ export function formatNumber(n, digits, localeOrOptions) {
       ? localeOrOptions
       : localeOrOptions?.numberLocale || localeOrOptions?.lang || localeOrOptions?.locale || ''
   const abs = Math.abs(n)
-  const isInt = Math.abs(n - Math.round(n)) < 1e-9
+  const nearInt = Math.abs(n - Math.round(n)) < 0.05
   let d
   if (digits != null) d = digits
-  else if (abs >= 1000 && isInt) d = 0
+  // R11: large near-integers drop spare decimals (2500 lb → 1134 kg); keep real fractions
+  else if (abs >= 1000 && nearInt) d = 0
   else if (abs >= 1000) d = 2
   else if (abs >= 100) d = 2
   else if (abs >= 10) d = 2
@@ -195,11 +211,12 @@ export function formatNumber(n, digits, localeOrOptions) {
   const [whole, frac] = fixed.split('.')
   const sign = whole.startsWith('-') ? '-' : ''
   const digitsOnly = whole.replace('-', '')
-  // Empty locale → English grouping for display; EU only when locale explicitly asks
+  const space = locale ? usesSpaceThousands(locale) : false
   const eu = locale ? usesDotThousands(locale) : false
-  const grouped = digitsOnly.replace(/\B(?=(\d{3})+(?!\d))/g, eu ? '.' : ',')
+  const sep = space ? ' ' : eu ? '.' : ','
+  const grouped = digitsOnly.replace(/\B(?=(\d{3})+(?!\d))/g, sep)
   if (frac != null && frac.length) {
-    return `${sign}${grouped}${eu ? ',' : '.'}${frac}`
+    return `${sign}${grouped}${eu || space ? ',' : '.'}${frac}`
   }
   return `${sign}${grouped}`
 }
@@ -216,9 +233,9 @@ const UNICODE_FRAC = {
   '⅞': 0.875,
 }
 
-/** Capture group for quantities in detection regexes (ranges, thousands, fractions, EU). */
+/** Capture group for quantities in detection regexes (ranges first, thousands, fractions, EU). */
 export const NUMBER_CAPTURE =
-  '(-?(?:\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:[.,]\\d+)?(?:\\s+\\d+/\\d+)?|\\d+/\\d+|\\d+(?:\\.\\d+)?\\s*[-–—]\\s*\\d+(?:\\.\\d+)?|[\\u00bc-\\u00be\\u2150-\\u215e]))'
+  '(-?(?:\\d+(?:\\.\\d+)?\\s*[-–—]\\s*\\d+(?:\\.\\d+)?|\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?(?:\\s+\\d+/\\d+)?|\\d+/\\d+|[\\u00bc-\\u00be\\u2150-\\u215e]))'
 
 /** Parse decimals, thousands separators, unicode/ascii fractions, mixed numbers, EU decimals.
  * Ranges return the midpoint for numeric callers; use parseQuantity for span metadata.
@@ -329,6 +346,84 @@ export function sourceCurrency(srcConfig) {
   if (c === 'CA' || c === 'CAD') return 'CAD'
   if (c === 'AU' || c === 'AUD') return 'AUD'
   return 'USD'
+}
+
+/**
+ * Auto FX source only for real US/CA/UK context:
+ * - user manually picked US / CA / UK region, or
+ * - locale / timezone clearly indicates US / CA / UK.
+ * AUTO’s default unit region “US” alone is not enough (es-MX / de / ja / … stay manual).
+ */
+export function shouldAutoSourceCurrency(srcConfig, options = {}) {
+  const region = String(srcConfig || options.region || '').toUpperCase()
+  const manualSrc = String(options.manualSrc || options.manualRegion || '').toUpperCase()
+  if (manualSrc && manualSrc !== 'AUTO') {
+    return ['US', 'UK', 'CA', 'GB', 'USD', 'CAD', 'GBP', 'IMP'].includes(manualSrc)
+  }
+
+  const langBag = []
+  if (options.lang) langBag.push(options.lang)
+  if (options.numberLocale) langBag.push(options.numberLocale)
+  if (Array.isArray(options.languages)) langBag.push(...options.languages)
+  for (const raw of langBag) {
+    const l = String(raw || '')
+      .toLowerCase()
+      .replace(/_/g, '-')
+    if (!l) continue
+    if (l === 'en-us' || l.startsWith('en-us')) return true
+    if (l === 'en-ca' || l.startsWith('en-ca') || l.startsWith('fr-ca')) return true
+    if (l === 'en-gb' || l.startsWith('en-gb') || l === 'en-uk' || l.startsWith('en-uk')) return true
+  }
+
+  const tz = String(options.timeZone || '')
+  if (/London|Edinburgh|Dublin|Isle_of_Man|Jersey|Guernsey/i.test(tz)) return true
+  if (
+    /Toronto|Vancouver|Montreal|Edmonton|Winnipeg|Halifax|America\/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina)/i.test(
+      tz,
+    )
+  ) {
+    return true
+  }
+  if (
+    /New_York|Chicago|Los_Angeles|Denver|Phoenix|America\/(New_York|Chicago|Los_Angeles|Denver|Phoenix|Detroit|Indiana|Kentucky|Boise|Anchorage|Honolulu|Juneau|Adak)/i.test(
+      tz,
+    )
+  ) {
+    return true
+  }
+
+  // Explicit resolved region only when caller marked autoCurrencyRegion / USCAUK context
+  if (options.forceRegionAuto && ['US', 'UK', 'CA', 'GB'].includes(region)) return true
+  return false
+}
+
+/**
+ * Resolve FX source: manual picker wins; else US/CA/UK auto; else OFF (no FX).
+ * @returns {{ source: string, lock: boolean, auto: boolean }}
+ */
+export function resolveFxSourceOptions(options = {}) {
+  const manual = String(options.manualSourceCurrency || options.sourceCurrencyConfig || 'OFF').toUpperCase()
+  if (manual && manual !== 'OFF') {
+    return { source: manual, lock: true, auto: false }
+  }
+  const region = String(options.srcConfig || '').toUpperCase()
+  if (shouldAutoSourceCurrency(region, options)) {
+    // Prefer region when known; otherwise derive from locale/tz signals
+    let srcRegion = region
+    if (!['US', 'UK', 'CA', 'GB'].includes(srcRegion)) {
+      const langBag = [options.lang, ...(Array.isArray(options.languages) ? options.languages : [])]
+        .map((x) => String(x || '').toLowerCase().replace(/_/g, '-'))
+      if (langBag.some((l) => l.includes('-gb') || l === 'en-uk')) srcRegion = 'UK'
+      else if (langBag.some((l) => l.includes('-ca') || l.startsWith('fr-ca'))) srcRegion = 'CA'
+      else srcRegion = 'US'
+      const tz = String(options.timeZone || '')
+      if (/London|Edinburgh|Dublin/i.test(tz)) srcRegion = 'UK'
+      else if (/Toronto|Vancouver|Montreal|Edmonton|Winnipeg|Halifax|America\/(Toronto|Vancouver)/i.test(tz))
+        srcRegion = 'CA'
+    }
+    return { source: sourceCurrency(srcRegion), lock: false, auto: true }
+  }
+  return { source: 'OFF', lock: true, auto: false }
 }
 
 /** Region presets: US (US liquid), UK (imperial), CA (imperial liquid + CAD). */
@@ -650,6 +745,15 @@ export function convertUnit(rawValue, unitType, options = {}) {
       // UK/CA bare ° already Celsius — pass through
       return make(value, '°C', { category: 'temperature' })
     }
+    case 'litre':
+    case 'liter':
+    case 'litres':
+    case 'liters':
+    case 'l': {
+      // Already metric — identity (R11: L/l is never LSL)
+      if (Math.abs(value) >= 1) return make(value, 'L', { category: 'volume', liters: value, metric: true })
+      return make(value * 1000, 'ml', { category: 'volume', liters: value, metric: true })
+    }
     case 'gas_mark': {
       const key = Number(value)
       const exact = GAS_MARK_C[key]
@@ -736,6 +840,15 @@ export const DETECTION_RULES = [
     kind: 'unit',
     unit: 'in',
     regex: /(?<![\d'\u2019\u2032])(\d+(?:\.\d+)?)["\u201D\u2033](?!\d)/g,
+  },
+  // Range grocery first: $2-$3/lb → span (not negative)
+  {
+    kind: 'price_per_weight',
+    unit: 'lb',
+    sourceHint: 'USD',
+    regex:
+      /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:\.\d+)?)\s*[-–—]\s*(?:(?:USD|US\$)\s*|\$\s*)?(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
+    rangePair: true,
   },
   // Price per weight / volume — multi-currency
   {
@@ -898,23 +1011,44 @@ export const DETECTION_RULES = [
     regex:
       /(\d+(?:[.,]\d+)?)\s*(?:¢|cents?)\s*(?:\/|\bper\b)\s*(?:L|l|litres?|liters?)\b/gi,
   },
+  // HUF unit price before bare Ft currency (R11 keeps /kg)
+  {
+    kind: 'price_per_metric',
+    unit: 'kg',
+    sourceHint: 'HUF',
+    regex: /(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+(?:[.,]\d+)?)\s*Ft\s*(?:\/|\bper\b)\s*kg\b/g,
+  },
   ...buildCurrencyDetectionRules(),
-  // Explicit °C / °F BEFORE bare oven temps (R9 #1)
+  // Explicit °C / °F BEFORE bare oven temps (R9 #1). Ranges first via NUMBER_CAPTURE.
+  // Also `Oven 220C` / `180C` without degree mark (word-boundary so Cups/Calorie safe).
   {
     kind: 'unit',
     unit: 'celsius',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:°\s*[Cc]|degrees?\s*(?:C|Celsius)|Celsius)\b/gi,
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:°\\s*[Cc]|degrees?\\s*(?:C|Celsius)|Celsius)\\b`, 'gi'),
+  },
+  {
+    kind: 'unit',
+    unit: 'celsius',
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*C\\b`, 'g'),
   },
   {
     kind: 'unit',
     unit: 'fahrenheit',
-    regex:
-      /(-?\d+(?:\.\d+)?)\s*(?:°\s*[Ff]|degrees?\s*(?:F|Fahrenheit)|Fahrenheit)\b/gi,
+    regex: new RegExp(
+      `${NUMBER_CAPTURE}\\s*(?:°\\s*[Ff]|degrees?\\s*(?:F|Fahrenheit)|Fahrenheit)\\b`,
+      'gi',
+    ),
   },
   {
     kind: 'unit',
     unit: 'fahrenheit',
-    regex: /(-?\d+(?:\.\d+)?)\s*°?\s*F\b/g,
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*°?\\s*F\\b`, 'g'),
+  },
+  // Metric litres — L/l is volume, never LSL currency (R11)
+  {
+    kind: 'unit',
+    unit: 'litre',
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:L|l|litres?|liters?)\\b`, 'g'),
   },
   {
     kind: 'unit',
@@ -1019,7 +1153,7 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'cup',
-    regex: /(-?\d+(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|[\u00bc-\u00be])\s*(?:cups?)\b/gi,
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:cups?)\\b`, 'gi'),
   },
   {
     kind: 'unit',
@@ -1045,41 +1179,45 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'mi',
-    regex: /(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?)\s*(?:miles?|mi\.?)\b/gi,
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:miles?|mi\\.?)\\b`, 'gi'),
   },
   {
     kind: 'unit',
     unit: 'yd',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:yards?|yds?\.?)\b/gi,
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:yards?|yds?\\.?)\\b`, 'gi'),
   },
   {
     kind: 'unit',
     unit: 'ft',
-    regex: /(-?\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?)\s*(?:feet|foot|ft\.?)\b/gi,
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:feet|foot|ft\\.?)\\b`, 'gi'),
   },
   {
     kind: 'unit',
     unit: 'in',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:inches|inch|ins?\.?)\b/gi,
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:inches|inch|ins?\\.?)\\b`, 'gi'),
   },
-  // Oven / bake / roast cues — bare ° or unitless; never steal explicit °C/°F (R9 #1–2)
+  // Oven / bake / roast — allow "25 min at 400°"; never steal explicit °C/°F
   {
     kind: 'unit',
     unit: 'oven_temp_bare',
-    regex:
-      /(?:(?:Fan\s+)?Oven|Bake|Roast|Preheat(?:\s+(?:the\s+)?oven)?)\s*(?:at|to)?\s*(?!\d+\s*(?:min|mins|minutes|hrs?|hours?)\b)(-?\d+(?:\.\d+)?)(?!\s*°?\s*[CcFf]\b)(?:\s*°)?(?!\s*[CcFf]\b)\b/gi,
+    regex: new RegExp(
+      `(?:(?:Fan\\s+)?Oven|Bake|Roast|Preheat(?:\\s+(?:the\\s+)?oven)?)(?:\\s+\\d+(?:\\.\\d+)?\\s*(?:min|mins|minutes|hrs?|hours?))*\\s*(?:at|to)?\\s*${NUMBER_CAPTURE}(?!\\s*°?\\s*[CcFf]\\b)(?:\\s*°)?(?!\\s*[CcFf]\\b)\\b`,
+      'gi',
+    ),
   },
   // Thermostat / fever / weather bare ° (region + heuristics)
   {
     kind: 'unit',
     unit: 'temp_bare',
-    regex:
-      /(?:Thermostat|Fever|Body\s*temp|High|Low|Today|Temp(?:erature)?|Feels\s*like)\s*(-?\d+(?:\.\d+)?)(?!\s*°?\s*[CcFf]\b)(?:\s*°)?(?!\s*[CcFf]\b)\b/gi,
+    regex: new RegExp(
+      `(?:Thermostat|Fever|Body\\s*temp|High|Low|Today|Temp(?:erature)?|Feels\\s*like)\\s*${NUMBER_CAPTURE}(?!\\s*°?\\s*[CcFf]\\b)(?:\\s*°)?(?!\\s*[CcFf]\\b)\\b`,
+      'gi',
+    ),
   },
   {
     kind: 'unit',
     unit: 'temp_bare',
-    regex: /(-?\d+(?:\.\d+)?)\s*°(?!\s*[CcFf]\b)/g,
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*°(?!\\s*[CcFf]\\b)`, 'g'),
   },
   // Gas without $: bare N.NN/gal
   {
@@ -1127,15 +1265,15 @@ const WEIGHT_CONTEXT =
 export const INDUSTRY_POOLS = {
   auto: null,
   baking: new Set([
-    'oz', 'fl_oz', 'lb', 'cup', 'tbsp', 'tsp', 'pint', 'quart', 'gal', 'fahrenheit', 'celsius', 'temp_bare', 'oven_temp_bare', 'gas_mark',
+    'oz', 'fl_oz', 'lb', 'cup', 'tbsp', 'tsp', 'pint', 'quart', 'gal', 'litre', 'fahrenheit', 'celsius', 'temp_bare', 'oven_temp_bare', 'gas_mark',
     'stone', 'price_per_weight', 'price_per_volume', 'price_per_metric', 'currency',
   ]),
   grocery: new Set([
-    'oz', 'fl_oz', 'lb', 'gal', 'pint', 'quart', 'stone', 'short_ton', 'long_ton', 'tonne',
+    'oz', 'fl_oz', 'lb', 'gal', 'litre', 'pint', 'quart', 'stone', 'short_ton', 'long_ton', 'tonne',
     'price_per_weight', 'price_per_volume', 'price_per_metric', 'currency',
   ]),
   beverage: new Set([
-    'fl_oz', 'gal', 'oz', 'pint', 'quart', 'cup',
+    'fl_oz', 'gal', 'litre', 'oz', 'pint', 'quart', 'cup',
     'price_per_volume', 'price_per_metric', 'currency',
   ]),
   apparel: new Set([
@@ -1338,6 +1476,27 @@ export function detectUnits(text, options = {}) {
           kind: 'unit',
           feet,
           inches,
+        })
+        continue
+      }
+
+      if (rule.rangePair) {
+        const a = parseNumber(match[1])
+        const b = parseNumber(match[2])
+        if (a == null || b == null) continue
+        const lo = Math.min(a, b)
+        const hi = Math.max(a, b)
+        hits.push({
+          start,
+          end,
+          raw: match[0].trim(),
+          value: (lo + hi) / 2,
+          valueMin: lo,
+          valueMax: hi,
+          isRange: true,
+          unit: rule.unit,
+          kind: rule.kind,
+          sourceHint: rule.sourceHint || null,
         })
         continue
       }
@@ -1756,6 +1915,14 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
  * Explicit $ / £ / USD / GBP in the hit override srcConfig region FX base.
  */
 export function fxBaseFromHit(hit, fallbackSource = 'USD', options = {}) {
+  // Manual source lock: ignore symbol / locale / timezone inference
+  if (
+    options.lockSourceCurrency &&
+    options.sourceCurrency &&
+    options.sourceCurrency !== 'OFF'
+  ) {
+    return options.sourceCurrency
+  }
   const hint = hit?.sourceHint || hit?.unit
   const raw = String(hit?.raw || '')
   const text = options.text || raw
@@ -1763,6 +1930,9 @@ export function fxBaseFromHit(hit, fallbackSource = 'USD', options = {}) {
     text,
     lang: options.lang,
     srcConfig: options.srcConfig || options.sourceCurrency,
+    lockSourceCurrency: options.lockSourceCurrency,
+    autoCurrencyRegion: options.autoCurrencyRegion,
+    timeZone: options.timeZone,
   }
   // Distinctive prefixes / symbols first
   const fromRaw = disambiguateCurrencySymbol(
@@ -1814,10 +1984,13 @@ export function enrichHit(hit, options = {}) {
   const targetCurrency = options.targetCurrency || 'OFF'
   const sym = getCurrencySymbol(targetCurrency)
   const strings = options.strings || {}
+  const paintCtx = /\b(?:paint|stain|primer|varnish|latex)\b/i.test(window)
   const galFactor =
     options.gallonLitres != null
       ? options.gallonLitres
-      : gallonLitres(options.srcConfig || options.sourceCurrency || 'US')
+      : paintCtx
+        ? paintGallonLitres(options.srcConfig || options.sourceCurrency || 'US')
+        : gallonLitres(options.srcConfig || options.sourceCurrency || 'US')
 
   const unavailableLabel = () =>
     (strings.fx_unavailable || '{code} unavailable').replace(
@@ -1829,6 +2002,13 @@ export function enrichHit(hit, options = {}) {
     const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD', options)
     const rate = resolveHitRate(hit, options)
     if (hit.unit === 'lb') {
+      if (hit.isRange && hit.valueMin != null && hit.valueMax != null) {
+        const a = pricePerKg(hit.valueMin, rate == null || targetCurrency === 'OFF' ? 1 : rate).toFixed(2)
+        const b = pricePerKg(hit.valueMax, rate == null || targetCurrency === 'OFF' ? 1 : rate).toFixed(2)
+        const prefix = targetCurrency === 'OFF' ? getCurrencySymbol(src) : sym
+        const label = `${prefix}${a}–${b}/kg`
+        return { ...hit, unitResolved: 'lb', label, metricLabel: label }
+      }
       if (targetCurrency === 'OFF') {
         const ppk = pricePerKg(hit.value, 1)
         const label = `${getCurrencySymbol(src)}${ppk.toFixed(2)}/kg`
@@ -1947,8 +2127,9 @@ export function enrichHit(hit, options = {}) {
       : resolveOzUnit(hit.unit, window, industryMode, occasion)
 
   if (unitResolved === 'oven_temp_bare' || hit.unit === 'oven_temp_bare') {
-    // R9 #2: UK bare oven → °C; CA ≤260→°C, ≥275→°F; US → °F
-    const v = Number(hit.value)
+    // UK bare oven → °C; CA ≤260→°C, ≥275→°F; US → °F
+    // For ranges, use the midpoint (Bake at 350-375°)
+    const v = Number(hit.isRange ? (Number(hit.valueMin) + Number(hit.valueMax)) / 2 : hit.value)
     const region = String(srcCfg).toUpperCase()
     if (region === 'UK' || region === 'GB') {
       unitResolved = 'celsius'
@@ -1958,7 +2139,7 @@ export function enrichHit(hit, options = {}) {
       unitResolved = 'fahrenheit'
     }
   } else if (unitResolved === 'temp_bare') {
-    const v = Number(hit.value)
+    const v = Number(hit.isRange ? (Number(hit.valueMin) + Number(hit.valueMax)) / 2 : hit.value)
     const region = String(srcCfg).toUpperCase()
     // Thermostat / fever heuristics (CA): room/body-like values are °F
     if (/\b(?:thermostat|fever|body\s*temp)\b/i.test(window)) {
@@ -1967,9 +2148,9 @@ export function enrichHit(hit, options = {}) {
       occasion === 'weather_temp' ||
       /\b(?:high|low|today|forecast|weather|feels\s*like)\b/i.test(window)
     ) {
-      // Weather: US → °F; CA/UK → °C (High 72° CA stays °C unless clearly F climate — keep °C)
+      // Weather: US → °F. CA/UK: ≥50 → °F (High 72°), else °C (High 5°)
       if (region === 'US') unitResolved = 'fahrenheit'
-      else unitResolved = 'celsius'
+      else unitResolved = v >= 50 ? 'fahrenheit' : 'celsius'
     } else if (occasionDefaults.tempBare === 'C' || isMetricContext(srcCfg, occasion)) {
       unitResolved = 'celsius'
     } else {
@@ -1992,6 +2173,11 @@ export function enrichHit(hit, options = {}) {
       occasion === 'grocery_beverage' ||
       /\b(?:beer|soda|coffee|cola|can|bottle)\b/i.test(window))
 
+  // CA paint cans → US gal (3.785 L) even though CA liquid heritage is imperial
+  const paintGal =
+    (unitResolved === 'gal' || hit.unit === 'gal') &&
+    /\b(?:paint|stain|primer|varnish|latex)\b/i.test(window)
+
   // "$3.99 5 lb" → weight alone; do NOT attach nearby standalone $ as unit price.
   // Only price_per_* patterns carry unit prices.
   const label = getConversionResult(hit.value, unitResolved, null, {
@@ -2000,7 +2186,11 @@ export function enrichHit(hit, options = {}) {
     industryMode,
     occasion,
     attachPrice: false,
-    gallonLitres: galFactor,
+    gallonLitres: paintGal
+      ? paintGallonLitres(srcCfg)
+      : options.gallonLitres != null
+        ? options.gallonLitres
+        : gallonLitres(srcCfg),
     flOzMl: forceUsFlOz ? FL_OZ_ML : undefined,
     cupLitres:
       options.cupLitres != null
@@ -2074,7 +2264,25 @@ export function analyzeText(text, options = {}) {
     inferOccasion(text, industryMode)
   const occasionDefaults = resolveOccasionDefaults(srcCfg, occasion, { text })
   return hits
-    .filter((h) => h.kind !== 'currency' || options.includeCurrencyHits)
+    .filter((h) => {
+      const money =
+        h.kind === 'currency' ||
+        h.kind === 'price_per_weight' ||
+        h.kind === 'price_per_volume' ||
+        h.kind === 'price_per_metric'
+      if (!money) return true
+      if (!currencyHitAllowed(h, options, text)) return false
+      if (h.kind !== 'currency') return true
+      // Currency bubbles: explicit include, or FX path active (target + source ready)
+      if (options.includeCurrencyHits === true) return true
+      if (options.includeCurrencyHits === false) return false
+      const targetOn = String(options.targetCurrency || 'OFF').toUpperCase() !== 'OFF'
+      const sourceReady =
+        options.autoCurrencyRegion === true ||
+        (options.lockSourceCurrency === true &&
+          String(options.sourceCurrency || 'OFF').toUpperCase() !== 'OFF')
+      return targetOn && sourceReady
+    })
     .filter((h) => hitAllowedByIndustry(h, industryMode))
     .filter((h) => {
       // Already-metric contexts: drop bare imperial defaults that would mis-convert
@@ -2282,6 +2490,8 @@ if (typeof window !== 'undefined') {
     cupLitres,
     CUP_L_FDA,
     localeCurrencyHint,
+    shouldAutoSourceCurrency,
+    resolveFxSourceOptions,
     mpgFactor,
     bareTonUnit,
     bareTempUnit,

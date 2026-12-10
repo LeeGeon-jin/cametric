@@ -4,7 +4,7 @@
   "align_label": "Allinja t-tikketta f’din il-kaxxa",
   "resume": "Live",
   "history": "Storja",
-  "currency_label": "Munita",
+  "currency_label": "Munita fil-mira",
   "clear": "Neħħi",
   "close": "Agħlaq",
   "loading": "Qed jitgħabba…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Reġjun awtomatiku",
   "industry_weather": "Temp",
   "industry_gas": "Fjuwil",
-  "fx_unavailable": "{code} mhux disponibbli"
+  "fx_unavailable": "{code} mhux disponibbli",
+  "source_currency_label": "Munita tas-sors",
+  "source_currency_off": "OFF ❌ Agħżel is-sors",
+  "currency_from_to_hint": "Mis-sors → lejn il-mira",
+  "currency_to_arrow": "→"
 }

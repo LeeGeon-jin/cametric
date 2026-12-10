@@ -4,7 +4,7 @@
   "align_label": "将标签对准此框",
   "resume": "恢复实时",
   "history": "历史记录",
-  "currency_label": "货币转换",
+  "currency_label": "目标货币",
   "clear": "清空",
   "close": "关闭",
   "loading": "加载中…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 自动地区",
   "industry_weather": "天气",
   "industry_gas": "加油/燃油",
-  "fx_unavailable": "{code} 不可用"
+  "fx_unavailable": "{code} 不可用",
+  "source_currency_label": "源货币",
+  "source_currency_off": "OFF ❌ 请选择源货币",
+  "currency_from_to_hint": "从源货币换成目标货币",
+  "currency_to_arrow": "→"
 }

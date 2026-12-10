@@ -4,7 +4,7 @@
   "align_label": "Juster etiketten i denne ramme",
   "resume": "Live",
   "history": "Historik",
-  "currency_label": "Valuta",
+  "currency_label": "Målvaluta",
   "clear": "Ryd",
   "close": "Luk",
   "loading": "Indlæser…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Auto-region",
   "industry_weather": "Vejr",
   "industry_gas": "Brændstof",
-  "fx_unavailable": "{code} utilgængelig"
+  "fx_unavailable": "{code} utilgængelig",
+  "source_currency_label": "Kildevaluta",
+  "source_currency_off": "OFF ❌ Vælg kilde",
+  "currency_from_to_hint": "Fra kilde → mål",
+  "currency_to_arrow": "→"
 }

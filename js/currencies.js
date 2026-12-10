@@ -269,27 +269,16 @@ export function currencyOptionLabel(code, locale = 'en') {
   return `${code} · ${name} (${sym})`
 }
 
-/** Locale / timezone → country hint for bare $ / Rs (independent of US/UK/CA unit preset). */
+/**
+ * Locale / timezone → currency hint.
+ * Currency-manual: only reinforce US/CA/UK region defaults — never map es-MX/de/ja/… to local $.
+ */
 export function localeCurrencyHint(options = {}) {
-  const lang = String(options.lang || '').toLowerCase()
+  if (options.lockSourceCurrency || options.autoCurrencyRegion === false) return null
   const region = String(options.srcConfig || options.region || '').toUpperCase()
-  const tz = String(options.timeZone || options.timezone || '')
-  if (region === 'MX' || region === 'MEX' || /^es-mx\b/i.test(lang) || /Mexico_City/i.test(tz))
-    return 'MXN'
-  if (region === 'CL' || /Santiago/i.test(tz)) return 'CLP'
-  if (region === 'CO' || /Bogota/i.test(tz)) return 'COP'
-  if (region === 'AR' || /Argentina|Buenos_Aires/i.test(tz)) return 'ARS'
-  if (region === 'HK' || /Hong_Kong/i.test(tz)) return 'HKD'
-  if (region === 'AU' || /Australia\//i.test(tz)) return 'AUD'
-  if (region === 'SG' || /Singapore/i.test(tz)) return 'SGD'
-  if (region === 'NZ' || /Auckland|Pacific\/Auckland/i.test(tz)) return 'NZD'
-  if (region === 'CA' || /Toronto|Vancouver|Edmonton|Winnipeg|Halifax/i.test(tz)) return 'CAD'
-  if (region === 'PK' || /Karachi/i.test(tz)) return 'PKR'
-  if (region === 'LK' || /Colombo/i.test(tz)) return 'LKR'
-  if (region === 'NP' || /Kathmandu/i.test(tz)) return 'NPR'
-  if (region === 'MU' || /Mauritius/i.test(tz)) return 'MUR'
-  if (region === 'NI' || /Managua/i.test(tz)) return 'NIO'
-  if (/^es-mx\b/i.test(lang)) return 'MXN'
+  if (region === 'CA') return 'CAD'
+  if (region === 'UK' || region === 'GB') return 'GBP'
+  if (region === 'US') return 'USD'
   return null
 }
 
@@ -364,27 +353,14 @@ export function disambiguateCurrencySymbol(rawSymbol, options = {}) {
     return 'ZAR'
   }
   if (s === '$') {
-    if (localeHint && localeHint !== 'PKR' && localeHint !== 'LKR' && localeHint !== 'NPR' && localeHint !== 'MUR' && localeHint !== 'NIO')
-      return localeHint
-    if (/HK\$|Hong Kong|\bHKD\b/i.test(text) || region === 'HK') return 'HKD'
-    if (/NT\$|Taiwan|\bTWD\b/i.test(text) || region === 'TW') return 'TWD'
-    if (
-      /MXN|Mexico|México|MX\$|Mexico\s*City|Ciudad\s*de\s*M[eé]xico/i.test(text) ||
-      region === 'MX' ||
-      region === 'MEX' ||
-      /^es-mx\b/i.test(lang)
-    )
-      return 'MXN'
-    if (/CLP|Chile|CLP\$|Santiago/i.test(text) || region === 'CL') return 'CLP'
-    if (/COP|Colombia|COP\$|Bogot[aá]/i.test(text) || region === 'CO') return 'COP'
-    if (/ARS|Argentina|ARS\$|Buenos\s*Aires/i.test(text) || region === 'AR') return 'ARS'
+    // Currency-manual: locale→$ only for US→USD / CA→CAD.
+    // UK keeps tourist-$ → USD (never map bare $ to GBP via localeHint).
+    // Non-US/CA/UK regions no longer map bare $ to MXN/CLP/AUD/… — use manual source FX.
+    if (localeHint === 'USD' || localeHint === 'CAD') return localeHint
     if (/CA\$|Canada|\bCAD\b/i.test(text) || region === 'CA') return 'CAD'
-    if (/A\$|AU\$|Australia|\bAUD\b/i.test(text) || region === 'AU') return 'AUD'
-    if (/NZ\$|New Zealand|\bNZD\b/i.test(text) || region === 'NZ') return 'NZD'
-    if (/S\$|Singapore|\bSGD\b/i.test(text) || region === 'SG') return 'SGD'
-    if (/Bahamas|\bBSD\b/i.test(text)) return 'BSD'
-    if (/Brunei|\bBND\b/i.test(text)) return 'BND'
-    if (region === 'CA') return 'CAD'
+    if (/US\$|\bUSD\b/i.test(text) || region === 'US') return 'USD'
+    if (region === 'UK' || region === 'GB') return 'USD' // tourist $
+    // Distinctive tagged dollars (MX$/AU$/…) handled above; bare $ → USD label only
     return 'USD'
   }
   const upper = s.toUpperCase()
@@ -472,26 +448,27 @@ export function buildCurrencyDetectionRules() {
     // CFA must not steal the trailing letters of FCFA
     ['XOF', 'XOF', `(?:(?<![A-Za-z])CFA\\s*|XOF\\s*)${num}`],
     ['AOA', 'AOA', `(?:Kz\\s*|AOA\\s*)${num}`],
-    ['MZN', 'MZN', `(?:MT\\s*|MZN\\s*)${num}`],
+    ['MZN', 'MZN', `(?:MZN\\s*)${num}`],
     ['NOK', 'NOK', `(?:NOK\\s*)${num}`],
     ['GEL', 'GEL', `(?:₾\\s*|GEL\\s*)${num}`],
     ['AMD', 'AMD', `(?:֏\\s*|AMD\\s*)${num}`],
     ['AZN', 'AZN', `(?:₼\\s*|AZN\\s*)${num}`],
     ['MNT', 'MNT', `(?:₮\\s*|MNT\\s*)${num}`],
-    ['BTN', 'BTN', `(?:Nu\\.?\\s*|BTN\\s*)${num}`],
-    ['MVR', 'MVR', `(?:Rf\\.?\\s*|MVR\\s*)${num}`],
+    ['BTN', 'BTN', `(?:BTN\\s*)${num}`],
+    ['MVR', 'MVR', `(?:MVR\\s*)${num}`],
     ['AWG', 'AWG', `(?:Afl\\.?\\s*|AWG\\s*)${num}`],
     ['BIF', 'BIF', `(?:Fbu\\s*|BIF\\s*)${num}`],
     ['RWF', 'RWF', `(?:FRw\\s*|RWF\\s*)${num}`],
-    ['ZMW', 'ZMW', `(?:ZK\\s*|ZMW\\s*)${num}`],
-    ['MWK', 'MWK', `(?:MK\\s*|MWK\\s*)${num}`],
-    ['VUV', 'VUV', `(?:VT\\s*|VUV\\s*)${num}`],
-    ['ETB', 'ETB', `(?:Br\\s*|ETB\\s*)${num}`],
-    ['BWP', 'BWP', `(?:(?<![A-Za-z])P\\s+)${num}`],
-    ['SLE', 'SLE', `(?:(?<![A-Za-z])Le\\s+|SLE\\s*)${num}`],
-    ['GMD', 'GMD', `(?:(?<![A-Za-z])D\\s+)${num}`],
-    ['GNF', 'GNF', `(?:FG\\s*|GNF\\s*)${num}`],
-    ['KMF', 'KMF', `(?:KM\\s*|KMF\\s*)${num}`],
+    ['ZMW', 'ZMW', `(?:ZMW\\s*)${num}`],
+    ['MWK', 'MWK', `(?:MWK\\s*)${num}`],
+    ['VUV', 'VUV', `(?:VUV\\s*)${num}`],
+    ['ETB', 'ETB', `(?:ETB\\s*)${num}`],
+    // R11: never auto-match short tokens P/D/K/L/Q/R/Le/MT/Sr/FG/KM/Br — ISO only
+    ['BWP', 'BWP', `(?:BWP\\s*)${num}`],
+    ['SLE', 'SLE', `(?:SLE\\s*)${num}`],
+    ['GMD', 'GMD', `(?:GMD\\s*)${num}`],
+    ['GNF', 'GNF', `(?:GNF\\s*)${num}`],
+    ['KMF', 'KMF', `(?:KMF\\s*)${num}`],
   ]
   for (const [u, h, body] of prefixes) push(u, h, `${body}\\b`)
 
@@ -523,7 +500,7 @@ export function buildCurrencyDetectionRules() {
     ['CRC', 'CRC', `${num}\\s*₡`],
     ['PYG', 'PYG', `${num}\\s*₲`],
     ['BOB', 'BOB', `${num}\\s*Bs\\.?`],
-    ['GTQ', 'GTQ', `${num}\\s*Q\\b`],
+    // R11: drop bare Q suffix (false grade/quarter hits) — ISO GTQ only via code loop
   ]
   for (const [u, h, body] of suffixes) push(u, h, body)
 
@@ -531,35 +508,37 @@ export function buildCurrencyDetectionRules() {
   push('HUF', 'HUF', `${num}\\s*Ft(?![A-Za-z])`, 'g')
   push('HUF', 'HUF', `Ft\\s*${num}\\b`, 'g')
 
-  // Suffix local forms: 5000 FCFA, 500 MT, 50 L
+  // Suffix local forms: FCFA / CFA only — never bare L (litres) or MT/R/P/…
   push('XAF', 'XAF', `${num}\\s*FCFA\\b`)
   push('XOF', 'XOF', `${num}\\s*(?<![A-Za-z])CFA\\b`)
-  push('MZN', 'MZN', `${num}\\s*MT\\b`)
-  push('LSL', 'LSL', `${num}\\s*(?<![A-Za-z])L\\b`)
 
   push('SEK', 'SEK', `(?:(?<![A-Za-z])kr\\.?\\s*)${num}\\b`)
-  push('ZAR', 'ZAR', `(?:(?<![A-Za-z])R\\s*)${num}\\b`)
+  // ZAR: ISO or "R" only when clearly rand (R99), still gated by currencyHitAllowed
   push('ZAR', 'ZAR', `(?:ZAR\\s*)${num}\\b`)
-  // R99 style (ZAR) without space
-  push('ZAR', 'ZAR', `(?:(?<![A-Za-z])R)${num}\\b`)
 
-  // Extra local prefixes
+  // Extra local prefixes (ISO / distinctive multi-char only)
   push('XAF', 'XAF', `(?:FCFA\\s*)${num}\\b`)
   push('XOF', 'XOF', `(?:(?<![A-Za-z])CFA\\s*)${num}\\b`)
-  push('MZN', 'MZN', `(?:(?<![A-Za-z])MT\\s*)${num}\\b`)
+  push('MZN', 'MZN', `(?:MZN\\s*)${num}\\b`)
   push('TZS', 'TZS', `(?:TSh\\s*|TZS\\s*)${num}\\b`)
   push('UGX', 'UGX', `(?:USh\\s*|UGX\\s*)${num}\\b`)
-  push('PGK', 'PGK', `(?:(?<![A-Za-z])K\\s+)${num}\\b`)
-  push('LSL', 'LSL', `(?:(?<![A-Za-z])L\\s+)${num}\\b`)
-  push('HNL', 'HNL', `(?:(?<![A-Za-z])L\\s+)${num}\\b`)
+  push('PGK', 'PGK', `(?:PGK\\s*)${num}\\b`)
+  push('LSL', 'LSL', `(?:LSL\\s*)${num}\\b`)
+  push('HNL', 'HNL', `(?:HNL\\s*)${num}\\b`)
   push('MUR', 'MUR', `(?:₨\\s*|MUR\\s*)${num}\\b`)
   push('LKR', 'LKR', `(?:LKR\\s*)${num}\\b`)
   push('NPR', 'NPR', `(?:NPR\\s*)${num}\\b`)
   push('CRC', 'CRC', `(?:₡\\s*|CRC\\s*)${num}\\b`)
   push('PYG', 'PYG', `(?:₲\\s*|PYG\\s*)${num}\\b`)
-  push('GTQ', 'GTQ', `(?:(?<![A-Za-z])Q\\s*)${num}\\b`)
+  push('GTQ', 'GTQ', `(?:GTQ\\s*)${num}\\b`)
   push('BOB', 'BOB', `(?:Bs\\.?\\s*|BOB\\s*)${num}\\b`)
-  push('SRD', 'SRD', `(?:Sr\\.?\\s*|SRD\\s*)${num}\\b`)
+  push('SRD', 'SRD', `(?:SRD\\s*)${num}\\b`)
+  push('BWP', 'BWP', `(?:BWP\\s*)${num}\\b`)
+  push('GMD', 'GMD', `(?:GMD\\s*)${num}\\b`)
+  push('SLE', 'SLE', `(?:SLE\\s*)${num}\\b`)
+  push('GNF', 'GNF', `(?:GNF\\s*)${num}\\b`)
+  push('KMF', 'KMF', `(?:KMF\\s*)${num}\\b`)
+  push('ETB', 'ETB', `(?:ETB\\s*)${num}\\b`)
 
   for (const code of TARGET_FX_CURRENCIES) {
     if (['USD', 'EUR', 'GBP', 'JPY', 'CNY'].includes(code)) continue

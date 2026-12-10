@@ -4,7 +4,7 @@
   "align_label": "Zarovnajte štítok do tohto rámčeka",
   "resume": "Naživo",
   "history": "História",
-  "currency_label": "Mena",
+  "currency_label": "Cieľová mena",
   "clear": "Vymazať",
   "close": "Zavrieť",
   "loading": "Načítava sa…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Auto región",
   "industry_weather": "Počasie",
   "industry_gas": "Palivo",
-  "fx_unavailable": "{code} nedostupné"
+  "fx_unavailable": "{code} nedostupné",
+  "source_currency_label": "Zdrojová mena",
+  "source_currency_off": "OFF ❌ Vyberte zdroj",
+  "currency_from_to_hint": "Zo zdroja → na cieľovú",
+  "currency_to_arrow": "→"
 }

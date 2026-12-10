@@ -4,7 +4,7 @@
   "align_label": "Zarovnejte štítek do tohoto rámečku",
   "resume": "Živě",
   "history": "Historie",
-  "currency_label": "Měna",
+  "currency_label": "Cílová měna",
   "clear": "Vymazat",
   "close": "Zavřít",
   "loading": "Načítání…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Automatický region",
   "industry_weather": "Počasí",
   "industry_gas": "Palivo",
-  "fx_unavailable": "{code} nedostupné"
+  "fx_unavailable": "{code} nedostupné",
+  "source_currency_label": "Zdrojová měna",
+  "source_currency_off": "OFF ❌ Vyberte zdroj",
+  "currency_from_to_hint": "Ze zdroje → na cílovou",
+  "currency_to_arrow": "→"
 }

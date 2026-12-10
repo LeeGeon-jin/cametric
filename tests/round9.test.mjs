@@ -92,17 +92,21 @@ test('r9-4: unit prices ¥/€/zł/₹/CHF/$/p/¢ keep denominator', () => {
   assert.ok(c.some((h) => Math.abs(h.value - 1.659) < 0.001 && /\/L/.test(h.label)))
 })
 
-test('r9-5: $ / Rs via locale, timezone, place names', () => {
-  assert.equal(localeCurrencyHint({ lang: 'es-MX' }), 'MXN')
-  assert.equal(localeCurrencyHint({ timeZone: 'America/Mexico_City' }), 'MXN')
-  assert.equal(disambiguateCurrencySymbol('$', { lang: 'es-MX', text: '$ 99' }), 'MXN')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'CL' }), 'CLP')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'CO' }), 'COP')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'AR' }), 'ARS')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'HK' }), 'HKD')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'AU' }), 'AUD')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'SG' }), 'SGD')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'NZ' }), 'NZD')
+test('r9-5: $ / Rs — US/CA/UK auto only; place-name Rs kept', () => {
+  // Currency-manual: locale/tz no longer invent MXN/CLP/… outside US/CA/UK
+  assert.equal(localeCurrencyHint({ lang: 'es-MX' }), null)
+  assert.equal(localeCurrencyHint({ timeZone: 'America/Mexico_City' }), null)
+  assert.equal(localeCurrencyHint({ srcConfig: 'US' }), 'USD')
+  assert.equal(localeCurrencyHint({ srcConfig: 'CA' }), 'CAD')
+  assert.equal(localeCurrencyHint({ srcConfig: 'UK' }), 'GBP')
+  assert.equal(disambiguateCurrencySymbol('$', { lang: 'es-MX', text: '$ 99' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'CL' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'CO' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'AR' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'HK' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'AU' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'SG' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'NZ' }), 'USD')
   assert.equal(disambiguateCurrencySymbol('Rs', { text: 'Karachi Rs 500' }), 'PKR')
   assert.equal(disambiguateCurrencySymbol('₨', { text: 'Mauritius' }), 'MUR')
   const mx = analyzeText('$ 99', { ...off, lang: 'es-MX' })
@@ -126,11 +130,14 @@ test('r9-6: longest $ prefixes US$/FJ$/EC$/B$/T$/SI$/G$/Z$', () => {
   assert.equal(disambiguateCurrencySymbol('C$', {}), 'CAD')
 })
 
-test('r9-7: local symbols FCFA/MT/L and extras', () => {
+test('r9-7: local symbols FCFA/ISO; L is litre not LSL (R11)', () => {
   assert.ok(analyzeText('5000 FCFA', off).some((h) => h.unit === 'XAF' && h.value === 5000))
   assert.ok(analyzeText('CFA 500', off).some((h) => h.unit === 'XOF'))
-  assert.ok(analyzeText('500 MT', off).some((h) => h.unit === 'MZN'))
-  assert.ok(analyzeText('50 L', off).some((h) => h.unit === 'LSL' && h.value === 50))
+  assert.ok(analyzeText('MZN 500', off).some((h) => h.unit === 'MZN' && h.value === 500))
+  // R11: bare MT / L never money — L/l → litre
+  assert.ok(!analyzeText('500 MT', off).some((h) => h.kind === 'currency'))
+  assert.ok(analyzeText('50 L', off).some((h) => h.unit === 'litre' && h.value === 50))
+  assert.ok(!analyzeText('50 L', off).some((h) => h.unit === 'LSL'))
   assert.equal(disambiguateCurrencySymbol('₾', {}), 'GEL')
   assert.equal(disambiguateCurrencySymbol('֏', {}), 'AMD')
   assert.equal(disambiguateCurrencySymbol('₼', {}), 'AZN')

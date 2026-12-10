@@ -243,18 +243,55 @@
         <div class="justify-self-end text-[10px] text-slate-500 leading-tight text-right max-w-[7.5rem] sm:max-w-[11rem] whitespace-normal break-words" id="fxTimeLabel"></div>
       </div>
 
-      <div class="flex items-center gap-2 min-w-0">
-        <label for="currencyConfig" class="text-[10px] text-slate-400 shrink-0" data-i18n="currency_label"
-          >Currency FX</label
-        >
-        <select
-          id="currencyConfig"
-          class="flex-1 min-w-0 text-[10px] sm:text-xs bg-slate-800 border border-slate-600 rounded-md px-1.5 py-1.5"
-          title="Currency FX"
-        >
-          <option value="OFF" data-i18n="currency_off">OFF ❌ Off (units only)</option>
-          <!-- Remaining FX targets filled by app.js from LANG_REGION_CURRENCIES (R6 #16) -->
-        </select>
+      <div
+        id="currencyPairRow"
+        class="flex flex-col gap-1.5 min-w-0 w-full"
+      >
+        <div class="text-[10px] text-slate-400 leading-tight" data-i18n="currency_from_to_hint">
+          From source → target
+        </div>
+        <div class="flex items-stretch gap-1.5 min-w-0 w-full">
+          <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+            <label
+              for="sourceCurrencyConfig"
+              class="text-[10px] text-slate-400 truncate"
+              data-i18n="source_currency_label"
+              >Source currency</label
+            >
+            <select
+              id="sourceCurrencyConfig"
+              class="w-full min-w-0 text-[10px] sm:text-xs bg-slate-800 border border-slate-600 rounded-md px-1.5 py-1.5"
+              title="Source currency"
+              data-i18n-title="source_currency_label"
+            >
+              <option value="OFF" data-i18n="source_currency_off">OFF ❌ Pick source</option>
+            </select>
+          </div>
+          <div
+            class="shrink-0 self-end pb-1.5 text-[10px] text-slate-500 px-0.5"
+            aria-hidden="true"
+            data-i18n="currency_to_arrow"
+          >
+            →
+          </div>
+          <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+            <label
+              for="currencyConfig"
+              class="text-[10px] text-slate-400 truncate"
+              data-i18n="currency_label"
+              >Target currency</label
+            >
+            <select
+              id="currencyConfig"
+              class="w-full min-w-0 text-[10px] sm:text-xs bg-slate-800 border border-slate-600 rounded-md px-1.5 py-1.5"
+              title="Target currency"
+              data-i18n-title="currency_label"
+            >
+              <option value="OFF" data-i18n="currency_off">OFF ❌ Off (units only)</option>
+              <!-- Remaining FX targets filled by app.js from LANG_REGION_CURRENCIES -->
+            </select>
+          </div>
+        </div>
       </div>
     </footer>
 

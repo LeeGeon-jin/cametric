@@ -4,7 +4,7 @@
   "align_label": "Ihanay ang label sa kahong ito",
   "resume": "Direktá",
   "history": "Kasaysayan",
-  "currency_label": "Palitan ng pera",
+  "currency_label": "Target na pera",
   "clear": "Burahin",
   "close": "Isara",
   "loading": "Naglo-load…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Awtomatikong rehiyon",
   "industry_weather": "Panahon",
   "industry_gas": "Gasolina",
-  "fx_unavailable": "{code} hindi available"
+  "fx_unavailable": "{code} hindi available",
+  "source_currency_label": "Source na pera",
+  "source_currency_off": "OFF ❌ Pumili ng source",
+  "currency_from_to_hint": "Mula sa source → target",
+  "currency_to_arrow": "→"
 }

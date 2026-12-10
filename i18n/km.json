@@ -4,7 +4,7 @@
   "align_label": "តម្រឹមស្លាកទៅក្នុងប្រអប់នេះ",
   "resume": "ផ្ទាល់",
   "history": "ប្រវត្តិ",
-  "currency_label": "ប្តូររូបិយប័ណ្ណ",
+  "currency_label": "រូបិយប័ណ្ណគោលដៅ",
   "clear": "សម្អាត",
   "close": "បិទ",
   "loading": "កំពុងផ្ទុក…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 តំបន់ស្វ័យប្រវត្តិ",
   "industry_weather": "អាកាសធាតុ",
   "industry_gas": "ប្រេងឥន្ធនៈ",
-  "fx_unavailable": "{code} មិនអាចប្រើបាន"
+  "fx_unavailable": "{code} មិនអាចប្រើបាន",
+  "source_currency_label": "រូបិយប័ណ្ណប្រភព",
+  "source_currency_off": "OFF ❌ ជ្រើសប្រភព",
+  "currency_from_to_hint": "ពីប្រភព → ទៅគោលដៅ",
+  "currency_to_arrow": "→"
 }

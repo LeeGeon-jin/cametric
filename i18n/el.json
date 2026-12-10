@@ -4,7 +4,7 @@
   "align_label": "Ευθυγραμμίστε την ετικέτα σε αυτό το πλαίσιο",
   "resume": "Ζωντανά",
   "history": "Ιστορικό",
-  "currency_label": "Νόμισμα",
+  "currency_label": "Νόμισμα προορισμού",
   "clear": "Καθαρισμός",
   "close": "Κλείσιμο",
   "loading": "Φόρτωση…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Αυτόματη περιοχή",
   "industry_weather": "Καιρός",
   "industry_gas": "Καύσιμο",
-  "fx_unavailable": "{code} μη διαθέσιμο"
+  "fx_unavailable": "{code} μη διαθέσιμο",
+  "source_currency_label": "Νόμισμα προέλευσης",
+  "source_currency_off": "OFF ❌ Επιλέξτε προέλευση",
+  "currency_from_to_hint": "Από προέλευση → προορισμό",
+  "currency_to_arrow": "→"
 }

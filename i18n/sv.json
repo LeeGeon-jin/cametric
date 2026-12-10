@@ -4,7 +4,7 @@
   "align_label": "Justera etiketten i den här rutan",
   "resume": "Live",
   "history": "Historik",
-  "currency_label": "Valuta",
+  "currency_label": "Målvaluta",
   "clear": "Rensa",
   "close": "Stäng",
   "loading": "Laddar…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Auto-region",
   "industry_weather": "Väder",
   "industry_gas": "Bränsle",
-  "fx_unavailable": "{code} otillgänglig"
+  "fx_unavailable": "{code} otillgänglig",
+  "source_currency_label": "Källvaluta",
+  "source_currency_off": "OFF ❌ Välj källa",
+  "currency_from_to_hint": "Från källa → mål",
+  "currency_to_arrow": "→"
 }
