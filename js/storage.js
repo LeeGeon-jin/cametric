@@ -125,20 +125,34 @@ export function defaultPrefs() {
 }
 
 /**
- * One-time: old builds persisted auto-matched lang as if manual.
- * Clear lang unless langManual===true so navigator rematches.
+ * One-time lang migration:
+ * - if saved lang === navigator auto-match → treat as auto (clear, rematch)
+ * - if saved ≠ auto-match → keep as manual
+ * - explicit langManual===true always kept
  */
-export function migrateLangPrefs(prefs = null) {
+export function migrateLangPrefs(prefs = null, navigatorLanguages = null) {
   const cur = prefs || readPrefs()
   if (cur.langMigratedV2) return cur
   if (cur.langManual === true) {
     return writePrefs({ langMigratedV2: true })
   }
-  return writePrefs({
-    lang: null,
-    langManual: false,
-    langMigratedV2: true,
-  })
+  if (!cur.lang || !SUPPORTED_LANGS.includes(cur.lang)) {
+    return writePrefs({ lang: null, langManual: false, langMigratedV2: true })
+  }
+  let navList = navigatorLanguages
+  if (navList == null && typeof navigator !== 'undefined') {
+    navList =
+      (navigator.languages && navigator.languages.length
+        ? [...navigator.languages]
+        : null) ||
+      (navigator.language ? [navigator.language] : []) ||
+      []
+  }
+  const auto = mapNavigatorLanguages(navList || [])
+  if (cur.lang === auto) {
+    return writePrefs({ lang: null, langManual: false, langMigratedV2: true })
+  }
+  return writePrefs({ langManual: true, langMigratedV2: true })
 }
 
 export function readPrefs() {
