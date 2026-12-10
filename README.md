@@ -10,11 +10,13 @@ Spec: see [`PROMPT_SPEC.md`](./PROMPT_SPEC.md) (from Google AI Mode Q1–Q7).
 - Offline-capable Workbox service worker (models / CSS / JS cache-first; FX network-first)
 - **Region presets:** Auto (manual → currency hints in text → `navigator.languages` region tags such as `en-GB` → timezone) · US · UK · CA
 - **Scene presets:** baking / grocery / beverage / apparel / auto repair / weather / gas (nearby words also help AUTO)
-- Units: lb, oz / fl oz (beverage context), gal / pt / qt, cups (US cooking 236.59 ml · FDA label ≈240 ml · UK/CA metric 250 ml), °F / bare ° (US→F; CA Bake/Preheat→F, weather→C; UK Gas mark→°C), mph / mpg (UK & CA use imperial gallon), mi, sq ft, acre, psi, stone (+ `12 st 4 lb` merge), `7 lb 8 oz` merge, short/long/metric ton, hp, knots, bare inches (`12"`), clearance (`14'6"`)
-- **ft vs Ft:** lowercase `ft` / `feet` is always length; Hungarian forint is capital `Ft` only
-- Ranges as spans (`2-3 lbs` → `0.91–1.36 kg`), thousands (`12,500 miles`); English locales treat `.` as decimal (`2.500 lb` → 1.13 kg); decimal-comma locales keep thousands dots (`₫50.000`)
-- Price OCR: prefix codes/symbols and local suffixes (`19,99 zł`, `249 Kč`, `990 ₽`, `5 €`, `1000円`, `FCFA`, `TSh`, `R99`, …); `$` disambiguated by region (CA `$99`/`$ 99` → CAD; MX/CL/CO/AR/HK/AU/SG → local)
-- Metric unit prices keep the denominator after FX (`$1.65/L` → `€…/L`)
+- Units: lb, oz / fl oz (beverage context), gal / pt / qt, cups (US cooking 236.59 ml · **FDA Nutrition Facts ≈240 ml** · UK/CA metric 250 ml), °F / bare °, mph / mpg (UK & CA use imperial gallon; **CA paint cans labeled “gallon” → US gal 3.785 L**), mi, sq ft, acre, psi, stone (+ `12 st 4 lb` merge), `7 lb 8 oz` merge, short/long/metric ton, hp, knots, bare inches (`12"`), clearance (`14'6"`), speed limits
+- **Explicit °C/°F always win** (`Oven 200°C` stays °C). Bare oven °: UK→°C; CA ≤260→°C, ≥275→°F; US→°F. Thermostat/Fever high values → °F; weather High/Low stay regional
+- **Gas mark:** `Gas mark ½` / `Gas 4` / `GAS 6` → °C (mark 3 = 160 °C)
+- **ft vs Ft:** lowercase `ft` / `feet` is always length; Hungarian forint is capital `Ft` only (`1 990 Ft` with spaces)
+- Ranges as spans (`2-3 lbs` → `0.91–1.36 kg`), thousands (`12,500 miles`); English locales treat `.` as decimal (`2.500 lb` → 1.13 kg); `de` keeps `2.500,50`; display formatting follows UI language
+- Price OCR: longest `$` prefixes (`US$`, `FJ$`, `EC$`, `B$`→BND default / Bahamas→BSD); local suffixes (`19,99 zł`, `5000 FCFA`, `R99`, …); `$`/`Rs`/`₨` via locale+timezone+place names (es-MX / Mexico_City → MXN; Karachi → PKR)
+- Metric unit prices reuse full currency recognition (`R$ 19,90/kg`, `¥500/kg`, `145.9p/litre`→£/L, `165.9 ¢/L`) and keep the denominator after FX
 - i18n: 35 UI languages; currency dropdown names via `Intl.DisplayNames`
 - Currency FX: OFF + ~114 ISO codes from the language table (including NOK, KPW). Missing rates → explicit unavailable
 - FX freshness by **data date** (provider UTC date), not fetch wall-clock alone; status shows data date + source
@@ -29,7 +31,7 @@ Fallback chain (tried in order):
 1. **[open.er-api.com](https://open.er-api.com/v6/latest/USD)** — primary (~166 USD rates). **If this request succeeds, CAMetric uses it** even when some codes (e.g. KPW) are missing → unavailable. It does **not** chase frankfurter for missing codes.
 2. [frankfurter.dev](https://api.frankfurter.dev/v1/latest?base=USD) — ECB fallback only when er-api fails (~29 codes; incomplete targets → unavailable)
 
-Rates cache in LocalStorage keyed by the provider **data date** (daily). When that date rolls to a new UTC day (~24h cadence), CAMetric fetches again.
+Cache is fresh if we **already successfully fetched today**, or the provider **data date** is today, or the last success is still within the stale window (~daily / 24h cadence) — so weekend frankfurter dates do **not** trigger a double fetch every request.
 
 
 ## Region × occasion → default units (R7)
@@ -46,8 +48,9 @@ Standards used throughout:
 | Fluid ounce | 29.5735295625 ml | 28.4130625 ml | NIST HB 44 |
 | Cup | 236.5882365 ml (US cooking); FDA Nutrition Facts ≈240 ml | 250 ml metric cup (UK/CA recipes) | NIST HB 44; [FDA label](https://www.fda.gov/food/nutrition-facts-label/how-understand-and-use-nutrition-facts-label) |
 | mpg → L/100km | 235.214583 / mpg | 282.4809363 / mpg | NIST gallon definitions |
+| Paint gallon (CA) | US gal 3.785411784 L when label says gallon | Official retail is litres; US-brand cans keep US gal | [Measurement Canada](https://www.ic.gc.ca/eic/site/mc-mc.nsf/eng/home); NIST US gal |
 | Ton | short 907.18474 kg (=2000 lb) | long 1016.0469088 kg; UK `T`/`t` = tonne | NIST HB 44; [CA Weights and Measures Act](https://laws-lois.justice.gc.ca/eng/acts/w-6/) (ton = 2000 lb) |
-| Gas mark | — | Gas mark 1–9 → 140–240 °C | UK oven scales |
+| Gas mark | — | ¼≈110, ½≈120, 1=140 … **3=160** … 9=240 °C | UK oven scales |
 
 Primary legal / standards sources (prefer over tertiary summaries):
 

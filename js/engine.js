@@ -11,6 +11,7 @@ import {
   getCurrencySymbol,
   currencyOptionLabel,
   disambiguateCurrencySymbol,
+  localeCurrencyHint,
   buildCurrencyDetectionRules,
 } from './currencies.js'
 import {
@@ -34,6 +35,7 @@ export {
   getCurrencySymbol,
   currencyOptionLabel,
   disambiguateCurrencySymbol,
+  localeCurrencyHint,
   buildCurrencyDetectionRules,
   REGION_OCCASION_MATRIX,
   OCCASIONS,
@@ -58,9 +60,23 @@ export const IN_M = 0.0254
 export const FT_M = 0.3048
 export const YD_M = 0.9144
 export const CUP_L = 0.2365882365
+/** FDA Nutrition Facts serving cup ≈ 240 ml */
+export const CUP_L_FDA = 0.24
 export const CUP_L_METRIC = 0.25
-/** UK gas mark → °C (mark 1=140 … 9=240). */
-export const GAS_MARK_C = { 1: 140, 2: 150, 3: 160, 4: 180, 5: 190, 6: 200, 7: 220, 8: 230, 9: 240 }
+/** UK gas mark → °C (¼≈110, ½≈120, 1=140 … 9=240; mark 3=160). */
+export const GAS_MARK_C = {
+  0.25: 110,
+  0.5: 120,
+  1: 140,
+  2: 150,
+  3: 160,
+  4: 180,
+  5: 190,
+  6: 200,
+  7: 220,
+  8: 230,
+  9: 240,
+}
 export const METRIC_TONNE_KG = 1000
 export const MPG_L100_US = 235.214583
 export const MPG_L100_UK = 282.4809363
@@ -156,12 +172,18 @@ export const US_DRESS_SIZE = {
   16: { cn: 195, band: 'XXL' },
 }
 
-export function formatNumber(n, digits) {
+export function formatNumber(n, digits, localeOrOptions) {
   if (!Number.isFinite(n)) return '—'
+  const locale =
+    typeof localeOrOptions === 'string'
+      ? localeOrOptions
+      : localeOrOptions?.numberLocale || localeOrOptions?.lang || localeOrOptions?.locale || ''
   const abs = Math.abs(n)
+  const isInt = Math.abs(n - Math.round(n)) < 1e-9
   let d
   if (digits != null) d = digits
-  else if (abs >= 1000) d = 0
+  else if (abs >= 1000 && isInt) d = 0
+  else if (abs >= 1000) d = 2
   else if (abs >= 100) d = 2
   else if (abs >= 10) d = 2
   else if (abs >= 1) d = 2
@@ -173,8 +195,13 @@ export function formatNumber(n, digits) {
   const [whole, frac] = fixed.split('.')
   const sign = whole.startsWith('-') ? '-' : ''
   const digitsOnly = whole.replace('-', '')
-  const grouped = digitsOnly.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-  return frac != null && frac.length ? `${sign}${grouped}.${frac}` : `${sign}${grouped}`
+  // Empty locale → English grouping for display; EU only when locale explicitly asks
+  const eu = locale ? usesDotThousands(locale) : false
+  const grouped = digitsOnly.replace(/\B(?=(\d{3})+(?!\d))/g, eu ? '.' : ',')
+  if (frac != null && frac.length) {
+    return `${sign}${grouped}${eu ? ',' : '.'}${frac}`
+  }
+  return `${sign}${grouped}`
 }
 
 const UNICODE_FRAC = {
@@ -233,8 +260,14 @@ export function parseQuantity(raw, options = {}) {
     ? !!options.dotThousands
     : usesDotThousands(locale)
 
-  // EU thousands + decimal comma: 1.299,00 (always)
-  let m = s.match(/^(-?\d{1,3}(?:\.\d{3})+),(\d+)$/)
+  // Narrow / thin / regular space thousands: 1 990 / 1 990 (hu)
+  let m = s.match(/^(-?\d{1,3}(?:[ \u00a0\u202f\u2009]\d{3})+)(?:[,.](\d+))?$/)
+  if (m) {
+    const whole = m[1].replace(/[ \u00a0\u202f\u2009]/g, '')
+    return done(Number(m[2] != null ? `${whole}.${m[2]}` : whole))
+  }
+  // EU thousands + decimal comma: 1.299,00 / 2.500,50 (always)
+  m = s.match(/^(-?\d{1,3}(?:\.\d{3})+),(\d+)$/)
   if (m) {
     const whole = m[1].replace(/\./g, '')
     return done(Number(`${whole}.${m[2]}`))
@@ -441,9 +474,21 @@ export function flOzMl(srcConfigOrCode) {
   return preset.flOz === 'UK' ? FL_OZ_ML_UK : FL_OZ_ML
 }
 
-export function cupLitres(srcConfigOrCode) {
+export function cupLitres(srcConfigOrCode, options = {}) {
+  const text = String(options.text || options.textContext || '')
+  // Nutrition Facts / serving size cup → FDA 240 ml; cooking cup stays 236.59 / metric 250
+  if (/\b(?:nutrition|serving\s*size|nutrition\s*facts|每日营养|营养成分)\b/i.test(text)) {
+    return CUP_L_FDA
+  }
   const preset = regionPreset(srcConfigOrCode)
   return preset.cup === 'metric' ? CUP_L_METRIC : CUP_L
+}
+
+/** CA paint cans labeled in gallons are typically US gal (US brands); beer/fuel heritage stays imperial. */
+export function paintGallonLitres(srcConfigOrCode) {
+  const region = String(srcConfigOrCode || '').toUpperCase()
+  if (region === 'CA' || region === 'US') return GAL_L_US
+  return gallonLitres(srcConfigOrCode)
 }
 
 export function mpgFactor(srcConfigOrCode) {
@@ -606,10 +651,19 @@ export function convertUnit(rawValue, unitType, options = {}) {
       return make(value, '°C', { category: 'temperature' })
     }
     case 'gas_mark': {
-      const key = Math.round(value)
-      const c = GAS_MARK_C[key]
+      const key = Number(value)
+      const exact = GAS_MARK_C[key]
+      if (exact != null) return make(exact, '°C', { category: 'temperature', gasMark: key })
+      const rounded = Math.round(key)
+      const c = GAS_MARK_C[rounded]
       if (c == null) return make(value, 'gas mark', { category: 'temperature' })
-      return make(c, '°C', { category: 'temperature', gasMark: key })
+      return make(c, '°C', { category: 'temperature', gasMark: rounded })
+    }
+    case 'speed_limit': {
+      // CA road signs are already km/h; US/UK mph → km/h
+      const region = String(options.srcConfig || '').toUpperCase()
+      if (region === 'CA') return make(value, 'km/h', { category: 'speed', metric: true })
+      return make(value * 1.609344, 'km/h', { category: 'speed' })
     }
     case 'tonne':
     case 'metric_ton':
@@ -754,29 +808,103 @@ export const DETECTION_RULES = [
     regex:
       /(?:(?:USD|US\$|GBP)\s*|[£$]\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:fl\.?\s*ozs?\.?|fluid\s*ounces?|flozs?)\b/gi,
   },
-  // Metric unit prices before bare currency so `$1.65/L` keeps `/L` after FX
+  // Metric unit prices — full currency prefixes; sourceHint null → resolve from raw (R9 #3)
   {
     kind: 'price_per_metric',
     unit: 'L',
-    sourceHint: 'CAD',
+    sourceHint: null,
     regex:
-      /(?:(?:CAD|CA\$|C\$|USD|US\$|GBP|AUD|MXN)\s*|[£$€]\s*)(\d+(?:[.,]\d+)?)\s*(?:\/|\bper\b)\s*(?:L|l|litres?|liters?)\b/gi,
+      /(?:(?:CAD|CA\$|C\$|USD|US\$|GBP|AUD|A\$|MXN|HK\$|NT\$|S\$|R\$|J\$|CHF|EUR|CNY|JPY|INR)\s*|[£$€¥￥₹]\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:[.,]\d+)?)\s*(?:\/|\bper\b)\s*(?:L|l|litres?|liters?)\b/gi,
+  },
+  {
+    kind: 'price_per_metric',
+    unit: 'kg',
+    sourceHint: null,
+    regex:
+      /(?:(?:CAD|CA\$|C\$|USD|US\$|GBP|AUD|A\$|MXN|HK\$|NT\$|S\$|R\$|J\$|CHF|EUR|CNY|JPY|BRL|INR|PLN)\s*|[£$€¥￥₹]\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:[.,]\d+)?)\s*(?:\/|\bper\b)\s*kg\b/gi,
+  },
+  {
+    kind: 'price_per_metric',
+    unit: '100g',
+    sourceHint: null,
+    regex:
+      /(?:(?:CAD|CA\$|C\$|USD|US\$|GBP|EUR|CHF)\s*|[£$€]\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:[.,]\d+)?)\s*(?:\/|\bper\b)\s*100\s*g\b/gi,
+  },
+  // Suffix unit prices: 5,99 €/kg · 19,90 zł/kg · 3.99 $/kg · ¥500/kg
+  {
+    kind: 'price_per_metric',
+    unit: 'kg',
+    sourceHint: 'EUR',
+    regex:
+      /(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:[.,]\d+)?)\s*(?:€|EUR)\s*(?:\/|\bper\b)\s*kg\b/gi,
+  },
+  {
+    kind: 'price_per_metric',
+    unit: 'L',
+    sourceHint: 'EUR',
+    regex:
+      /(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:[.,]\d+)?)\s*(?:€|EUR)\s*(?:\/|\bper\b)\s*(?:L|l|litres?|liters?)\b/gi,
+  },
+  {
+    kind: 'price_per_metric',
+    unit: 'kg',
+    sourceHint: 'PLN',
+    regex:
+      /(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:[.,]\d+)?)\s*zł\s*(?:\/|\bper\b)\s*kg\b/gi,
   },
   {
     kind: 'price_per_metric',
     unit: 'kg',
     sourceHint: 'USD',
     regex:
-      /(?:(?:CAD|CA\$|C\$|USD|US\$|GBP|EUR)\s*|[£$€]\s*)(\d+(?:[.,]\d+)?)\s*(?:\/|\bper\b)\s*kg\b/gi,
+      /(\d+(?:[.,]\d+)?)\s*\$\s*(?:\/|\bper\b)\s*kg\b/gi,
   },
   {
     kind: 'price_per_metric',
-    unit: '100g',
-    sourceHint: 'USD',
+    unit: 'kg',
+    sourceHint: 'JPY',
     regex:
-      /(?:(?:CAD|CA\$|C\$|USD|US\$|GBP|EUR)\s*|[£$€]\s*)(\d+(?:[.,]\d+)?)\s*(?:\/|\bper\b)\s*100\s*g\b/gi,
+      /(?:¥|￥)\s*(\d+(?:[.,]\d+)?)\s*(?:\/|\bper\b)\s*kg\b/gi,
+  },
+  {
+    kind: 'price_per_metric',
+    unit: 'kg',
+    sourceHint: 'INR',
+    regex:
+      /(?:₹)\s*(\d+(?:[.,]\d+)?)\s*(?:\/|\bper\b)\s*kg\b/gi,
+  },
+  {
+    kind: 'price_per_metric',
+    unit: 'kg',
+    sourceHint: 'CHF',
+    regex:
+      /(?:CHF)\s*(\d+(?:[.,]\d+)?)\s*(?:\/|\bper\b)\s*kg\b/gi,
+  },
+  // UK pence per litre → GBP/L (145.9p/litre → £1.459/L)
+  {
+    kind: 'price_per_metric',
+    unit: 'L',
+    sourceHint: 'GBP',
+    scale: 0.01,
+    regex:
+      /(\d+(?:[.,]\d+)?)\s*(?:p|pence)\s*(?:\/|\bper\b)\s*(?:L|l|litres?|liters?)\b/gi,
+  },
+  // US/CA cents per litre → USD/L (or CAD by region)
+  {
+    kind: 'price_per_metric',
+    unit: 'L',
+    sourceHint: 'USD',
+    scale: 0.01,
+    regex:
+      /(\d+(?:[.,]\d+)?)\s*(?:¢|cents?)\s*(?:\/|\bper\b)\s*(?:L|l|litres?|liters?)\b/gi,
   },
   ...buildCurrencyDetectionRules(),
+  // Explicit °C / °F BEFORE bare oven temps (R9 #1)
+  {
+    kind: 'unit',
+    unit: 'celsius',
+    regex: /(-?\d+(?:\.\d+)?)\s*(?:°\s*[Cc]|degrees?\s*(?:C|Celsius)|Celsius)\b/gi,
+  },
   {
     kind: 'unit',
     unit: 'fahrenheit',
@@ -792,6 +920,11 @@ export const DETECTION_RULES = [
     kind: 'unit',
     unit: 'mph',
     regex: /(-?\d+(?:\.\d+)?)\s*(?:mph|mi\/h|miles?\s*per\s*hours?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'speed_limit',
+    regex: /\bSpeed\s*limits?\s*(-?\d+(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'unit',
@@ -831,7 +964,8 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'gas_mark',
-    regex: /\bGas\s*mark\s*(\d+(?:\.\d+)?)\b/gi,
+    regex:
+      /\bGas(?:\s*mark)?\s*(\d+(?:[./]\d+)?|[\u00bc\u00bd\u00be]|1\s*\/\s*2|1\s*\/\s*4)(?![A-Za-z0-9])/gi,
   },
   {
     kind: 'unit',
@@ -900,7 +1034,8 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'lb',
-    regex: /(-?\d+(?:,\d{3})*(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?|[\u00bc-\u00be])\s*(?:lbs?\.?|pounds?)\b/gi,
+    regex:
+      /(-?\d{1,3}(?:\.\d{3})+,\d+|-?\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|-?\d+(?:,\d{3})*(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?|[\u00bc-\u00be])\s*(?:lbs?\.?|pounds?)\b/gi,
   },
   {
     kind: 'unit',
@@ -927,27 +1062,24 @@ export const DETECTION_RULES = [
     unit: 'in',
     regex: /(-?\d+(?:\.\d+)?)\s*(?:inches|inch|ins?\.?)\b/gi,
   },
-  // Oven / bake cues — prefer °F when number looks like Fahrenheit oven temps
+  // Oven / bake / roast cues — bare ° or unitless; never steal explicit °C/°F (R9 #1–2)
   {
     kind: 'unit',
     unit: 'oven_temp_bare',
-    regex: /(?:Bake(?:\s+at)?|Preheat(?:\s+(?:the\s+)?oven)?|Oven)\s*(?:at\s*)?(-?\d+(?:\.\d+)?)\s*°?(?![CcFf])\b/gi,
+    regex:
+      /(?:(?:Fan\s+)?Oven|Bake|Roast|Preheat(?:\s+(?:the\s+)?oven)?)\s*(?:at|to)?\s*(?!\d+\s*(?:min|mins|minutes|hrs?|hours?)\b)(-?\d+(?:\.\d+)?)(?!\s*°?\s*[CcFf]\b)(?:\s*°)?(?!\s*[CcFf]\b)\b/gi,
   },
-  // Weather without °F/°C: bare degree or High/Low/Today/Temp N (region resolves F vs C)
+  // Thermostat / fever / weather bare ° (region + heuristics)
   {
     kind: 'unit',
     unit: 'temp_bare',
-    regex: /(?:High|Low|Today|Temp(?:erature)?|Feels\s*like)\s*(-?\d+(?:\.\d+)?)\s*°?(?![CcFf])\b/gi,
+    regex:
+      /(?:Thermostat|Fever|Body\s*temp|High|Low|Today|Temp(?:erature)?|Feels\s*like)\s*(-?\d+(?:\.\d+)?)(?!\s*°?\s*[CcFf]\b)(?:\s*°)?(?!\s*[CcFf]\b)\b/gi,
   },
   {
     kind: 'unit',
     unit: 'temp_bare',
-    regex: /(-?\d+(?:\.\d+)?)\s*°(?![CcFf])/g,
-  },
-  {
-    kind: 'unit',
-    unit: 'celsius',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:°\s*[Cc]|degrees?\s*(?:C|Celsius)|Celsius)\b/gi,
+    regex: /(-?\d+(?:\.\d+)?)\s*°(?!\s*[CcFf]\b)/g,
   },
   // Gas without $: bare N.NN/gal
   {
@@ -1011,11 +1143,11 @@ export const INDUSTRY_POOLS = {
   ]),
   auto_repair: new Set([
     'oz', 'ft', 'in', 'yd', 'mi', 'mph', 'mpg', 'fahrenheit', 'height_in',
-    'psi', 'hp', 'kn', 'sq_ft', 'acre',
+    'psi', 'hp', 'kn', 'sq_ft', 'acre', 'speed_limit',
   ]),
   // Scene: weather OCR often lacks °F — bare degree / High|Low temps
   weather: new Set([
-    'fahrenheit', 'celsius', 'temp_bare', 'oven_temp_bare', 'mph', 'mi', 'kn', 'in',
+    'fahrenheit', 'celsius', 'temp_bare', 'oven_temp_bare', 'mph', 'mi', 'kn', 'in', 'speed_limit',
   ]),
   // Scene: gas pump OCR often lacks $ — bare N.NN/gal
   gas: new Set([
@@ -1213,6 +1345,15 @@ export function detectUnits(text, options = {}) {
       let qty
       if (rule.impliedValue != null && (match[1] == null || match[1] === '')) {
         qty = { value: rule.impliedValue, min: rule.impliedValue, max: rule.impliedValue, isRange: false }
+      } else if (rule.unit === 'gas_mark') {
+        const rawMark = String(match[1] || '').trim()
+        let mark = null
+        if (/^[\u00bc]$/.test(rawMark) || /^1\s*\/\s*4$/.test(rawMark)) mark = 0.25
+        else if (/^[\u00bd]$/.test(rawMark) || /^1\s*\/\s*2$/.test(rawMark)) mark = 0.5
+        else if (/^[\u00be]$/.test(rawMark) || /^3\s*\/\s*4$/.test(rawMark)) mark = 0.75
+        else mark = parseNumber(rawMark.replace('/', '.'))
+        if (mark == null || !Number.isFinite(mark)) continue
+        qty = { value: mark, min: mark, max: mark, isRange: false }
       } else {
         qty = parseQuantity(match[1], {
           numberLocale: rule.numberLocale || numberLocale,
@@ -1220,13 +1361,15 @@ export function detectUnits(text, options = {}) {
         })
       }
       if (!qty) continue
+      const scale = rule.scale != null ? Number(rule.scale) : 1
+      const value = qty.value * scale
       hits.push({
         start,
         end,
         raw: match[0].trim(),
-        value: qty.value,
-        valueMin: qty.min,
-        valueMax: qty.max,
+        value,
+        valueMin: qty.min * scale,
+        valueMax: qty.max * scale,
         isRange: qty.isRange,
         unit: rule.unit,
         kind: rule.kind,
@@ -1349,17 +1492,21 @@ function normalizeFxPayload(data, sourceUrl) {
   }
 }
 
-/** Fresh when FX *data date* matches today (UTC) — not fetch wall-clock alone. */
+/**
+ * Fresh when we already successfully fetched today, or dataDate is today,
+ * or last success is still within maxAge (weekend frankfurter stale dates).
+ * Avoids re-hitting both FX APIs every request when provider dataDate is Friday.
+ */
 export function fxIsFresh(entry, now = Date.now(), maxAgeMs = FX_STALE_MS) {
   if (!entry?.rates) return false
   const today = utcDateKey(new Date(now))
+  if (entry.fetchedAt) {
+    const fetchedDay = utcDateKey(new Date(entry.fetchedAt))
+    if (fetchedDay === today) return true
+    if (now - entry.fetchedAt < maxAgeMs) return true
+  }
   const dataDate = entry.dataDate || entry.dateKey
   if (dataDate && dataDate === today) return true
-  // If provider date missing, fall back to age only when no dataDate was recorded.
-  if (!dataDate) {
-    const t = entry.fetchedAt || 0
-    return now - t < maxAgeMs
-  }
   return false
 }
 
@@ -1546,12 +1693,17 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
     srcConfig: srcCfg,
     pintLitres: options.pintLitres,
     quartLitres: options.quartLitres,
-    cupLitres: options.cupLitres != null ? options.cupLitres : cupLitres(srcCfg),
+    cupLitres:
+      options.cupLitres != null
+        ? options.cupLitres
+        : cupLitres(srcCfg, { text: options.textContext || options.text || '' }),
     mpgFactor: options.mpgFactor != null ? options.mpgFactor : mpgFactor(srcCfg),
     flOzMl: options.flOzMl,
   }
 
-  const fmtMetric = (mv) => `${formatNumber(Number(mv.toFixed(2)))} ${mv.unit}`
+  const numLocale = options.numberLocale || options.lang || ''
+  const fmtMetric = (mv) =>
+    `${formatNumber(Number(mv.toFixed(2)), null, numLocale)} ${mv.unit}`
 
   let resultText
   if (options.isRange && options.valueMin != null && options.valueMax != null) {
@@ -1559,7 +1711,7 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
     const b = convertUnit(options.valueMax, unitForConvert, convertOpts)
     const lo = Math.min(a.value, b.value)
     const hi = Math.max(a.value, b.value)
-    resultText = `${formatNumber(Number(lo.toFixed(2)))}–${formatNumber(Number(hi.toFixed(2)))} ${a.unit}`
+    resultText = `${formatNumber(Number(lo.toFixed(2)), null, numLocale)}–${formatNumber(Number(hi.toFixed(2)), null, numLocale)} ${a.unit}`
   } else {
     const metricValue = convertUnit(rawValue, unitForConvert, convertOpts)
     resultText = fmtMetric(metricValue)
@@ -1615,7 +1767,7 @@ export function fxBaseFromHit(hit, fallbackSource = 'USD', options = {}) {
   // Distinctive prefixes / symbols first
   const fromRaw = disambiguateCurrencySymbol(
     raw.match(
-      /HK\$|NT\$|R\$|S\$|S\/|CA\$|C\$|AU\$|A\$|NZ\$|MX\$|MOP\$|J\$|TT\$|FJ\$|N\$|RD\$|L\$|BZ\$|EC\$|₹|₩|₫|₱|₺|₴|zł|Kč|₽|฿|៛|₸|€|£|￥|¥|RM|Rp|лв|lei|Ft|kr\.?|(?<![A-Za-z])R(?=\s)|\$/i,
+      /US\$|HK\$|NT\$|FJ\$|TT\$|EC\$|BZ\$|RD\$|SI\$|AU\$|CA\$|NZ\$|MX\$|MOP\$|R\$|B\$|A\$|J\$|N\$|L\$|T\$|G\$|Z\$|C\$|S\$|S\/|₹|₩|₫|₱|₺|₴|zł|Kč|₽|฿|៛|₸|€|£|￥|¥|RM|Rp|CHF|FCFA|CFA|лв|lei|Ft|kr\.?|Rs\.?|₨|(?<![A-Za-z])R(?=\s)|\$/i,
     )?.[0] || hint,
     ctx,
   )
@@ -1795,25 +1947,36 @@ export function enrichHit(hit, options = {}) {
       : resolveOzUnit(hit.unit, window, industryMode, occasion)
 
   if (unitResolved === 'oven_temp_bare' || hit.unit === 'oven_temp_bare') {
-    // CA/UK ovens: Bake at 350° → °F; thermostat heuristic: values >45 → °F
+    // R9 #2: UK bare oven → °C; CA ≤260→°C, ≥275→°F; US → °F
     const v = Number(hit.value)
-    if (v > 45 || /bake|preheat|oven/i.test(window)) {
-      unitResolved = 'fahrenheit'
-    } else if (isMetricContext(srcCfg, 'oven_temp') || occasionDefaults.tempBare === 'C') {
+    const region = String(srcCfg).toUpperCase()
+    if (region === 'UK' || region === 'GB') {
       unitResolved = 'celsius'
+    } else if (region === 'CA') {
+      unitResolved = v >= 275 ? 'fahrenheit' : 'celsius'
     } else {
       unitResolved = 'fahrenheit'
     }
   } else if (unitResolved === 'temp_bare') {
-    // Weather High/Low: CA/UK stay °C; US → °F
-    if (occasion === 'weather_temp' || /\b(?:high|low|today|forecast|weather|feels\s*like)\b/i.test(window)) {
-      if (String(srcCfg).toUpperCase() === 'US') unitResolved = 'fahrenheit'
+    const v = Number(hit.value)
+    const region = String(srcCfg).toUpperCase()
+    // Thermostat / fever heuristics (CA): room/body-like values are °F
+    if (/\b(?:thermostat|fever|body\s*temp)\b/i.test(window)) {
+      unitResolved = v >= 50 ? 'fahrenheit' : 'celsius'
+    } else if (
+      occasion === 'weather_temp' ||
+      /\b(?:high|low|today|forecast|weather|feels\s*like)\b/i.test(window)
+    ) {
+      // Weather: US → °F; CA/UK → °C (High 72° CA stays °C unless clearly F climate — keep °C)
+      if (region === 'US') unitResolved = 'fahrenheit'
       else unitResolved = 'celsius'
     } else if (occasionDefaults.tempBare === 'C' || isMetricContext(srcCfg, occasion)) {
       unitResolved = 'celsius'
     } else {
       unitResolved = bareTempUnit(srcCfg) === 'celsius' ? 'celsius' : 'fahrenheit'
     }
+  } else if (unitResolved === 'speed_limit' || hit.unit === 'speed_limit') {
+    unitResolved = 'speed_limit'
   }
   if (unitResolved === 'tonne' || hit.unit === 'tonne') {
     unitResolved = 'tonne'
@@ -1840,7 +2003,9 @@ export function enrichHit(hit, options = {}) {
     gallonLitres: galFactor,
     flOzMl: forceUsFlOz ? FL_OZ_ML : undefined,
     cupLitres:
-      occasionDefaults.cup === 'metric' ? CUP_L_METRIC : CUP_L,
+      options.cupLitres != null
+        ? options.cupLitres
+        : cupLitres(srcCfg, { text: window }),
     isRange: !!hit.isRange,
     valueMin: hit.valueMin,
     valueMax: hit.valueMax,
@@ -2112,8 +2277,11 @@ if (typeof window !== 'undefined') {
     convertUkShoe,
     convertUsDress,
     gallonLitres,
+    paintGallonLitres,
     pintLitres,
     cupLitres,
+    CUP_L_FDA,
+    localeCurrencyHint,
     mpgFactor,
     bareTonUnit,
     bareTempUnit,

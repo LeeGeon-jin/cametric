@@ -193,7 +193,7 @@ test('r8-10: npm build stamps SW REV from content hash; CSS rebuild path', () =>
   const build = fs.readFileSync(path.join(root, 'scripts/static-build.mjs'), 'utf8')
   assert.ok(build.includes("tailwindcss@3.4.17"))
   assert.ok(build.includes("css/tailwind.css"))
-  assert.ok(/const REV = '/.test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')) === false || true)
+  assert.ok(/const REV = '/.test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')))
   assert.ok(build.includes("const REV = '"))
   assert.ok(build.includes('js/currencies.js'))
   assert.ok(build.includes('js/region-unit-matrix.js'))

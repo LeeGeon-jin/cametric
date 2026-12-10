@@ -269,29 +269,78 @@ export function currencyOptionLabel(code, locale = 'en') {
   return `${code} · ${name} (${sym})`
 }
 
+/** Locale / timezone → country hint for bare $ / Rs (independent of US/UK/CA unit preset). */
+export function localeCurrencyHint(options = {}) {
+  const lang = String(options.lang || '').toLowerCase()
+  const region = String(options.srcConfig || options.region || '').toUpperCase()
+  const tz = String(options.timeZone || options.timezone || '')
+  if (region === 'MX' || region === 'MEX' || /^es-mx\b/i.test(lang) || /Mexico_City/i.test(tz))
+    return 'MXN'
+  if (region === 'CL' || /Santiago/i.test(tz)) return 'CLP'
+  if (region === 'CO' || /Bogota/i.test(tz)) return 'COP'
+  if (region === 'AR' || /Argentina|Buenos_Aires/i.test(tz)) return 'ARS'
+  if (region === 'HK' || /Hong_Kong/i.test(tz)) return 'HKD'
+  if (region === 'AU' || /Australia\//i.test(tz)) return 'AUD'
+  if (region === 'SG' || /Singapore/i.test(tz)) return 'SGD'
+  if (region === 'NZ' || /Auckland|Pacific\/Auckland/i.test(tz)) return 'NZD'
+  if (region === 'CA' || /Toronto|Vancouver|Edmonton|Winnipeg|Halifax/i.test(tz)) return 'CAD'
+  if (region === 'PK' || /Karachi/i.test(tz)) return 'PKR'
+  if (region === 'LK' || /Colombo/i.test(tz)) return 'LKR'
+  if (region === 'NP' || /Kathmandu/i.test(tz)) return 'NPR'
+  if (region === 'MU' || /Mauritius/i.test(tz)) return 'MUR'
+  if (region === 'NI' || /Managua/i.test(tz)) return 'NIO'
+  if (/^es-mx\b/i.test(lang)) return 'MXN'
+  return null
+}
+
 export function disambiguateCurrencySymbol(rawSymbol, options = {}) {
   const s = String(rawSymbol || '').trim()
   const text = String(options.text || '')
   const lang = String(options.lang || '').toLowerCase()
   const region = String(options.srcConfig || options.region || '').toUpperCase()
+  const localeHint = localeCurrencyHint(options)
 
   const direct = {
     'HK$': 'HKD', NT$: 'TWD', 'R$': 'BRL', 'S$': 'SGD', 'S/': 'PEN',
-    'CA$': 'CAD', 'C$': 'CAD', 'A$': 'AUD', 'AU$': 'AUD', 'NZ$': 'NZD',
+    'CA$': 'CAD', 'A$': 'AUD', 'AU$': 'AUD', 'NZ$': 'NZD', 'US$': 'USD',
     'MX$': 'MXN', 'MOP$': 'MOP', 'CLP$': 'CLP', 'COP$': 'COP', 'ARS$': 'ARS',
+    'FJ$': 'FJD', 'TT$': 'TTD', 'J$': 'JMD', 'EC$': 'XCD', 'BZ$': 'BZD',
+    'RD$': 'DOP', 'L$': 'LRD', 'N$': 'NAD', 'T$': 'TOP', 'SI$': 'SBD',
+    'G$': 'GYD', 'Z$': 'ZWG',
     '₹': 'INR', '₩': 'KRW', '₫': 'VND', '₱': 'PHP', '₺': 'TRY', '₴': 'UAH',
     zł: 'PLN', Kč: 'CZK', '₽': 'RUB', '฿': 'THB', '៛': 'KHR', '₸': 'KZT',
     '€': 'EUR', '£': 'GBP', '₦': 'NGN', 'GH₵': 'GHS', KSh: 'KES', '₪': 'ILS',
     FCFA: 'XAF', CFA: 'XOF', MT: 'MZN', Kz: 'AOA', RM: 'MYR', Rp: 'IDR',
+    '₾': 'GEL', '֏': 'AMD', '₼': 'AZN', '₮': 'MNT', Nu: 'BTN', Rf: 'MVR',
+    Afl: 'AWG', '₡': 'CRC', '₲': 'PYG',
   }
   if (direct[s]) return direct[s]
+  if (/^US\$$/i.test(s)) return 'USD'
   if (/^HK\$$/i.test(s) || /^HKD$/i.test(s)) return 'HKD'
   if (/^NT\$$/i.test(s) || /^TWD$/i.test(s)) return 'TWD'
   if (/^R\$$/i.test(s)) return 'BRL'
-  if (/^Rs\.?$/i.test(s)) {
-    if (/LKR|Sri\s*Lanka|Colombo/i.test(text)) return 'LKR'
-    if (/NPR|Nepal/i.test(text)) return 'NPR'
-    if (/PKR|Pakistan|Karachi/i.test(text) || lang.startsWith('en')) return 'PKR'
+  if (/^FJ\$$/i.test(s)) return 'FJD'
+  if (/^EC\$$/i.test(s)) return 'XCD'
+  if (/^T\$$/i.test(s)) return 'TOP'
+  if (/^SI\$$/i.test(s)) return 'SBD'
+  if (/^G\$$/i.test(s)) return 'GYD'
+  if (/^Z\$$/i.test(s)) return 'ZWG'
+  if (/^B\$$/i.test(s)) {
+    if (/Bahamas|\bBSD\b/i.test(text)) return 'BSD'
+    return 'BND'
+  }
+  if (/^C\$$/i.test(s)) {
+    if (/Nicaragua|\bNIO\b|Managua/i.test(text) || region === 'NI' || localeHint === 'NIO')
+      return 'NIO'
+    return 'CAD'
+  }
+  if (/^Rs\.?$/i.test(s) || s === '₨') {
+    if (/LKR|Sri\s*Lanka|Colombo/i.test(text) || localeHint === 'LKR') return 'LKR'
+    if (/NPR|Nepal|Kathmandu/i.test(text) || localeHint === 'NPR') return 'NPR'
+    if (/MUR|Mauritius/i.test(text) || localeHint === 'MUR') return 'MUR'
+    if (/PKR|Pakistan|Karachi|Lahore|Islamabad/i.test(text) || localeHint === 'PKR' || region === 'PK')
+      return 'PKR'
+    if (/INR|India|₹/i.test(text)) return 'INR'
     return 'PKR'
   }
   if (/^S\$$/i.test(s)) return 'SGD'
@@ -315,26 +364,27 @@ export function disambiguateCurrencySymbol(rawSymbol, options = {}) {
     return 'ZAR'
   }
   if (s === '$') {
+    if (localeHint && localeHint !== 'PKR' && localeHint !== 'LKR' && localeHint !== 'NPR' && localeHint !== 'MUR' && localeHint !== 'NIO')
+      return localeHint
     if (/HK\$|Hong Kong|\bHKD\b/i.test(text) || region === 'HK') return 'HKD'
     if (/NT\$|Taiwan|\bTWD\b/i.test(text) || region === 'TW') return 'TWD'
     if (
-      /MXN|Mexico|México|MX\$/i.test(text) ||
+      /MXN|Mexico|México|MX\$|Mexico\s*City|Ciudad\s*de\s*M[eé]xico/i.test(text) ||
       region === 'MX' ||
       region === 'MEX' ||
-      (lang.startsWith('es') && /Mexico|México/i.test(text))
+      /^es-mx\b/i.test(lang)
     )
       return 'MXN'
-    if (/CLP|Chile|CLP\$/i.test(text) || region === 'CL') return 'CLP'
-    if (/COP|Colombia|COP\$/i.test(text) || region === 'CO') return 'COP'
-    if (/ARS|Argentina|ARS\$/i.test(text) || region === 'AR') return 'ARS'
-    if (/CA\$|C\$|Canada|\bCAD\b/i.test(text) || region === 'CA') return 'CAD'
+    if (/CLP|Chile|CLP\$|Santiago/i.test(text) || region === 'CL') return 'CLP'
+    if (/COP|Colombia|COP\$|Bogot[aá]/i.test(text) || region === 'CO') return 'COP'
+    if (/ARS|Argentina|ARS\$|Buenos\s*Aires/i.test(text) || region === 'AR') return 'ARS'
+    if (/CA\$|Canada|\bCAD\b/i.test(text) || region === 'CA') return 'CAD'
     if (/A\$|AU\$|Australia|\bAUD\b/i.test(text) || region === 'AU') return 'AUD'
     if (/NZ\$|New Zealand|\bNZD\b/i.test(text) || region === 'NZ') return 'NZD'
     if (/S\$|Singapore|\bSGD\b/i.test(text) || region === 'SG') return 'SGD'
-    if (/B\$\s*|Brunei|Bahamas/i.test(text)) return /Brunei/i.test(text) ? 'BND' : 'BSD'
-    // Region presets: CA always CAD for bare `$99` and `$ 99`
+    if (/Bahamas|\bBSD\b/i.test(text)) return 'BSD'
+    if (/Brunei|\bBND\b/i.test(text)) return 'BND'
     if (region === 'CA') return 'CAD'
-    // UK bare `$` stays USD (tourist/US pricing); do not map to GBP
     return 'USD'
   }
   const upper = s.toUpperCase()
@@ -346,8 +396,9 @@ export function disambiguateCurrencySymbol(rawSymbol, options = {}) {
  * Build currency OCR rules: prefix codes/symbols + suffix local forms.
  */
 export function buildCurrencyDetectionRules() {
+  // Include space / narrow-space thousands (hu 1 990) and EU 1.299,00
   const num =
-    '(\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:[.,]\\d+)?)'
+    '(\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+(?:[.,]\\d+)?|\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:[.,]\\d+)?)'
   const rules = []
   const push = (unit, sourceHint, body, flags = 'gi') => {
     rules.push({
@@ -358,22 +409,39 @@ export function buildCurrencyDetectionRules() {
     })
   }
 
+  // Longest $ prefixes first so US$/FJ$ are not stolen by S$/J$
   const prefixes = [
+    ['USD', 'USD', `(?:US\\$\\s*|USD\\s*)${num}`],
     ['HKD', 'HKD', `(?:HK\\$\\s*|HKD\\s*)${num}`],
     ['TWD', 'TWD', `(?:NT\\$\\s*|TWD\\s*)${num}`],
+    ['FJD', 'FJD', `(?:FJ\\$\\s*|FJD\\s*)${num}`],
+    ['TTD', 'TTD', `(?:TT\\$\\s*|TTD\\s*)${num}`],
+    ['XCD', 'XCD', `(?:EC\\$\\s*|XCD\\s*)${num}`],
+    ['BZD', 'BZD', `(?:BZ\\$\\s*|BZD\\s*)${num}`],
+    ['DOP', 'DOP', `(?:RD\\$\\s*|DOP\\s*)${num}`],
+    ['SBD', 'SBD', `(?:SI\\$\\s*|SBD\\s*)${num}`],
     ['BRL', 'BRL', `(?:R\\$\\s*|BRL\\s*)${num}`],
-    ['SGD', 'SGD', `(?:S\\$\\s*|SGD\\s*)${num}`],
-    ['PEN', 'PEN', `(?:S\\/\\s*|PEN\\s*)${num}`],
-    ['CAD', 'CAD', `(?:CA\\$\\s*|C\\$\\s*|CAD\\s*)${num}`],
-    ['AUD', 'AUD', `(?:A\\$\\s*|AU\\$\\s*|AUD\\s*)${num}`],
+    ['CAD', 'CAD', `(?:CA\\$\\s*|CAD\\s*)${num}`],
+    ['AUD', 'AUD', `(?:AU\\$\\s*|(?<![A-Z])A\\$\\s*|AUD\\s*)${num}`],
     ['NZD', 'NZD', `(?:NZ\\$\\s*|NZD\\s*)${num}`],
+    ['TOP', 'TOP', `(?:T\\$\\s*|TOP\\s*)${num}`],
+    ['GYD', 'GYD', `(?:G\\$\\s*|GYD\\s*)${num}`],
+    ['ZWG', 'ZWG', `(?:Z\\$\\s*|ZWG\\s*|ZWL\\s*)${num}`],
+    ['JMD', 'JMD', `(?:J\\$\\s*|JMD\\s*)${num}`],
+    ['SGD', 'SGD', `(?:(?<![A-Z])S\\$\\s*|SGD\\s*)${num}`],
+    ['NAD', 'NAD', `(?:N\\$\\s*|NAD\\s*)${num}`],
+    ['LRD', 'LRD', `(?:L\\$\\s*|LRD\\s*)${num}`],
+    ['BND', 'BND', `(?:B\\$\\s*|BND\\s*)${num}`],
+    ['PEN', 'PEN', `(?:S\\/\\s*|PEN\\s*)${num}`],
+    ['NIO', 'NIO', `(?:NIO\\s*)${num}`],
+    ['CAD', 'CAD', `(?:C\\$\\s*)${num}`],
     ['MXN', 'MXN', `(?:MX\\$\\s*|MXN\\s*)${num}`],
     ['CLP', 'CLP', `(?:CLP\\$\\s*|CLP\\s*)${num}`],
     ['COP', 'COP', `(?:COP\\$\\s*|COP\\s*)${num}`],
     ['ARS', 'ARS', `(?:ARS\\$\\s*|ARS\\s*)${num}`],
     ['MOP', 'MOP', `(?:MOP\\$\\s*|MOP\\s*)${num}`],
-    ['INR', 'INR', `(?:₹\\s*|INR\\s*|Rs\\.?\\s*)${num}`],
-    ['PKR', 'PKR', `(?:PKR\\s*|Rs\\.?\\s*)${num}`],
+    ['INR', 'INR', `(?:₹\\s*|INR\\s*)${num}`],
+    ['PKR', 'PKR', `(?:PKR\\s*|Rs\\.?\\s*|₨\\s*)${num}`],
     ['KRW', 'KRW', `(?:₩\\s*|KRW\\s*)${num}`],
     ['KPW', 'KPW', `(?:KPW\\s*)${num}`],
     ['VND', 'VND', `(?:₫\\s*|VND\\s*|đ\\s*)${num}`],
@@ -406,7 +474,24 @@ export function buildCurrencyDetectionRules() {
     ['AOA', 'AOA', `(?:Kz\\s*|AOA\\s*)${num}`],
     ['MZN', 'MZN', `(?:MT\\s*|MZN\\s*)${num}`],
     ['NOK', 'NOK', `(?:NOK\\s*)${num}`],
-    ['BND', 'BND', `(?:B\\$\\s*|BND\\s*)${num}`],
+    ['GEL', 'GEL', `(?:₾\\s*|GEL\\s*)${num}`],
+    ['AMD', 'AMD', `(?:֏\\s*|AMD\\s*)${num}`],
+    ['AZN', 'AZN', `(?:₼\\s*|AZN\\s*)${num}`],
+    ['MNT', 'MNT', `(?:₮\\s*|MNT\\s*)${num}`],
+    ['BTN', 'BTN', `(?:Nu\\.?\\s*|BTN\\s*)${num}`],
+    ['MVR', 'MVR', `(?:Rf\\.?\\s*|MVR\\s*)${num}`],
+    ['AWG', 'AWG', `(?:Afl\\.?\\s*|AWG\\s*)${num}`],
+    ['BIF', 'BIF', `(?:Fbu\\s*|BIF\\s*)${num}`],
+    ['RWF', 'RWF', `(?:FRw\\s*|RWF\\s*)${num}`],
+    ['ZMW', 'ZMW', `(?:ZK\\s*|ZMW\\s*)${num}`],
+    ['MWK', 'MWK', `(?:MK\\s*|MWK\\s*)${num}`],
+    ['VUV', 'VUV', `(?:VT\\s*|VUV\\s*)${num}`],
+    ['ETB', 'ETB', `(?:Br\\s*|ETB\\s*)${num}`],
+    ['BWP', 'BWP', `(?:(?<![A-Za-z])P\\s+)${num}`],
+    ['SLE', 'SLE', `(?:(?<![A-Za-z])Le\\s+|SLE\\s*)${num}`],
+    ['GMD', 'GMD', `(?:(?<![A-Za-z])D\\s+)${num}`],
+    ['GNF', 'GNF', `(?:FG\\s*|GNF\\s*)${num}`],
+    ['KMF', 'KMF', `(?:KM\\s*|KMF\\s*)${num}`],
   ]
   for (const [u, h, body] of prefixes) push(u, h, `${body}\\b`)
 
@@ -446,6 +531,12 @@ export function buildCurrencyDetectionRules() {
   push('HUF', 'HUF', `${num}\\s*Ft(?![A-Za-z])`, 'g')
   push('HUF', 'HUF', `Ft\\s*${num}\\b`, 'g')
 
+  // Suffix local forms: 5000 FCFA, 500 MT, 50 L
+  push('XAF', 'XAF', `${num}\\s*FCFA\\b`)
+  push('XOF', 'XOF', `${num}\\s*(?<![A-Za-z])CFA\\b`)
+  push('MZN', 'MZN', `${num}\\s*MT\\b`)
+  push('LSL', 'LSL', `${num}\\s*(?<![A-Za-z])L\\b`)
+
   push('SEK', 'SEK', `(?:(?<![A-Za-z])kr\\.?\\s*)${num}\\b`)
   push('ZAR', 'ZAR', `(?:(?<![A-Za-z])R\\s*)${num}\\b`)
   push('ZAR', 'ZAR', `(?:ZAR\\s*)${num}\\b`)
@@ -462,20 +553,13 @@ export function buildCurrencyDetectionRules() {
   push('LSL', 'LSL', `(?:(?<![A-Za-z])L\\s+)${num}\\b`)
   push('HNL', 'HNL', `(?:(?<![A-Za-z])L\\s+)${num}\\b`)
   push('MUR', 'MUR', `(?:₨\\s*|MUR\\s*)${num}\\b`)
-  push('LKR', 'LKR', `(?:LKR\\s*|Rs\\.?\\s*)${num}\\b`)
-  push('NPR', 'NPR', `(?:NPR\\s*|Rs\\.?\\s*)${num}\\b`)
-  push('JMD', 'JMD', `(?:J\\$\\s*|JMD\\s*)${num}\\b`)
-  push('TTD', 'TTD', `(?:TT\\$\\s*|TTD\\s*)${num}\\b`)
-  push('FJD', 'FJD', `(?:FJ\\$\\s*|FJD\\s*)${num}\\b`)
-  push('NAD', 'NAD', `(?:N\\$\\s*|NAD\\s*)${num}\\b`)
-  push('DOP', 'DOP', `(?:RD\\$\\s*|DOP\\s*)${num}\\b`)
-  push('LRD', 'LRD', `(?:L\\$\\s*|LRD\\s*)${num}\\b`)
-  push('BZD', 'BZD', `(?:BZ\\$\\s*|BZD\\s*)${num}\\b`)
-  push('XCD', 'XCD', `(?:EC\\$\\s*|XCD\\s*)${num}\\b`)
+  push('LKR', 'LKR', `(?:LKR\\s*)${num}\\b`)
+  push('NPR', 'NPR', `(?:NPR\\s*)${num}\\b`)
   push('CRC', 'CRC', `(?:₡\\s*|CRC\\s*)${num}\\b`)
   push('PYG', 'PYG', `(?:₲\\s*|PYG\\s*)${num}\\b`)
   push('GTQ', 'GTQ', `(?:(?<![A-Za-z])Q\\s*)${num}\\b`)
   push('BOB', 'BOB', `(?:Bs\\.?\\s*|BOB\\s*)${num}\\b`)
+  push('SRD', 'SRD', `(?:Sr\\.?\\s*|SRD\\s*)${num}\\b`)
 
   for (const code of TARGET_FX_CURRENCIES) {
     if (['USD', 'EUR', 'GBP', 'JPY', 'CNY'].includes(code)) continue
@@ -486,7 +570,7 @@ export function buildCurrencyDetectionRules() {
   push(
     'USD',
     'USD',
-    `(?:(?:USD|US\\$)\\s*|\\$\\s*)${num}(?!\\s*(?:\\/|\\bper\\b)\\s*(?:L\\b|l\\b|litres?\\b|liters?\\b|kg\\b|100\\s*g\\b))\\b`,
+    `(?:\\$\\s*)${num}(?!\\s*(?:\\/|\\bper\\b)\\s*(?:L\\b|l\\b|litres?\\b|liters?\\b|kg\\b|100\\s*g\\b))\\b`,
   )
   return rules
 }
