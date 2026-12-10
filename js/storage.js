@@ -7,7 +7,7 @@ const DB_VERSION = 1
 const STORE = 'history'
 const PREF_KEY = 'cametric.prefs.v1'
 
-/** 34 UI languages — complete packs under i18n/*.json */
+/** 35 UI languages — complete packs under i18n/*.json */
 export const SUPPORTED_LANGS = [
   'en',
   'bg',
@@ -43,6 +43,7 @@ export const SUPPORTED_LANGS = [
   'ms',
   'id',
   'fil',
+  'ru',
 ]
 
 function openDb() {

@@ -31,12 +31,12 @@ cametric/
 ├── assets/icons/icon-192x192.png
 ├── assets/icons/icon-512x512.png
 ├── assets/models/     # Tesseract traineddata for 100% offline
-└── i18n/*.json          # 34 UI languages (complete packs)
+└── i18n/*.json          # 35 UI languages (complete packs)
 ```
 
-## i18n (34 languages)
+## i18n (35 languages)
 
-Keep zh + ja. EU-24 food-label official langs: bg, hr, cs, da, nl, en, et, fi, fr, de, el, hu, ga, it, lv, lt, mt, pl, pt, ro, sk, sl, es, sv. Also: zh-TW, ko, th, vi, km, ms, id, **fil** (also matches navigator tag `tl`).
+Keep zh + ja. EU-24 food-label official langs: bg, hr, cs, da, nl, en, et, fi, fr, de, el, hu, ga, it, lv, lt, mt, pl, pt, ro, sk, sl, es, sv. Also: zh-TW, ko, th, vi, km, ms, id, fil (also matches navigator tag `tl`), **ru**.
 
 - Default: **English**
 - First visit: match `navigator.languages` (zh-TW/zh-HK → Traditional; zh-CN → Simplified). No IP/geo. Unmatched → en.
