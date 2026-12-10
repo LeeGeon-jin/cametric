@@ -15,7 +15,8 @@ import {
   clearHistory,
   readPrefs,
   writePrefs,
-  mapNavigatorLanguage,
+  mapNavigatorLanguages,
+  SUPPORTED_LANGS,
 } from './storage.js'
 
 const state = {
@@ -39,11 +40,13 @@ function sourceCurrency(srcConfig) {
 }
 
 async function loadI18n(lang) {
-  const res = await fetch(`i18n/${lang}.json`, { cache: 'no-cache' })
-  if (!res.ok) throw new Error(`i18n ${lang} missing`)
+  const code = SUPPORTED_LANGS.includes(lang) ? lang : 'en'
+  const res = await fetch(`i18n/${code}.json`, { cache: 'no-cache' })
+  if (!res.ok) throw new Error(`i18n ${code} missing`)
   state.i18n = await res.json()
-  state.lang = lang
-  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang
+  state.lang = code
+  document.documentElement.lang =
+    code === 'zh' ? 'zh-CN' : code === 'zh-TW' ? 'zh-TW' : code
   applyI18n()
 }
 
@@ -278,9 +281,17 @@ function closeHistory() {
 
 function bindPrefs() {
   const prefs = readPrefs()
-  let lang = prefs.lang
+  // Prefer persisted manual choice; else match navigator.languages; else English.
+  let lang =
+    prefs.lang && SUPPORTED_LANGS.includes(prefs.lang) ? prefs.lang : null
   if (!lang) {
-    lang = mapNavigatorLanguage(navigator.language || navigator.userLanguage)
+    const navList =
+      (navigator.languages && navigator.languages.length
+        ? [...navigator.languages]
+        : null) ||
+      (navigator.language ? [navigator.language] : []) ||
+      []
+    lang = mapNavigatorLanguages(navList)
     writePrefs({ lang })
   }
 
