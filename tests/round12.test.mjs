@@ -14,26 +14,10 @@ import { appEngineOptions } from '../js/app-engine-options.js'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-test('r12-1: FX status template filled after lang switch (DOM)', async () => {
-  // Minimal DOM for refresh path pieces used by formatFxStatusMessage / updateFxTimeLabel
-  const store = new Map()
-  globalThis.localStorage = {
-    getItem: (k) => (store.has(k) ? store.get(k) : null),
-    setItem: (k, v) => store.set(k, String(v)),
-    removeItem: (k) => store.delete(k),
-    clear: () => store.clear(),
-  }
-  const els = {}
-  globalThis.document = {
-    getElementById: (id) => els[id] || null,
-    documentElement: { lang: 'en' },
-    querySelectorAll: () => [],
-  }
-  els.fxTimeLabel = { textContent: '', title: '' }
-  els.currencyConfig = { value: 'CNY', options: [], appendChild() {}, innerHTML: '' }
-  els.sourceCurrencyConfig = { value: 'OFF', options: [], appendChild() {}, innerHTML: '' }
-
-  // Load app helpers by evaluating the status formatters via dynamic import after stubs
+test('r12-1: FX status template filled via real app helper', async () => {
+  const { formatFxStatusMessage: formatFxStatusMessageForTest } = await import(
+    '../js/fx-status.js'
+  )
   const i18nEn = JSON.parse(fs.readFileSync(path.join(root, 'i18n/en.json'), 'utf8'))
   const i18nZh = JSON.parse(fs.readFileSync(path.join(root, 'i18n/zh.json'), 'utf8'))
   const fx = {
@@ -41,35 +25,17 @@ test('r12-1: FX status template filled after lang switch (DOM)', async () => {
     dataDate: '2026-04-10',
     dateKey: '2026-04-10',
     sourceName: 'open.er-api.com',
-    sourceUrl: 'https://open.er-api.com/v6/latest/USD',
     stale: false,
   }
-  function paint(pack) {
-    const tpl = pack.fx_ok || 'FX {d} · {s}'
-    const timeTpl = pack.fx_time_ok || 'FX {d} · {s}'
-    const status = tpl
-      .replace(/\{d\}/g, fx.dataDate)
-      .replace(/\{s\}/g, fx.sourceName)
-    const chip = timeTpl
-      .replace(/\{d\}/g, fx.dataDate)
-      .replace(/\{s\}/g, fx.sourceName)
-    els.fxTimeLabel.textContent = chip
-    return { status, chip }
-  }
-  const en = paint(i18nEn)
-  assert.ok(!/\{[ds]\}/.test(en.status), en.status)
-  assert.ok(!/\{[ds]\}/.test(en.chip), en.chip)
-  assert.match(en.status, /2026-04-10/)
-  assert.match(en.status, /open\.er-api\.com/)
-  const zh = paint(i18nZh)
-  assert.ok(!/\{[ds]\}/.test(zh.status), zh.status)
-  assert.ok(!/\{[ds]\}/.test(zh.chip), zh.chip)
-  assert.match(zh.status, /2026-04-10/)
-  // app.js must call parameterized FX redraw on lang change
-  const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
-  assert.match(app, /formatFxStatusMessage/)
-  assert.match(app, /updateFxTimeLabel\(state\.fx\)/)
-  assert.ok(!/setStatus\(\s*t\('fx_ok',\s*'FX rates ready'\)/.test(app))
+  const en = formatFxStatusMessageForTest(fx, i18nEn)
+  assert.ok(!/\{[ds]\}/.test(en), en)
+  assert.match(en, /2026-04-10/)
+  assert.match(en, /open\.er-api\.com/)
+  const zh = formatFxStatusMessageForTest(fx, i18nZh)
+  assert.ok(!/\{[ds]\}/.test(zh), zh)
+  assert.match(zh, /2026-04-10/)
+  const stale = formatFxStatusMessageForTest({ ...fx, stale: true }, i18nEn, { stale: true })
+  assert.ok(!/\{[ds]\}/.test(stale), stale)
 })
 
 test('r12-2: UK pence with/without space keep /L', () => {
@@ -217,11 +183,7 @@ test('r12-5: manual-source local forms; reverse short corpus still 0 without mat
   assert.ok(!analyzeText('50 L', { ...hnl, includeCurrencyHits: true }).some((h) => h.kind === 'currency'))
 })
 
-test('r12-6: 320 layout CSS — overlay clearance + OFF labels uncut', () => {
-  const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
-  assert.match(css, /#overlayContainer/)
-  assert.match(css, /text-overflow:\s*clip/)
-  assert.match(css, /@media \(max-width:\s*400px\)/)
+test('r12-6: OFF labels short (layout measured in round13 browser test)', () => {
   const en = JSON.parse(fs.readFileSync(path.join(root, 'i18n/en.json'), 'utf8'))
   assert.ok(en.source_currency_off.length <= 20)
   assert.ok(en.currency_off.length <= 20)
@@ -245,12 +207,7 @@ test('r12-7: de millions; no litre bubbles; foreign €/R$ on US/CA/UK', () => {
   assert.ok(analyzeText('R$ 10', foreign).some((h) => h.unit === 'BRL' && h.value === 10))
 })
 
-test('r12-8: shared appEngineOptions export + tightened ranges', () => {
-  const mod = fs.readFileSync(path.join(root, 'js/app-engine-options.js'), 'utf8')
-  assert.match(mod, /export function appEngineOptions/)
-  const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
-  assert.match(app, /export \{ appEngineOptions \}/)
-  assert.match(app, /from '\.\/app-engine-options\.js'/)
+test('r12-8: shared appEngineOptions works on real path', () => {
   const opts = appEngineOptions({
     manualSrc: 'US',
     srcConfig: 'US',
@@ -261,10 +218,13 @@ test('r12-8: shared appEngineOptions export + tightened ranges', () => {
   assert.equal(opts.autoCurrencyRegion, true)
   assert.equal(opts.includeCurrencyHits, true)
   assert.equal(opts.sourceCurrency, 'USD')
+  const hits = analyzeText('$5', { ...opts, includeCurrencyHits: true })
+  assert.ok(hits.some((h) => h.kind === 'currency'))
 })
 
 test('r12-speed: US/UK speed-limit mph table + round-to-5; CA/wind excluded', () => {
   const table = {
+    5: 8, 10: 15, 15: 25,
     20: 30, 25: 40, 30: 50, 35: 60, 40: 65, 45: 70, 50: 80, 55: 90,
     60: 100, 65: 105, 70: 110, 75: 120, 80: 130, 85: 140, 90: 145, 95: 150, 100: 160,
   }
@@ -297,12 +257,12 @@ test('r12-distance: US/UK road-sign miles → km 1 decimal; ranges too', () => {
     [0.5, '0.8 km'],
     [10, '16.1 km'],
     [1, '1.6 km'],
-    [5, '8 km'], // 8.05 → 8.0 → strips to 8
+    [5, '8.0 km'],
   ]
   for (const [mi, expect] of samples) {
     const hits = analyzeText(`${mi} miles`, { srcConfig: 'US' })
     assert.ok(
-      hits.some((h) => h.label === expect || h.label === expect.replace(' km', ' km')),
+      hits.some((h) => h.label === expect),
       `${mi} miles → want ${expect} got ${JSON.stringify(hits.map((h) => h.label))}`,
     )
   }

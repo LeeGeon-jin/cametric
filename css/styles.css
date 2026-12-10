@@ -70,10 +70,12 @@ body {
 }
 
 /* Keep overlay chips clear of the in-viewport status strip + dual currency row.
-   Overlay bottom must leave room so chips stay ≥ the focal/viewfinder area. */
+   Overlay bottom must leave room so chips stay ≥ the focal/viewfinder area.
+   R13 #4: at 320×568 measured overlay height must stay ≥152px (even with results). */
 #overlayContainer {
-  bottom: 6.5rem;
+  bottom: 5.5rem;
   top: 0;
+  min-height: 152px;
 }
 
 #currencyPairRow {
@@ -124,7 +126,7 @@ body {
     min-height: 36vh;
   }
   #resultsPanel.has-results {
-    max-height: 16vh;
+    max-height: 12vh;
   }
   #installHint {
     padding-top: 0.35rem;
@@ -134,9 +136,16 @@ body {
     font-size: 10px;
     line-height: 1.25;
   }
-  /* Dual selects: same row, compact type; overlay clears the dock */
+  /* Dual selects: same row, compact type; overlay clears the dock but stays ≥152px */
   #overlayContainer {
-    bottom: 7.75rem;
+    bottom: 5.75rem;
+    min-height: 152px;
+  }
+  footer {
+    padding-top: 0.35rem;
+  }
+  footer .grid {
+    min-height: 3.75rem;
   }
   #currencyPairRow {
     gap: 0.35rem;

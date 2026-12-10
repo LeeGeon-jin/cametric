@@ -59,8 +59,11 @@ export const GAL_L_UK = 4.54609
 export const GAL_L = GAL_L_US
 export const MI_KM = 1.609344
 
-/** US/UK posted speed-limit mph → integer km/h (R12). Wind mph does not use this table. */
+/** US/UK posted speed-limit mph → integer km/h (R12/R13). Wind mph does not use this table. */
 export const SPEED_LIMIT_MPH_KMH = {
+  5: 8,
+  10: 15,
+  15: 25,
   20: 30,
   25: 40,
   30: 50,
@@ -230,10 +233,12 @@ export function usesSpaceThousands(locale) {
 
 export function formatNumber(n, digits, localeOrOptions) {
   if (!Number.isFinite(n)) return '—'
+  const opts = typeof localeOrOptions === 'object' && localeOrOptions ? localeOrOptions : null
   const locale =
     typeof localeOrOptions === 'string'
       ? localeOrOptions
-      : localeOrOptions?.numberLocale || localeOrOptions?.lang || localeOrOptions?.locale || ''
+      : opts?.numberLocale || opts?.lang || opts?.locale || ''
+  const keepTrailingZeros = !!opts?.keepTrailingZeros
   const abs = Math.abs(n)
   let d
   if (digits != null) d = digits
@@ -247,7 +252,10 @@ export function formatNumber(n, digits, localeOrOptions) {
   else d = 4
   let fixed = Number(n).toFixed(d)
   // Only strip fractional trailing zeros — never eat integer zeros (50000 → 5).
-  if (d > 0) fixed = fixed.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
+  // Road-sign miles keep one decimal including `.0` (R13 #6: 5 miles → 8.0 km).
+  if (d > 0 && !keepTrailingZeros) {
+    fixed = fixed.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
+  }
   const [whole, frac] = fixed.split('.')
   const sign = whole.startsWith('-') ? '-' : ''
   const digitsOnly = whole.replace('-', '')
@@ -275,7 +283,7 @@ const UNICODE_FRAC = {
 
 /** Capture group for quantities (ranges first; EU dot-thousands before bare decimals). */
 export const NUMBER_CAPTURE =
-  '(-?(?:\\d+(?:\\.\\d+)?\\s*[-–—]\\s*\\d+(?:\\.\\d+)?|\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d{1,3}(?:\\.\\d{3})+|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?(?:\\s+\\d+/\\d+)?|\\d+/\\d+|[\\u00bc-\\u00be\\u2150-\\u215e]))'
+  '(-?(?:\\d+(?:\\.\\d+)?\\s*[-–—]\\s*\\d+(?:\\.\\d+)?|\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d{1,3}(?:\\.\\d{3})+|\\d{1,3}(?:,\\d{2})+,\\d{3}(?:\\.\\d+)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?(?:\\s+\\d+/\\d+)?|\\d+/\\d+|[\\u00bc-\\u00be\\u2150-\\u215e]))'
 
 /** Parse decimals, thousands separators, unicode/ascii fractions, mixed numbers, EU decimals.
  * Ranges return the midpoint for numeric callers; use parseQuantity for span metadata.
@@ -334,6 +342,12 @@ export function parseQuantity(raw, options = {}) {
   m = s.match(/^(-?\d{1,3}(?:\.\d{3})+)$/)
   if (m && dotThousands) {
     return done(Number(m[1].replace(/\./g, '')))
+  }
+  // Indian grouping (lakhs): 1,25,000 / 12,34,567.89 (before US thousands)
+  m = s.match(/^(-?\d{1,3}(?:,\d{2})+,\d{3})(?:\.(\d+))?$/)
+  if (m) {
+    const whole = m[1].replace(/,/g, '')
+    return done(Number(m[2] != null ? `${whole}.${m[2]}` : whole))
   }
   // US thousands: 1,200 or 1,200.5
   m = s.match(/^(-?\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$/)
@@ -822,10 +836,14 @@ export function convertUnit(rawValue, unitType, options = {}) {
     case 'mi':
     case 'mile':
     case 'miles': {
-      // US/UK road-sign miles → km to 1 decimal (R12); CA rarely uses mi signs
+      // US/UK road-sign miles → km (R12/R13). Round once only:
+      // <1000 → 1 decimal; ≥1000 → leave raw for formatNumber integer round (800→1287).
       const km = value * MI_KM
       const region = String(options.srcConfig || '').toUpperCase()
       if (region === 'CA') return make(km, 'km', { category: 'length' })
+      if (Math.abs(km) >= 1000) {
+        return make(km, 'km', { category: 'length', roadSign: true })
+      }
       return make(Math.round(km * 10) / 10, 'km', { category: 'length', roadSign: true })
     }
     case 'yd':
@@ -1095,13 +1113,38 @@ export const DETECTION_RULES = [
     regex:
       /(\d+(?:[.,]\d+)?)(?:\s*)(?:p|pence)(?:\s*)(?:\/|\bper\b)(?:\s*)(?:L|l|litres?|liters?)\b/gi,
   },
-  // Bare UK pence amount (not unit price): 99p
+  // UK pence per kg: 99p/kg · 45p/kg
+  {
+    kind: 'price_per_metric',
+    unit: 'kg',
+    sourceHint: 'GBP',
+    scale: 0.01,
+    regex: /(\d+(?:[.,]\d+)?)(?:\s*)(?:p|pence)(?:\s*)(?:\/|\bper\b)(?:\s*)kg\b/gi,
+  },
+  // Bare UK pence: 99p / 10p / 5p each / 145.9p — not 1080p/720p / not "p. 5"
   {
     kind: 'currency',
     unit: 'GBP',
     sourceHint: 'GBP',
     scale: 0.01,
-    regex: /(\d+(?:[.,]\d+)?)p(?![A-Za-z])/g,
+    regex:
+      /(?<![A-Za-z0-9])(?!(?:480|720|1080|1440|2160)p(?:\s|$))(\d+(?:[.,]\d+)?)p(?![A-Za-z.])(?:\s*each)?/gi,
+  },
+  {
+    kind: 'currency',
+    unit: 'GBP',
+    sourceHint: 'GBP',
+    scale: 0.01,
+    regex: /(?<![A-Za-z])(\d+(?:[.,]\d+)?)\s+pence\b/gi,
+  },
+  // Bare £ ranges (no /kg): £1.50-£2.50 · £2–£3
+  {
+    kind: 'currency',
+    unit: 'GBP',
+    sourceHint: 'GBP',
+    rangePair: true,
+    regex:
+      /(?:(?:GBP)\s*|£\s*)(\d+(?:\.\d+)?)\s*[-–—]\s*(?:(?:GBP)\s*|£\s*)?(\d+(?:\.\d+)?)(?!\s*(?:\/|\bper\b))/gi,
   },
   // US/CA cents per litre → USD/L (or CAD by region)
   {
@@ -1156,10 +1199,53 @@ export const DETECTION_RULES = [
     unit: 'mph',
     regex: /(-?\d+(?:\.\d+)?)\s*(?:mph|mi\/h|miles?\s*per\s*hours?)\b/gi,
   },
+  // Speed-limit OCR shapes (mph optional) — table conversion in convertUnit('speed_limit')
   {
     kind: 'unit',
     unit: 'speed_limit',
-    regex: /\bSpeed\s*limits?\s*(-?\d+(?:\.\d+)?)\b/gi,
+    regex: /\bSpeed\s*limits?\s*:?\s*(-?\d+(?:\.\d+)?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'speed_limit',
+    regex: /\bMAX(?:IMUM)?\s*(?:SPEED\s*)?:?\s*(-?\d+(?:\.\d+)?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'speed_limit',
+    regex: /\b(?:posted\s+)?(?:speed\s*)?limits?\s*:?\s*(-?\d+(?:\.\d+)?)\s*(?:mph)?\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'speed_limit',
+    regex: /\b(-?\d+(?:\.\d+)?)\s*mph\s*(?:speed\s*)?limits?\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'speed_limit',
+    regex: /\b(-?\d+(?:\.\d+)?)\s*mph\s*zones?\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'speed_limit',
+    regex: /\bMax(?:imum)?\s+(-?\d+(?:\.\d+)?)\s*mph\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'speed_limit',
+    regex: /\b(?:Limit|Posted)\s+(-?\d+(?:\.\d+)?)\s*mph\b/gi,
+  },
+  // US square / UK red-circle OCR cues (R13 supplement)
+  {
+    kind: 'unit',
+    unit: 'speed_limit',
+    regex:
+      /\b(?:(?:red\s*)?circles?|squares?|speed\s*signs?|road\s*signs?|sign(?:age)?)\s*:?\s*(-?\d{1,3})\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'speed_limit',
+    regex: /\b(-?\d{1,3})\s*(?:(?:red\s*)?circles?|squares?|mph\s*signs?)\b/gi,
   },
   {
     kind: 'unit',
@@ -1274,12 +1360,20 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'oz',
-    regex: /(-?\d+(?:,\d{3})*(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?|[\u00bc-\u00be])\s*(?:ozs?\.?|ounces?)\b/gi,
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:ozs?\\.?|ounces?)\\b`, 'gi'),
   },
   {
     kind: 'unit',
     unit: 'mi',
     regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:miles?|mi\\.?)\\b`, 'gi'),
+  },
+  // UK/US place + bare miles (R13 #5): "London 45" → miles; CA skips in analyzeText
+  {
+    kind: 'unit',
+    unit: 'mi',
+    placeDistance: true,
+    regex:
+      /\b(?:London|Manchester|Birmingham|Edinburgh|Glasgow|Liverpool|Leeds|Bristol|Cardiff|Belfast|Dublin|Cambridge|Oxford|Newcastle|Nottingham|Sheffield|Brighton|Reading|York|New\s+York|Boston|Chicago|Los\s+Angeles|San\s+Francisco|Washington|Philadelphia|Houston|Dallas|Atlanta|Seattle|Denver|Miami|Phoenix|Detroit|Minneapolis)\s+(\d+(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'unit',
@@ -1597,6 +1691,7 @@ export function detectUnits(text, options = {}) {
           unit: rule.unit,
           kind: rule.kind,
           sourceHint: rule.sourceHint || null,
+          placeDistance: !!rule.placeDistance,
         })
         continue
       }
@@ -1633,6 +1728,7 @@ export function detectUnits(text, options = {}) {
         unit: rule.unit,
         kind: rule.kind,
         sourceHint: rule.sourceHint || null,
+        placeDistance: !!rule.placeDistance,
       })
     }
   }
@@ -1961,7 +2057,14 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
   }
 
   const numLocale = options.numberLocale || options.lang || ''
-  const fmtMetric = (mv) => `${formatNumber(mv.value, null, numLocale)} ${mv.unit}`
+  const fmtRoad = (mv) => {
+    if (mv.roadSign && Math.abs(mv.value) < 1000) {
+      return `${formatNumber(mv.value, 1, { numberLocale: numLocale, keepTrailingZeros: true })} ${mv.unit}`
+    }
+    return `${formatNumber(mv.value, null, numLocale)} ${mv.unit}`
+  }
+  const fmtMetric = (mv) =>
+    mv.roadSign ? fmtRoad(mv) : `${formatNumber(mv.value, null, numLocale)} ${mv.unit}`
 
   let resultText
   if (options.isRange && options.valueMin != null && options.valueMax != null) {
@@ -1969,7 +2072,12 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
     const b = convertUnit(options.valueMax, unitForConvert, convertOpts)
     const lo = Math.min(a.value, b.value)
     const hi = Math.max(a.value, b.value)
-    resultText = `${formatNumber(lo, null, numLocale)}–${formatNumber(hi, null, numLocale)} ${a.unit}`
+    if (a.roadSign && Math.abs(lo) < 1000 && Math.abs(hi) < 1000) {
+      const loc = { numberLocale: numLocale, keepTrailingZeros: true }
+      resultText = `${formatNumber(lo, 1, loc)}–${formatNumber(hi, 1, loc)} ${a.unit}`
+    } else {
+      resultText = `${formatNumber(lo, null, numLocale)}–${formatNumber(hi, null, numLocale)} ${a.unit}`
+    }
   } else {
     const metricValue = convertUnit(rawValue, unitForConvert, convertOpts)
     resultText = fmtMetric(metricValue)
@@ -2200,6 +2308,23 @@ export function enrichHit(hit, options = {}) {
   if (hit.kind === 'currency') {
     const regionSrc = options.sourceCurrency || 'USD'
     const src = fxBaseFromHit(hit, regionSrc, options)
+    if (hit.isRange && hit.valueMin != null && hit.valueMax != null) {
+      if (targetCurrency === 'OFF') {
+        const label = `${getCurrencySymbol(src)}${Number(hit.valueMin).toFixed(2)}–${Number(hit.valueMax).toFixed(2)}`
+        return { ...hit, label, metricLabel: label }
+      }
+      const rateOpts =
+        src === regionSrc
+          ? { ...options, sourceCurrency: src }
+          : { ...options, sourceCurrency: src, exchangeRate: undefined }
+      const rate = resolveHitRate(hit, rateOpts)
+      if (rate == null) {
+        const label = unavailableLabel()
+        return { ...hit, label, metricLabel: label, fxUnavailable: true }
+      }
+      const label = `${sym}${(hit.valueMin * rate).toFixed(2)}–${(hit.valueMax * rate).toFixed(2)}`
+      return { ...hit, label, metricLabel: label }
+    }
     if (targetCurrency === 'OFF') {
       const label = `${getCurrencySymbol(src)}${formatNumber(hit.value)}`
       return { ...hit, label, metricLabel: label }
@@ -2365,17 +2490,128 @@ export function synthesizePackUnitPrices(hits, text = '') {
   return out
 }
 
+/** True when mph OCR is a posted limit (not wind). */
+export function isSpeedLimitMphContext(text, hit) {
+  const rawText = String(text || '')
+  const win = rawText.slice(Math.max(0, (hit?.start || 0) - 48), (hit?.end || 0) + 48)
+  if (/\bwind\b/i.test(win) || /\bwind\b/i.test(rawText)) return false
+  return (
+    /\b(?:speed\s*limits?|max(?:imum)?\s*speed|posted|\bzones?\b)\b/i.test(win) ||
+    /\b(?:Limit|Posted|MAX)\b/.test(win) ||
+    /\bmph\s*(?:speed\s*)?limits?\b/i.test(win) ||
+    /\bmph\s*zones?\b/i.test(win) ||
+    /\b(?:(?:red\s*)?circles?|squares?|speed\s*signs?|road\s*signs?)\b/i.test(win)
+  )
+}
+
+/**
+ * R13: US/UK mph uses the integer limit table unless wind/weather.
+ * Bare OCR of a posted sign (only digits) also uses the table.
+ */
+export function shouldUseSpeedLimitTable(text, hit, options = {}) {
+  const region = String(options.srcConfig || options.sourceCurrency || '').toUpperCase()
+  if (region === 'CA') return false
+  const industryMode = options.industryMode || 'auto'
+  if (industryMode === 'weather') return false
+  const rawText = String(text || '')
+  if (/\bwind\b/i.test(rawText)) return false
+  if (hit?.unit === 'speed_limit') return true
+  if (hit?.unit === 'mph') {
+    // US/UK: any non-wind mph is treated as posted limit (R13 #1 + supplement)
+    return region === 'US' || region === 'UK' || region === 'GB' || !region
+  }
+  return false
+}
+
 export function analyzeText(text, options = {}) {
   const base = detectUnits(text, options)
   const packed = synthesizePackUnitPrices(base, text)
-  const hits = [...base, ...packed].sort((a, b) => a.start - b.start)
   const industryMode = options.industryMode || 'auto'
   const srcCfg = options.srcConfig || options.sourceCurrency || 'US'
+  const region = String(srcCfg).toUpperCase()
+  let combined = [...base, ...packed]
+  // UK red-circle / US square: OCR often returns only the digits (R13 supplement)
+  const trimmed = String(text || '').trim()
+  const bare = trimmed.match(/^(\d{1,3})$/)
+  if (
+    bare &&
+    (region === 'US' || region === 'UK' || region === 'GB') &&
+    industryMode !== 'weather' &&
+    !combined.some((h) => h.kind === 'unit' && (h.unit === 'speed_limit' || h.unit === 'mph'))
+  ) {
+    const mph = Number(bare[1])
+    if (Number.isFinite(mph)) {
+      combined.push({
+        start: 0,
+        end: trimmed.length,
+        raw: trimmed,
+        value: mph,
+        valueMin: mph,
+        valueMax: mph,
+        isRange: false,
+        unit: 'speed_limit',
+        kind: 'unit',
+        sourceHint: null,
+        bareSign: true,
+      })
+    }
+  }
+  // Remap US/UK mph → speed_limit table path (R13 #1); wind/weather stay precise
+  const remapped = combined.map((h) => {
+    if (h.unit !== 'mph' || h.kind !== 'unit') return h
+    if (!shouldUseSpeedLimitTable(text, h, { ...options, srcConfig: srcCfg, industryMode })) {
+      return h
+    }
+    return { ...h, unit: 'speed_limit' }
+  })
+  const hits = remapped.sort((a, b) => a.start - b.start)
   const occasion =
     options.occasion ||
     inferOccasion(text, industryMode)
   const occasionDefaults = resolveOccasionDefaults(srcCfg, occasion, { text })
-  return hits
+  // Remap short-token / Rs currency unit to locked manual source (K→ZMW, Rs→INR, …)
+  const lockedSrc =
+    options.lockSourceCurrency &&
+    options.sourceCurrency &&
+    String(options.sourceCurrency).toUpperCase() !== 'OFF'
+      ? String(options.sourceCurrency).toUpperCase()
+      : String(options.manualSourceCurrency || options.sourceCurrencyConfig || 'OFF').toUpperCase()
+  const withSourceRemap = hits.map((h) => {
+    if (h.kind !== 'currency' || !lockedSrc || lockedSrc === 'OFF') return h
+    const raw = String(h.raw || '')
+    // Locked INR accepts Rs / ₨ even when detection tagged PKR
+    if (
+      lockedSrc === 'INR' &&
+      /Rs\.?|₨|₹/i.test(raw) &&
+      (h.unit === 'PKR' || h.unit === 'INR')
+    ) {
+      return { ...h, unit: 'INR', sourceHint: 'INR' }
+    }
+    const m = raw.match(
+      /^(?:(\d+(?:[.,]\d+)?)\s*([A-Za-z]{1,3})|([A-Za-z]{1,3})\s*(\d+(?:[.,]\d+)?))$/,
+    )
+    const tok = m ? (m[2] || m[3] || '').trim() : ''
+    if (!tok) return h
+    const map = {
+      P: 'BWP', D: 'GMD', K: 'PGK', L: 'HNL', Q: 'GTQ', R: 'ZAR',
+      Le: 'SLE', LE: 'SLE', MT: 'MZN', Mt: 'MZN', Sr: 'SRD', SR: 'SRD',
+      FG: 'GNF', KM: 'KMF', Br: 'ETB', BR: 'ETB', ZK: 'ZMW', MK: 'MWK',
+    }
+    const primary = map[tok] || map[tok.toUpperCase()]
+    const alts = { K: ['ZMW', 'PGK'] }
+    const ok =
+      primary === lockedSrc ||
+      (alts[tok] || alts[tok.toUpperCase()] || []).includes(lockedSrc)
+    if (!ok) return h
+    return { ...h, unit: lockedSrc, sourceHint: lockedSrc }
+  })
+
+  return withSourceRemap
+    .filter((h) => {
+      // R13 #5: place+number miles only for US/UK
+      if (h.placeDistance && region === 'CA') return false
+      return true
+    })
     .filter((h) => {
       const money =
         h.kind === 'currency' ||

@@ -53,6 +53,7 @@ const hashFiles = [
   'index.html',
   'js/app.js',
   'js/app-engine-options.js',
+  'js/fx-status.js',
   'js/engine.js',
   'js/currencies.js',
   'js/currency-guards.js',

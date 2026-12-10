@@ -18,6 +18,7 @@ import {
   sourceCurrency,
 } from './engine.js'
 import { appEngineOptions } from './app-engine-options.js'
+import { formatFxStatusMessage as formatFxStatusMessagePure } from './fx-status.js'
 import {
   addHistoryEntry,
   listHistory,
@@ -30,6 +31,7 @@ import {
 } from './storage.js'
 
 export { appEngineOptions } from './app-engine-options.js'
+export { formatFxStatusMessage as formatFxStatusMessageForTest } from './fx-status.js'
 
 const state = {
   fx: null,
@@ -54,6 +56,37 @@ function currencyLocale() {
   return state.lang === 'zh' ? 'zh-CN' : state.lang === 'zh-TW' ? 'zh-TW' : state.lang || 'en'
 }
 
+/** R13 #11: collapsed select shows short ISO (SBD); expanded list shows full names. */
+function paintFxSelectLabels(sel, { expanded = false } = {}) {
+  if (!sel) return
+  const locale = currencyLocale()
+  for (const opt of sel.options) {
+    if (opt.value === 'OFF') continue
+    const full = opt.dataset.fullLabel || currencyOptionLabel(opt.value, locale)
+    opt.dataset.fullLabel = full
+    if (expanded) {
+      opt.textContent = full
+    } else {
+      // Selected row: short code; others keep full so open list is readable once expanded handler runs
+      opt.textContent = opt.value === sel.value ? opt.value : full
+    }
+  }
+  // When collapsed, force the selected option text to the short code
+  if (!expanded) {
+    const cur = sel.selectedOptions?.[0]
+    if (cur && cur.value !== 'OFF') cur.textContent = cur.value
+  }
+}
+
+function wireFxSelectShortLabels(sel) {
+  if (!sel || sel.dataset.shortLabelWired === '1') return
+  sel.dataset.shortLabelWired = '1'
+  sel.addEventListener('focus', () => paintFxSelectLabels(sel, { expanded: true }))
+  sel.addEventListener('mousedown', () => paintFxSelectLabels(sel, { expanded: true }))
+  sel.addEventListener('blur', () => paintFxSelectLabels(sel, { expanded: false }))
+  sel.addEventListener('change', () => paintFxSelectLabels(sel, { expanded: false }))
+}
+
 /** Fill a currency <select> with OFF + every language-table ISO code. */
 function populateFxSelect(sel, selected, offKey, offFallback) {
   if (!sel) return
@@ -69,11 +102,15 @@ function populateFxSelect(sel, selected, offKey, offFallback) {
   for (const code of TARGET_FX_CURRENCIES) {
     const opt = document.createElement('option')
     opt.value = code
-    opt.textContent = currencyOptionLabel(code, locale)
+    const full = currencyOptionLabel(code, locale)
+    opt.dataset.fullLabel = full
+    opt.textContent = full
     sel.appendChild(opt)
   }
   if ([...sel.options].some((o) => o.value === keep)) sel.value = keep
   else sel.value = 'OFF'
+  wireFxSelectShortLabels(sel)
+  paintFxSelectLabels(sel, { expanded: false })
 }
 
 /** Target currency FX select. */
@@ -153,10 +190,15 @@ function applyI18n() {
 function formatFxStatusMessage(fx, { stale = false } = {}) {
   if (!fx) return t('fx_fail', 'FX unavailable — units only')
   const { date, src } = formatFxStatus(fx)
-  const tpl = stale || fx.stale
-    ? t('fx_stale', 'Using cached FX {d} · {s}')
-    : t('fx_ok', 'FX {d} · {s}')
-  return tpl.replace(/\{d\}/g, date || '—').replace(/\{s\}/g, src || 'fx')
+  return formatFxStatusMessagePure(
+    { ...fx, dataDate: date || fx.dataDate, sourceName: src || fx.sourceName },
+    {
+      fx_ok: t('fx_ok', 'FX {d} · {s}'),
+      fx_stale: t('fx_stale', 'Using cached FX {d} · {s}'),
+      fx_fail: t('fx_fail', 'FX unavailable — units only'),
+    },
+    { stale },
+  )
 }
 
 /** Re-apply status / results / overlay labels after a language pack load. */
@@ -819,4 +861,6 @@ async function init() {
   }
 }
 
-init()
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  init()
+}

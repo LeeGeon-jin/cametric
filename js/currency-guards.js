@@ -1,5 +1,5 @@
 /**
- * Round 11/12: gate currency OCR — no short-symbol false money; align with manual source FX.
+ * Round 11–13: gate currency OCR — no short-symbol false money; align with manual source FX.
  */
 
 /** Never treat these lone / short tokens as money unless that ISO is the locked source. */
@@ -12,7 +12,7 @@ export const BANNED_SHORT_CURRENCY_TOKENS = new Set([
 export const SHORT_TOKEN_SOURCE_MAP = {
   P: 'BWP',
   D: 'GMD',
-  K: 'PGK',
+  K: 'PGK', // also ZMW when ZMW locked — see shortTokenAllowed
   L: 'HNL', // LSL also uses L; litre rule wins for suffix L — short L prefix only
   Q: 'GTQ',
   R: 'ZAR',
@@ -30,7 +30,12 @@ export const SHORT_TOKEN_SOURCE_MAP = {
   MK: 'MWK',
 }
 
-/** US/CA/UK auto: $ family + £ + p/¢ + ISO; also explicit foreign € / R$ / … (R12 #7). */
+/** Alternate short-token hosts (R13: ZMW accepts K). */
+const SHORT_TOKEN_ALT = {
+  K: ['ZMW', 'PGK'],
+}
+
+/** US/CA/UK auto: $ family + £ + p/¢ + ISO; also explicit foreign € / R$ / … */
 const AUTO_REGION_SYMBOL_RE =
   /(?:US\$|CA\$|C\$|£|\$|¢|(?<![A-Za-z])p(?:ence)?(?![A-Za-z])|€|R\$|¥|￥|₹|zł|Kč|₽|₩|₫|₱|₺|₴|฿|₦|₪|元|円)/i
 
@@ -39,6 +44,8 @@ const EXPLICIT_FOREIGN_RE =
 
 const FALSE_MONEY_CONTEXT_RE =
   /\b(?:vitamin|vitamins|page|pages|pg\.?|grade|grades|zip(?:\s*code)?|postal|quarter|quarters|room|apt|apartment|highway|hwy|route|rt\.?|model|size|chapter|ch\.?|section|sec\.?|version|ver\.?|level|lvl|class|type|group|team|gate|dock|bay|aisle|row|seat|table|flight)\b/i
+
+const VIDEO_RES_PENCE_RE = /^(?:480|720|1080|1440|2160)p$/i
 
 /**
  * True when raw looks like a 3-letter ISO currency code adjacent to a number.
@@ -55,8 +62,8 @@ export function rawHasIsoCode(raw, code) {
 export function symbolsForCurrency(code) {
   const c = String(code || '').toUpperCase()
   const map = {
-    USD: ['$', 'US$', 'USD', '¢', '＄'],
-    CAD: ['$', 'CA$', 'C$', 'CAD', '¢', '＄'],
+    USD: ['US$', 'USD', '$', '＄', '¢'],
+    CAD: ['CA$', 'C$', 'CAD', '$', '＄', '¢'],
     GBP: ['£', 'GBP', 'p', 'pence'],
     EUR: ['€', 'EUR'],
     BRL: ['R$', 'BRL'],
@@ -74,7 +81,7 @@ export function symbolsForCurrency(code) {
     PKR: ['Rs', '₨', 'PKR'],
     AUD: ['A$', 'AU$', 'AUD', '$'],
     NZD: ['NZ$', 'NZD', '$'],
-    MXN: ['MX$', 'MXN', '$', '＄'],
+    MXN: ['MXN$', 'MX$', 'MXN', '$', '＄'],
     HKD: ['HK$', 'HKD'],
     TWD: ['NT$', 'TWD'],
     SGD: ['S$', 'SGD'],
@@ -103,14 +110,31 @@ export function symbolsForCurrency(code) {
     SRD: ['SRD', 'Sr'],
     GTQ: ['GTQ', 'Q'],
     HNL: ['HNL', 'L'],
-    ZMW: ['ZMW', 'ZK'],
+    ZMW: ['ZMW', 'ZK', 'K'],
     MWK: ['MWK', 'MK'],
+    MMK: ['MMK', 'Ks'],
+    LAK: ['LAK', '₭'],
+    KHR: ['KHR', '៛'],
+    MYR: ['RM', 'MYR'],
+    IDR: ['Rp', 'IDR'],
   }
   return map[c] || [c]
 }
 
+/** UK pence amount (99p / 5p each) — not BWP short P. */
+export function isUkPenceRaw(raw) {
+  const s = String(raw || '').trim()
+  if (VIDEO_RES_PENCE_RE.test(s)) return false
+  return (
+    /^\d+(?:[.,]\d+)?p(?:ence)?(?:\s*each)?$/i.test(s) ||
+    /^\d+(?:[.,]\d+)?p(?:ence)?\s*(?:\/|\bper\b)/i.test(s) ||
+    /^\d+(?:[.,]\d+)?\s+pence\b/i.test(s)
+  )
+}
+
 function extractShortToken(raw) {
   const s = String(raw || '').trim()
+  if (isUkPenceRaw(s)) return null
   const m = s.match(
     /^(?:(\d+(?:[.,]\d+)?)\s*([A-Za-z]{1,3})|([A-Za-z]{1,3})\s*(\d+(?:[.,]\d+)?))$/,
   )
@@ -118,16 +142,62 @@ function extractShortToken(raw) {
   return (m[2] || m[3] || '').trim() || null
 }
 
+function shortTokenAllowed(tok, lockedSource) {
+  const src = String(lockedSource || '').toUpperCase()
+  if (!src || !tok) return false
+  const primary = SHORT_TOKEN_SOURCE_MAP[tok] || SHORT_TOKEN_SOURCE_MAP[tok.toUpperCase()]
+  if (primary && primary === src) return true
+  const alts = SHORT_TOKEN_ALT[tok] || SHORT_TOKEN_ALT[tok.toUpperCase()] || []
+  return alts.includes(src)
+}
+
 function rawUsesBannedShortToken(raw, lockedSource) {
+  if (isUkPenceRaw(raw)) return false
   const tok = extractShortToken(raw)
   if (!tok) return false
-  const src = String(lockedSource || '').toUpperCase()
-  const mapped = SHORT_TOKEN_SOURCE_MAP[tok] || SHORT_TOKEN_SOURCE_MAP[tok.toUpperCase()]
-  // Allow short token only when it maps to the locked manual source
-  if (src && mapped && mapped === src) return false
+  if (shortTokenAllowed(tok, lockedSource)) return false
   if (BANNED_SHORT_CURRENCY_TOKENS.has(tok)) return true
   if (BANNED_SHORT_CURRENCY_TOKENS.has(tok.toUpperCase())) return true
   return false
+}
+
+/**
+ * Match a currency symbol with longest-prefix / word-boundary rules (R13 #3).
+ * Bare `$` must not eat `US$` / `R$`; bare `R` must not eat `Kr`/`Fr`/`Rp`/`RM`/`R$`.
+ */
+export function rawMatchesSymbol(raw, sym) {
+  const s = String(raw || '')
+  const token = String(sym || '')
+  if (!token) return false
+  if (token === '$' || token === '＄') {
+    // Longest-prefix: reject tagged dollars (US$/R$/MX$/…)
+    return /(?<![A-Za-z])(?:\$|＄)/.test(s) && !/[A-Za-z](?:\$|＄)/.test(s)
+  }
+  if (token === 'R') {
+    return /(?<![A-Za-z])R(?!\$|[A-Za-z])/.test(s)
+  }
+  if (token === 'K') {
+    return /(?<![A-Za-z])K(?![A-Za-z])/.test(s)
+  }
+  if (token === 'P') {
+    // Prefix P (BWP) — not UK 99p
+    return /(?<![A-Za-z0-9])P(?=\s*\d)/.test(s)
+  }
+  if (token === 'p' || token === 'pence') {
+    return isUkPenceRaw(s) || /(?<![A-Za-z])p(?:ence)?(?![A-Za-z])/i.test(s)
+  }
+  if (/^[A-Za-z]{2,}$/.test(token)) {
+    const esc = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return new RegExp(`(?:^|[^A-Za-z])${esc}(?:[^A-Za-z]|$)`, 'i').test(s)
+  }
+  const esc = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(esc, 'i').test(s)
+}
+
+function rawMatchesAnySymbol(raw, symbols) {
+  // Longest first so MXN$ / US$ win over bare $
+  const ordered = [...symbols].sort((a, b) => b.length - a.length)
+  return ordered.some((sy) => rawMatchesSymbol(raw, sy))
 }
 
 /**
@@ -144,9 +214,10 @@ export function currencyHitAllowed(hit, options = {}, text = '') {
   if (!isMoney) return true
 
   const raw = String(hit.raw || '')
-  const window = String(text || '').slice(
+  const fullText = String(text || options.text || '')
+  const window = fullText.slice(
     Math.max(0, (hit.start || 0) - 24),
-    (hit.end || 0) + 24,
+    (hit.end || 0) + 48,
   )
   const auto = options.autoCurrencyRegion === true
   const locked =
@@ -161,11 +232,17 @@ export function currencyHitAllowed(hit, options = {}, text = '') {
       ? manual
       : ''
 
+  if (VIDEO_RES_PENCE_RE.test(raw.trim())) return false
   if (rawUsesBannedShortToken(raw, lockedSrc)) return false
   if (FALSE_MONEY_CONTEXT_RE.test(window)) return false
 
   // Suffix L/l is always litre — never money (even if HNL/LSL locked)
   if (/\d\s*[Ll]\b/.test(raw) && !/LSL|HNL/i.test(raw)) return false
+  // HNL `L 50 ml` — volume, not lempira
+  if (/\bL\s*\d+(?:[.,]\d+)?\s*ml\b/i.test(raw) || /\bL\s*\d+(?:[.,]\d+)?\s*ml\b/i.test(window)) {
+    return false
+  }
+  if (/\bL\s+\d+(?:[.,]\d+)?\s*ml\b/i.test(window)) return false
 
   const unit = String(hit.unit || hit.sourceHint || '').toUpperCase()
 
@@ -182,39 +259,50 @@ export function currencyHitAllowed(hit, options = {}, text = '') {
 
   if (auto && !locked) {
     // US/CA/UK auto: $ family + £/p/¢ + ISO + explicit foreign (€/R$/…)
+    if (isUkPenceRaw(raw)) return true
     if (AUTO_REGION_SYMBOL_RE.test(raw) || EXPLICIT_FOREIGN_RE.test(raw)) return true
     if (unit.length === 3 && raw.toUpperCase().includes(unit)) return true
+    // Place-name Rs / ₨ (Karachi → PKR, Mauritius → MUR, …) kept under auto
+    if (
+      /Rs\.?|₨/i.test(raw) &&
+      /PKR|INR|LKR|NPR|MUR|Pakistan|Karachi|Lahore|Islamabad|India|Nepal|Sri\s*Lanka|Mauritius|Colombo|Kathmandu/i.test(
+        window + ' ' + fullText,
+      )
+    ) {
+      return true
+    }
+    // includeCurrencyHits OFF-target still needs a recognizable money mark
+    if (options.includeCurrencyHits === true && (unit.length === 3 || /Rs\.?|₨/i.test(raw))) {
+      // Distinctive Rs without place still OK when caller explicitly includes currency hits
+      if (/Rs\.?|₨/i.test(raw)) return true
+    }
     return false
   }
 
   if (locked || manual !== 'OFF') {
     const src = lockedSrc
     if (!src || src === 'OFF') return false
+    const syms = symbolsForCurrency(src)
+
     // Ignore clear other-currency markers when locked to a different source
     if (EXPLICIT_FOREIGN_RE.test(raw)) {
-      const syms = symbolsForCurrency(src)
-      const ownForeign = syms.some((sy) => raw.includes(sy))
+      const ownForeign = rawMatchesAnySymbol(raw, syms)
       if (!ownForeign && unit !== src && hit.kind === 'currency') return false
     }
-    if (unit !== src && hit.kind === 'currency') {
-      // Allow $ / ＄ / Rs when they are in the source's symbol list (MXN/INR/…)
-      const syms = symbolsForCurrency(src)
-      const ok = syms.some((sy) => {
-        const esc = sy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        return new RegExp(esc, 'i').test(raw)
-      })
-      if (!ok && !rawHasIsoCode(raw, src)) return false
-      // Remap bare $ under locked MXN etc. is handled by fxBaseFromHit lock
+
+    // Manual source: only complete tokens for that source (longest-prefix aware)
+    if (rawMatchesAnySymbol(raw, syms) || rawHasIsoCode(raw, src) || unit === src) {
+      // Extra: MXN must not accept US$/R$ even if `$` listed
+      if (src === 'MXN' && /(?:US|R)\$/i.test(raw) && !/MXN\$|MX\$/i.test(raw)) return false
+      // ZAR must not accept Kr/Fr/Rp/RM/R$
+      if (src === 'ZAR' && /(?:\bKr\b|\bFr\b|\bRp\b|\bRM\b|R\$)/i.test(raw) && !/(?<![A-Za-z])R(?!\$|[A-Za-z])/.test(raw) && !/\bZAR\b/i.test(raw)) {
+        return false
+      }
+      // GTQ: quarter context already filtered; also reject Q3-style
+      if (src === 'GTQ' && /\bQ\d\b/i.test(raw)) return false
+      return true
     }
-    const syms = symbolsForCurrency(src)
-    return (
-      syms.some((sy) => {
-        const esc = sy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        return new RegExp(esc, 'i').test(raw)
-      }) ||
-      rawHasIsoCode(raw, src) ||
-      unit === src
-    )
+    return false
   }
 
   return false
