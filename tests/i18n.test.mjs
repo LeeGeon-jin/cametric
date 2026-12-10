@@ -15,10 +15,10 @@ const KEYS = Object.keys(
   JSON.parse(fs.readFileSync(path.join(i18nDir, 'en.json'), 'utf8')),
 ).sort()
 
-test('exactly 34 supported languages', () => {
-  assert.equal(SUPPORTED_LANGS.length, 34)
+test('exactly 35 supported languages', () => {
+  assert.equal(SUPPORTED_LANGS.length, 35)
   const files = fs.readdirSync(i18nDir).filter((f) => f.endsWith('.json'))
-  assert.equal(files.length, 34)
+  assert.equal(files.length, 35)
   for (const code of SUPPORTED_LANGS) {
     assert.ok(
       fs.existsSync(path.join(i18nDir, `${code}.json`)),
@@ -86,4 +86,10 @@ test('Filipino matches fil and tl', () => {
   assert.equal(mapOneNavigatorLanguage('tl'), 'fil')
   assert.equal(mapOneNavigatorLanguage('tl-PH'), 'fil')
   assert.equal(mapNavigatorLanguages(['tl-PH', 'en']), 'fil')
+})
+
+test('Russian matches ru', () => {
+  assert.equal(mapOneNavigatorLanguage('ru'), 'ru')
+  assert.equal(mapOneNavigatorLanguage('ru-RU'), 'ru')
+  assert.equal(mapNavigatorLanguages(['ru-RU', 'en']), 'ru')
 })
