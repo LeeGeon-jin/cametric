@@ -216,8 +216,11 @@ describe('round23', { concurrency: false }, () => {
       }),
       true,
     )
-    // R24: fraction glyphs are uncertain; clean ASCII / money stay certain
-    for (const t of ['1½ cups', '½ mile', '2½"', '5′10″', '6’ 2”']) {
+    // R25: correct fraction glyphs certain; corrupt OCR forms uncertain
+    for (const t of ['1½ cups', '½ mile', '2½"']) {
+      assert.equal(textLooksOcrUncertain(t), false, t)
+    }
+    for (const t of ['1%2 cups', '12 cups', '5 mile', '1H mile', '145 mile', '21,"', '6  2"', '510"']) {
       assert.equal(textLooksOcrUncertain(t), true, t)
     }
     for (const t of [

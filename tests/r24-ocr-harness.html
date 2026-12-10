@@ -234,24 +234,42 @@
             ocrOk: '24\\s*"',
           }),
         )
-        // 14 uncertain glyph cases (direct text + a few OCR paints)
-        const fourteen = [
+        // R25: correct fraction/height glyphs must NOT be uncertain (direct text)
+        const correctReads = [
           '1½ cups',
           '½ mile',
           '2½"',
           '6’ 2”',
-          '5°10"',
-          '5′10″',
-          '510"',
-          '5 mile',
-          '2x4In',
           '1½',
           '½',
           '2½ in',
           '6′ 2″',
           '5′ 10″',
+          '5′10″',
         ]
-        for (const t of fourteen) {
+        for (const t of correctReads) {
+          cases.push({
+            label: `ok-${t}`,
+            ocrText: t,
+            textUncertainOnly: textLooksOcrUncertain(t),
+            uncertain: textLooksOcrUncertain(t),
+            expect: { notUncertain: true, ocrOk: '.', directText: t },
+          })
+        }
+        // Real OCR corrupt forms must be uncertain
+        const corruptReads = [
+          '1%2 cups',
+          '12 cups',
+          '5 mile',
+          '1H mile',
+          '145 mile',
+          '21,"',
+          '6  2"',
+          '510"',
+          '5°10"',
+          '2x4In',
+        ]
+        for (const t of corruptReads) {
           cases.push({
             label: `unc-${t}`,
             ocrText: t,

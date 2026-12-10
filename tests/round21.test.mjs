@@ -133,9 +133,9 @@ describe('round21', { concurrency: false }, () => {
     }
   })
 
-  test('r21-3: R24 fraction glyphs uncertain; clean ASCII 24"/6\'2" certain', () => {
-    assert.equal(textLooksOcrUncertain('1½ cups'), true)
-    assert.equal(textLooksOcrUncertain('½ mile'), true)
+  test('r21-3: R25 correct fractions certain; corrupt OCR uncertain', () => {
+    assert.equal(textLooksOcrUncertain('1½ cups'), false)
+    assert.equal(textLooksOcrUncertain('½ mile'), false)
     assert.equal(textLooksOcrUncertain('24"'), false)
     assert.equal(textLooksOcrUncertain('2x4In'), true)
     assert.equal(textLooksOcrUncertain('2 × 4 in'), false)

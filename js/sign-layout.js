@@ -97,11 +97,13 @@ export function recoverPostedDigitFromOcrJunk(text) {
     const n = Number(exact[1])
     return POSTED_LIMIT_MPH.includes(n) ? n : null
   }
-  // Known Tesseract confusions on red-circle plates
-  if (/^qa$/i.test(stripped)) return 5
-  if (/^i0$/i.test(stripped)) return 30
-  if (/^2\($/.test(raw) || /^2\($/.test(stripped) || /^2\s*\($/.test(raw)) return 20
-  if (/^[Il1]\s*,$/.test(raw) || /^[Il1],$/.test(stripped)) return 5
+  // Known Tesseract confusions on red-circle plates (exact or embedded)
+  if (/^qa$/i.test(stripped) || /\bqa\b/i.test(stripped)) return 5
+  if (/^i0$/i.test(stripped) || /\bi0\b/i.test(stripped)) return 30
+  if (/^2\($/.test(raw) || /^2\($/.test(stripped) || /^2\s*\($/.test(raw) || /\b2\s*\(/.test(raw)) {
+    return 20
+  }
+  if (/^[Il1]\s*,$/.test(raw) || /^[Il1],$/.test(stripped) || /\b[Il1]\s*,/.test(raw)) return 5
   // Map confusable glyphs then re-parse
   const mapped = stripped
     .replace(/[OoDd]/g, '0')

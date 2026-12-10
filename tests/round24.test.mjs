@@ -194,26 +194,24 @@ describe('round24', { concurrency: false }, () => {
     assert.equal(bareSpeedLimitEligible({ signLayout: layout }), true)
   })
 
-  test('r24-3: uncertain both ways — 14 glyph misses + false positives', () => {
+  test('r24-3: R25 corrupt OCR uncertain; correct fractions certain', () => {
     const mustUncertain = [
-      '1½ cups',
-      '½ mile',
-      '2½"',
-      '6’ 2”',
-      '5°10"',
-      '5′10″',
-      '510"',
+      '1%2 cups',
+      '12 cups',
       '5 mile',
+      '1H mile',
+      '145 mile',
+      '21,"',
+      '6  2"',
+      '510"',
       '2x4In',
-      '1½',
-      '½',
-      '2½ in',
-      '6′ 2″',
-      '5′ 10″',
+      '5°10"',
     ]
-    assert.equal(mustUncertain.length, 14)
     for (const t of mustUncertain) {
       assert.equal(textLooksOcrUncertain(t), true, `miss ${t}`)
+    }
+    for (const t of ['1½ cups', '½ mile', '2½"']) {
+      assert.equal(textLooksOcrUncertain(t), false, `correct ${t}`)
     }
     assert.equal(
       ocrLooksUncertain({

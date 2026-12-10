@@ -151,6 +151,10 @@ async function recognizeOnce(worker, canvasOrDataUrl, locale = 'en') {
       label: w.text,
       confidence: w.confidence,
     }))
+  const rawWordText = words
+    .map((w) => String(w?.text || '').trim())
+    .filter(Boolean)
+    .join(' ')
   return {
     text: rawText,
     boxes,
@@ -162,6 +166,7 @@ async function recognizeOnce(worker, canvasOrDataUrl, locale = 'en') {
     width,
     height,
     rawApiText: apiText,
+    rawWordText,
     ocrLocale: locale,
   }
 }
@@ -210,8 +215,9 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
   try {
     const layout = detectRedCircleSign(canvasOrDataUrl)
     if (layout?.found && canvasOrDataUrl && canvasOrDataUrl.width) {
+      let crop = null
       try {
-        const crop = cropRedCircleInterior(canvasOrDataUrl)
+        crop = cropRedCircleInterior(canvasOrDataUrl)
         if (crop) {
           const cropped = await recognizeOnce(worker, crop, locale)
           const sBest = scoreOcrCandidate(best.text, best.confidence, best.rejected)
@@ -236,6 +242,7 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
               confidence: cropped.confidence,
               meanConfidence: cropped.meanConfidence,
               rawApiText: cropped.rawApiText || best.rawApiText,
+              rawWordText: cropped.rawWordText || best.rawWordText,
               signInteriorCrop: true,
             }
           }
@@ -243,13 +250,50 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
       } catch {
         /* interior crop optional */
       }
-      // R24: recover posted digit from empty/junk OCR (`(5)`, `i0`, `Qa`, `2(`)
-      const candidates = [
+      // R25: recover posted digit from empty/junk OCR (`(5)`, `i0`, `Qa`, `2(`)
+      let candidates = [
         best.text,
         best.rawApiText,
+        best.rawWordText,
         best.beforeText,
         best.afterText,
       ]
+      // Digit-only interior retry when still empty/junk (live camera path)
+      if (crop) {
+        try {
+          await worker.setParameters({
+            tessedit_char_whitelist: '0123456789OIlSZB',
+            tessedit_pageseg_mode: '8',
+          })
+          const digitPass = await recognizeOnce(worker, crop, locale)
+          candidates = candidates.concat([
+            digitPass.text,
+            digitPass.rawApiText,
+            digitPass.rawWordText,
+          ])
+          if ((!best.text || best.rejected) && (digitPass.text || digitPass.rawApiText)) {
+            best = {
+              ...best,
+              rawApiText: best.rawApiText || digitPass.rawApiText,
+              rawWordText: best.rawWordText || digitPass.rawWordText,
+              beforeText: best.beforeText ?? best.rawApiText,
+              afterText: digitPass.rawApiText || best.afterText,
+            }
+          }
+        } catch {
+          /* digit pass optional */
+        } finally {
+          try {
+            await worker.setParameters({
+              tessedit_char_whitelist: OCR_CHAR_WHITELIST,
+              preserve_interword_spaces: '1',
+              tessedit_pageseg_mode: '6',
+            })
+          } catch {
+            /* restore best-effort */
+          }
+        }
+      }
       let textForLayout = ''
       let rewritten = { text: best.text || '', applied: false }
       for (const cand of candidates) {
@@ -270,6 +314,7 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
         signLayout: layout,
         text: rewritten.applied ? rewritten.text : best.text || '',
         signLayoutApplied: !!rewritten.applied,
+        rejected: rewritten.applied ? false : best.rejected,
       }
     }
   } catch {

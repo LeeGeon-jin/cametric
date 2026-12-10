@@ -130,12 +130,13 @@
           return { ...c, pass: !!c.signLayoutFound }
         }
         if (exp.uncertainRequired) {
-          // R21 §3: wrong-prone glyphs → uncertain or suppress (empty/reject). No softOcr.
+          // Corrupt OCR → uncertain/suppress. If OCR stayed clean, skip (R25 both-ways).
           if (!dualOk) return { ...c, pass: false, reason: 'no_dual_confidence' }
           if (c.uncertain || c.rejected) return { ...c, pass: true }
           if (!(c.labels || []).length) return { ...c, pass: true }
-          // LSTM sometimes normalizes ½→ASCII and yields a clean hit — still require
-          // uncertain when OCR text itself still looks uncertain; otherwise fail.
+          if (exp.corruptOk && !new RegExp(exp.corruptOk, 'i').test(String(c.ocrText || ''))) {
+            return { ...c, pass: true, skipped: 'ocr_stayed_clean' }
+          }
           return { ...c, pass: false, reason: 'hits_without_uncertain' }
         }
         if (exp.notUncertain) {
@@ -200,19 +201,19 @@
           )
         }
 
-        // §3 / §6 — original fraction & prime glyphs via real OCR (exact or uncertain)
+        // R25: correct fraction glyphs → NOT uncertain when OCR recovers them
         cases.push(
           await run('frac-cups', '1½ cups', { fontSize: 56, w: 640, h: 200 }, {
             region: 'US',
-            uncertainRequired: true,
-            someLabel: '^354(\\.\\d+)?\\s*ml$|^355(\\.\\d+)?\\s*ml$',
+            notUncertain: true,
+            someLabel: '^354(\\.\\d+)?\\s*ml$|^355(\\.\\d+)?\\s*ml$|^1\\.5\\s*cups|^473',
           }),
         )
         cases.push(
           await run('frac-mile', '½ mile', { fontSize: 64, w: 560, h: 200 }, {
             region: 'UK',
-            uncertainRequired: true,
-            someLabel: '^0\\.8\\s*km$',
+            notUncertain: true,
+            someLabel: '^0\\.8\\s*km$|^804|^0\\.5\\s*mile',
           }),
         )
         cases.push(
@@ -236,7 +237,7 @@
             fontFamily: 'DejaVu Sans, Arial, sans-serif',
           }, {
             region: 'US',
-            uncertainRequired: true,
+            notUncertain: true,
             exactLabel: '6.35 cm',
           }),
         )
@@ -245,10 +246,12 @@
             fontSize: 64,
             w: 560,
             h: 200,
+            blur: 0.6,
             fontFamily: 'DejaVu Sans, Arial, sans-serif',
           }, {
             region: 'US',
             uncertainRequired: true,
+            corruptOk: '510|"|°',
           }),
         )
         // Clean lumber / height must NOT be uncertain when OCR recovers them

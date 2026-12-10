@@ -1,8 +1,8 @@
 /**
- * R24: offline point-in-polygon for US / CA / UK (+ IE/MX as OTHER).
+ * R25: offline point-in-polygon for US / CA / UK (+ IE/MX as OTHER).
  * NE 10m admin-0 packed milli-degree rings + IBC 49°N knife
- * (Strait of Georgia → Lake of the Woods; NW Angle restored). No city patches.
- * Overseas territories: region-territories.js.
+ * (Point Roberts → Lake of the Woods; NW Angle restored; outside corridor = NE).
+ * No city patches. Overseas territories: region-territories.js.
  */
 import { PACKED_REGION_POLYS } from './region-polygons-data.js'
 import { matchTerritory } from './region-territories.js'
@@ -80,8 +80,8 @@ function distToPolys(lat, lng, polys) {
 const COASTAL_SNAP_DEG = 0.015
 const COASTAL_MARGIN_DEG = 0.0003
 
-/** IBC 49°N mainland corridor (Strait of Georgia → Lake of the Woods). Pack already knifed; snap follows parallel. */
-const IBC_LON_W = -123.05
+/** IBC 49°N mainland corridor (Point Roberts → Lake of the Woods). Pack already knifed; snap follows parallel. */
+const IBC_LON_W = -123.25
 const IBC_LON_E = -95.153
 
 function inIbcCorridor(la, lo) {

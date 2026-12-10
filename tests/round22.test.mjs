@@ -174,9 +174,9 @@ describe('round22', { concurrency: false }, () => {
     }
   })
 
-  test('r22-3: R24 fraction glyphs uncertain; 24" certain; glyph-loss uncertain', () => {
-    assert.equal(textLooksOcrUncertain('1½ cups'), true)
-    assert.equal(textLooksOcrUncertain('½ mile'), true)
+  test('r22-3: R25 correct ½ certain; 24" certain; glyph-loss uncertain', () => {
+    assert.equal(textLooksOcrUncertain('1½ cups'), false)
+    assert.equal(textLooksOcrUncertain('½ mile'), false)
     assert.equal(textLooksOcrUncertain('24"'), false)
     assert.equal(textLooksOcrUncertain('2x4In'), true)
     assert.equal(
@@ -187,7 +187,7 @@ describe('round22', { concurrency: false }, () => {
         meanConfidence: 90,
         minWordConfidence: 88,
       }),
-      true,
+      false,
     )
     // ½ glyph lost across passes → uncertain
     assert.equal(

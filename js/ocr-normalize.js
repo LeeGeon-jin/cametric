@@ -316,27 +316,34 @@ export function preprocessOcrCanvas(source) {
 }
 
 /**
- * R24 C: flag error-prone fraction / prime OCR forms (R21/R22 misses restored).
- * Clean ASCII lumber / `6' 2"` / `24"` / money / oz / lb stay certain.
+ * R25: flag *corrupt* OCR measure readings — not correct fraction glyphs.
+ * Correct `1½ cups` / `½ mile` / `2½"` / ASCII `6' 2"` / `24"` / money stay certain.
  */
 export function textLooksOcrUncertain(text = '') {
   const s = String(text || '').trim()
   if (!s) return false
-  // Clean ASCII person-height — not uncertain
-  if (/^6\s*'\s*2\s*"?\s*$/.test(s)) return false
-  // Bare two-digit inches (`24"`) — not uncertain (R22 win)
-  if (/^\d{2}"$/.test(s)) return false
-  // Liberation glued lumber (2x4In)
+  // Real OCR corruptions first (before clean-form exceptions)
+  // Liberation glued lumber must win over `2 x 4 in` pattern (`2x4In` ⊆ that regex)
   if (/\b\d+x\d+In\b/i.test(s)) return true
-  // Collapsed primes / junk inch merges
-  if (/^\d{3,}"$/.test(s)) return true
+  if (/1\s*%\s*2\s*cups/i.test(s)) return true
+  if (/^12\s*cups\b/i.test(s)) return true
   if (/^5\s+mile\s*$/i.test(s)) return true
-  // Fraction glyphs (1½ cups, ½ mile, 2½")
-  if (/[½¼¾⅓⅔⅛]/.test(s)) return true
-  // DejaVu / unicode primes (5′10″, 6’2”)
-  if (/[′″’“”]/.test(s)) return true
-  // Degree-prime height OCR junk → °C (5°10")
+  if (/^1H\s*mile\b/i.test(s)) return true
+  if (/^145\s*mile\b/i.test(s)) return true
+  if (/^21\s*,\s*"$/.test(s) || /^21,"$/.test(s)) return true
+  if (/^6\s{2,}\d\s*"?$/.test(s)) return true
+  if (/^\d{3,}"$/.test(s)) return true // 510"
   if (/5\s*°\s*10/.test(s)) return true
+  // Collapsed unicode primes without clear separators (5′10″ glued → often 510")
+  if (/[′″]/.test(s) && !/\d\s*[′']\s*\d/.test(s) && /\d{3,}/.test(s.replace(/\D/g, ''))) {
+    return true
+  }
+  // Correct fraction / prime glyphs / clean lumber / height → certain
+  if (/[½¼¾⅓⅔⅛]/.test(s)) return false
+  if (/^6\s*'\s*2\s*"?\s*$/.test(s)) return false
+  if (/^\d{2}"$/.test(s)) return false
+  // Require separator between 4 and in so `2x4In` is not treated as clean lumber
+  if (/^2\s*[×x]\s*4\s+in\b/i.test(s)) return false
   return false
 }
 
@@ -344,9 +351,12 @@ function hasSpecialMeasureGlyphs(text = '') {
   return /[½¼¾⅓⅔⅛′″]/.test(String(text || ''))
 }
 
+function looksMeasureLike(text = '') {
+  return /\b(?:cup|cups|mile|miles|inch|in\b|lb|oz|km|ml|°|\"|')/i.test(String(text || ''))
+}
+
 /**
- * R24: uncertain both ways — flag fraction/prime glyphs AND glyph-loss merges;
- * do not false-flag clean ASCII lumber/`24"`/`79¢/lb`/`6' 2"`.
+ * R25: uncertain from corrupt OCR *results* + confidence — not ideal-string glyph matches.
  */
 export function ocrLooksUncertain(ocr = {}) {
   if (!ocr) return false
@@ -356,15 +366,31 @@ export function ocrLooksUncertain(ocr = {}) {
 
   const before = String(ocr.beforeText || '')
   const after = String(ocr.afterText || ocr.text || '')
-  // Targeted dual-pass: special measure glyphs present before, lost on winning text
+  // Glyph loss across passes: had ½/′ then winning text lost them → corrupt
   if (before && win && hasSpecialMeasureGlyphs(before) && !hasSpecialMeasureGlyphs(win)) {
     return true
   }
-  // Half-mile / prime merges sometimes only visible on afterText
   if (textLooksOcrUncertain(after) && after === win) return true
 
-  // Very low word confidence only — avoid coarse meanConfidence dual-pass false positives
   const wc = Number(ocr.minWordConfidence ?? ocr.wordConfidence)
+  const mean = Number(ocr.meanConfidence ?? ocr.confidence)
+  // Low-confidence measure reads are uncertain even when tokens look clean
+  if (Number.isFinite(wc) && wc > 0 && wc < 50 && looksMeasureLike(win) && win.trim()) {
+    return true
+  }
+  if (
+    Number.isFinite(mean) &&
+    mean > 0 &&
+    mean < 55 &&
+    looksMeasureLike(win) &&
+    before &&
+    after &&
+    before !== after &&
+    /\d/.test(before) &&
+    /\d/.test(after)
+  ) {
+    return true
+  }
   if (Number.isFinite(wc) && wc > 0 && wc < 40 && win.trim()) return true
   return false
 }
