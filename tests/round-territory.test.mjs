@@ -39,6 +39,29 @@ describe('territory-rules', () => {
     assert.equal(wake.country, 'UM')
   })
 
+  test('R23 uninhabited Swains/Rose/Pagan/Gough → OTHER (GPS); inhabited parents kept', () => {
+    const pins = [
+      { id: 'swains', lat: -11.055, lng: -171.08, iso: 'XS' },
+      { id: 'rose', lat: -14.545, lng: -168.15, iso: 'XR' },
+      { id: 'pagan', lat: 18.12, lng: 145.76, iso: 'XP' },
+      { id: 'gough', lat: -40.32, lng: -9.94, iso: 'XG' },
+    ]
+    for (const p of pins) {
+      assert.equal(countryFromLatLng(p.lat, p.lng), 'OTHER', p.id)
+      const c = classifyLatLng(p.lat, p.lng)
+      assert.equal(c.region, 'OTHER', p.id)
+      assert.equal(c.country, p.iso, p.id)
+      assert.equal(c.territory, true, p.id)
+      assert.equal(mapCountryToRegion(p.iso), 'OTHER', p.id)
+      assert.equal(territoryBlocksCurrencyAuto(p.iso), true, p.id)
+    }
+    // Inhabited parents still US/UK
+    assert.equal(countryFromLatLng(-14.2756, -170.702), 'US') // Pago Pago AS
+    assert.equal(countryFromLatLng(-14.233, -169.514), 'US') // Taʻū AS
+    assert.equal(countryFromLatLng(15.1784, 145.748), 'US') // Saipan MP
+    assert.equal(countryFromLatLng(-15.9266, -5.7199), 'UK') // Jamestown SH
+  })
+
   test('GU + KY: US/UK unit maps; no auto currency', () => {
     assert.equal(mapCountryToRegion('GU'), 'US')
     assert.equal(mapCountryToRegion('KY'), 'UK')

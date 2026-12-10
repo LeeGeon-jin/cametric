@@ -127,6 +127,15 @@ describe('round23', { concurrency: false }, () => {
     for (const f of TERRITORY_GPS_FIXTURES) {
       assert.equal(countryFromLatLng(f.lat, f.lng), f.expect, f.id)
     }
+    // R23 uninhabited supplement
+    for (const [lat, lng] of [
+      [-11.055, -171.08],
+      [-14.545, -168.15],
+      [18.12, 145.76],
+      [-40.32, -9.94],
+    ]) {
+      assert.equal(countryFromLatLng(lat, lng), 'OTHER')
+    }
   })
 
   test('r23-4: locked `$`/`£`/`¥` incl SGD/HKD; US$ still empty; reverse FX', () => {
