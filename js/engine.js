@@ -36,13 +36,15 @@ export const KN_KMH = 1.852
 
 const FX_CACHE_KEY = 'cametric.fx.usd.v1'
 export const FX_API_URL = 'https://open.er-api.com/v6/latest/USD'
-/** Free no-key FX fallbacks (A7). Paid options documented in README. */
+/** Free no-key FX fallbacks. Primary er-api (includes TWD); frankfurter.dev secondary. */
 export const FX_API_FALLBACKS = [
   FX_API_URL,
-  'https://api.frankfurter.app/latest?from=USD',
+  'https://api.frankfurter.dev/v1/latest?base=USD',
 ]
 
-export const FX_STALE_MS = 60_000
+/** Daily FX cache (~24h). */
+export const FX_STALE_MS = 24 * 60 * 60 * 1000
+export const FX_REQUIRED_TARGETS = ['CNY', 'JPY', 'EUR', 'TWD']
 
 export const CURRENCY_SYMBOLS = {
   OFF: '',
@@ -146,7 +148,11 @@ const UNICODE_FRAC = {
   '⅞': 0.875,
 }
 
-/** Parse decimals, thousands separators, unicode/ascii fractions, mixed numbers. */
+/** Capture group for quantities in detection regexes (ranges, thousands, fractions, EU). */
+export const NUMBER_CAPTURE =
+  '(-?(?:\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:[.,]\\d+)?(?:\\s+\\d+/\\d+)?|\\d+/\\d+|\\d+(?:\\.\\d+)?\\s*[-–—]\\s*\\d+(?:\\.\\d+)?|[\\u00bc-\\u00be\\u2150-\\u215e]))'
+
+/** Parse decimals, thousands separators, unicode/ascii fractions, mixed numbers, EU decimals. */
 export function parseNumber(raw) {
   if (raw == null) return null
   let s = String(raw).trim()
@@ -155,28 +161,50 @@ export function parseNumber(raw) {
     if (s === ch) return val
     s = s.replace(new RegExp(ch, 'g'), ` ${val} `)
   }
-  s = s.replace(/,/g, '').replace(/\s+/g, ' ').trim()
+  s = s.replace(/\s+/g, ' ').trim()
+  // EU: 1.299,00 or 1.299,0
+  let m = s.match(/^(-?\d{1,3}(?:\.\d{3})+),(\d+)$/)
+  if (m) {
+    const whole = m[1].replace(/\./g, '')
+    const n = Number(`${whole}.${m[2]}`)
+    if (Number.isFinite(n)) return n
+  }
+  // US thousands: 1,200 or 1,200.5
+  m = s.match(/^(-?\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$/)
+  if (m) {
+    const whole = m[1].replace(/,/g, '')
+    const n = Number(m[2] != null ? `${whole}.${m[2]}` : whole)
+    if (Number.isFinite(n)) return n
+  }
+  // strip remaining thousands commas for mixed/fraction/range paths
+  const compact = s.replace(/,/g, '')
   // mixed: 1 1/2 or 1-1/2
-  let m = s.match(/^(-?\d+)(?:\s+|-)(\d+)\s*\/\s*(\d+)$/)
+  m = compact.match(/^(-?\d+)(?:\s+|-)(\d+)\s*\/\s*(\d+)$/)
   if (m) {
     const whole = Number(m[1])
     const num = Number(m[2])
     const den = Number(m[3])
     if (den) return whole + (Math.sign(whole) || 1) * (num / den)
   }
-  m = s.match(/^(-?\d+)\s*\/\s*(\d+)$/)
+  m = compact.match(/^(-?\d+)\s*\/\s*(\d+)$/)
   if (m) {
     const den = Number(m[2])
     if (den) return Number(m[1]) / den
   }
-  // range midpoint: 10-12
-  m = s.match(/^(-?\d+(?:\.\d+)?)\s*[-–—]\s*(-?\d+(?:\.\d+)?)$/)
+  // range midpoint: 2-3 / 10-12
+  m = compact.match(/^(-?\d+(?:\.\d+)?)\s*[-–—]\s*(-?\d+(?:\.\d+)?)$/)
   if (m) {
     const a = Number(m[1])
     const b = Number(m[2])
     if (Number.isFinite(a) && Number.isFinite(b)) return (a + b) / 2
   }
-  const n = Number.parseFloat(s)
+  // plain decimal with optional European comma decimal (12,5)
+  m = compact.match(/^(-?\d+),(\d+)$/)
+  if (m && !compact.includes('.')) {
+    const n = Number(`${m[1]}.${m[2]}`)
+    if (Number.isFinite(n)) return n
+  }
+  const n = Number.parseFloat(compact)
   return Number.isFinite(n) ? n : null
 }
 
@@ -200,6 +228,44 @@ export function regionPreset(srcConfig) {
   if (c === 'UK' || c === 'GB' || c === 'GBP' || c === 'IMP') return REGION_PRESETS.UK
   if (c === 'CA' || c === 'CAD') return REGION_PRESETS.CA
   return REGION_PRESETS.US
+}
+
+/**
+ * Auto region priority: manual src (not AUTO) > £ / C$ / CA$ in text > timezone > lang.
+ * Returns 'US' | 'UK' | 'CA'.
+ */
+export function inferRegionPreset({
+  manualSrc = 'AUTO',
+  text = '',
+  lang = '',
+  timeZone = '',
+} = {}) {
+  const man = String(manualSrc || 'AUTO').toUpperCase()
+  if (man && man !== 'AUTO') {
+    if (man === 'UK' || man === 'GB' || man === 'GBP') return 'UK'
+    if (man === 'CA' || man === 'CAD') return 'CA'
+    if (man === 'US' || man === 'USD') return 'US'
+  }
+  const t = String(text || '')
+  if (/£|\bGBP\b|\bUK\b/i.test(t)) return 'UK'
+  if (/C\$|CA\$|\bCAD\b|\bCanada\b/i.test(t)) return 'CA'
+  const tz = String(timeZone || '')
+  try {
+    const resolved =
+      tz ||
+      (typeof Intl !== 'undefined'
+        ? Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+        : '')
+    if (/London|Edinburgh|Dublin|Isle_of_Man|Jersey|Guernsey/i.test(resolved)) return 'UK'
+    if (/Toronto|Vancouver|Montreal|Edmonton|Winnipeg|Halifax|America\/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina)/i.test(resolved))
+      return 'CA'
+  } catch {
+    /* ignore */
+  }
+  const l = String(lang || '').toLowerCase()
+  if (l === 'en-gb' || l.startsWith('en-gb')) return 'UK'
+  if (l === 'en-ca' || l.startsWith('en-ca')) return 'CA'
+  return 'US'
 }
 
 function nearestTable(table, size) {
@@ -506,14 +572,14 @@ export const DETECTION_RULES = [
     unit: 'lb',
     sourceHint: 'CAD',
     regex:
-      /(?:CAD\s*|CA\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
+      /(?:CAD\s*|CA\$\s*|C\$\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
   },
   {
     kind: 'price_per_weight',
     unit: 'lb',
     sourceHint: 'AUD',
     regex:
-      /(?:AUD\s*|A\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
+      /(?:AUD\s*|A\$\s*|AU\$\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
   },
   {
     kind: 'price_per_weight',
@@ -561,7 +627,7 @@ export const DETECTION_RULES = [
     kind: 'currency',
     unit: 'EUR',
     sourceHint: 'EUR',
-    regex: /(?:€\s*|EUR\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
+    regex: /(?:€\s*|EUR\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'currency',
@@ -573,25 +639,25 @@ export const DETECTION_RULES = [
     kind: 'currency',
     unit: 'CAD',
     sourceHint: 'CAD',
-    regex: /(?:CA\$\s*|CAD\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
+    regex: /(?:CA\$\s*|C\$\s*|CAD\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'currency',
     unit: 'AUD',
     sourceHint: 'AUD',
-    regex: /(?:A\$\s*|AUD\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
+    regex: /(?:A\$\s*|AU\$\s*|AUD\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'currency',
     unit: 'GBP',
     sourceHint: 'GBP',
-    regex: /(?:GBP\s*|£\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
+    regex: /(?:GBP\s*|£\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'currency',
     unit: 'USD',
     sourceHint: 'USD',
-    regex: /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
+    regex: /(?:(?:USD|US\$)\s*|\$\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'unit',
@@ -663,7 +729,8 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'gal',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:gallons?|gals?\.?)\b/gi,
+    regex:
+      /(-?\d+(?:,\d{3})*(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?|[\u00bc-\u00be])\s*(?:gallons?|gals?\.?)\b/gi,
   },
   {
     kind: 'unit',
@@ -693,7 +760,7 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'lb',
-    regex: /(-?\d+(?:,\d{3})*(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|[\u00bc-\u00be])\s*(?:lbs?\.?|pounds?)\b/gi,
+    regex: /(-?\d+(?:,\d{3})*(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?|[\u00bc-\u00be])\s*(?:lbs?\.?|pounds?)\b/gi,
   },
   {
     kind: 'unit',
@@ -713,12 +780,31 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'ft',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:feet|foot|ft\.?)\b/gi,
+    regex: /(-?\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?)\s*(?:feet|foot|ft\.?)\b/gi,
   },
   {
     kind: 'unit',
     unit: 'in',
     regex: /(-?\d+(?:\.\d+)?)\s*(?:inches|inch|ins?\.?)\b/gi,
+  },
+  // Weather without °F: bare degree or High/Low/Temp N
+  {
+    kind: 'unit',
+    unit: 'fahrenheit',
+    regex: /(?:High|Low|Temp(?:erature)?|Feels\s*like)\s*(-?\d+(?:\.\d+)?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'fahrenheit',
+    regex: /(-?\d+(?:\.\d+)?)\s*°(?![CcFf])/g,
+  },
+  // Gas without $: bare N.NN/gal
+  {
+    kind: 'price_per_volume',
+    unit: 'gal',
+    sourceHint: 'USD',
+    regex:
+      /(?<![£€¥$\w])(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:gals?\.?|gallons?)\b/gi,
   },
   // Apparel / shoe
   {
@@ -776,6 +862,21 @@ export const INDUSTRY_POOLS = {
     'oz', 'ft', 'in', 'yd', 'mi', 'mph', 'mpg', 'fahrenheit', 'height_in',
     'psi', 'hp', 'kn', 'sq_ft', 'acre',
   ]),
+  // Scene: weather OCR often lacks °F — bare degree / High|Low temps
+  weather: new Set([
+    'fahrenheit', 'mph', 'mi', 'kn', 'in',
+  ]),
+  // Scene: gas pump OCR often lacks $ — bare N.NN/gal
+  gas: new Set([
+    'gal', 'mpg', 'price_per_volume', 'currency', 'fl_oz',
+  ]),
+}
+
+/** Alias scene presets → industry pools (region+scene). */
+export const SCENE_PRESETS = {
+  weather: 'weather',
+  gas: 'gas',
+  fuel: 'gas',
 }
 
 export function hitAllowedByIndustry(hit, industryMode) {
@@ -908,13 +1009,38 @@ export function readFxCache() {
 
 export function writeFxCache(payload) {
   const entry = {
-    dateKey: utcDateKey(),
+    dateKey: payload.dateKey || utcDateKey(),
+    dataDate: payload.dataDate || payload.dateKey || utcDateKey(),
     fetchedAt: Date.now(),
     base: payload.base_code || payload.base || 'USD',
     rates: payload.rates || {},
+    sourceUrl: payload.sourceUrl || null,
+    sourceName: payload.sourceName || fxSourceName(payload.sourceUrl),
   }
   localStorage.setItem(FX_CACHE_KEY, JSON.stringify(entry))
   return entry
+}
+
+export function fxSourceName(url) {
+  const u = String(url || '')
+  if (/open\.er-api/.test(u)) return 'open.er-api.com'
+  if (/frankfurter\.dev/.test(u)) return 'frankfurter.dev'
+  if (/frankfurter\.app/.test(u)) return 'frankfurter.app'
+  if (!u) return 'cache'
+  try {
+    return new URL(u).hostname
+  } catch {
+    return 'fx'
+  }
+}
+
+/** True when target currency exists in the USD rate table. */
+export function fxRateAvailable(targetCurrency, cache = null) {
+  if (!targetCurrency || targetCurrency === 'OFF') return true
+  if (targetCurrency === 'USD') return true
+  const entry = cache || (typeof localStorage !== 'undefined' ? readFxCache() : null)
+  if (!entry?.rates) return false
+  return Number.isFinite(entry.rates[targetCurrency])
 }
 
 export function getCachedRate(targetCurrency, cache = null) {
@@ -945,8 +1071,8 @@ export function getCrossRate(sourceCurrencyCode, targetCurrency, cache = null) {
 }
 
 function normalizeFxPayload(data, sourceUrl) {
-  // open.er-api.com: { base_code, rates }
-  // frankfurter: { base, rates }
+  // open.er-api.com: { base_code, rates, time_last_update_utc? }
+  // frankfurter.dev: { base, rates, date }
   const rates = data?.rates
   if (!rates || typeof rates !== 'object') return null
   const base = data.base_code || data.base || 'USD'
@@ -954,24 +1080,36 @@ function normalizeFxPayload(data, sourceUrl) {
   if (base !== 'USD') {
     const basePerUsd = rates.USD
     if (basePerUsd == null || !basePerUsd) return null
-    // rates are BASE→X; convert to USD→X
     usdRates = { USD: 1 }
     for (const [code, v] of Object.entries(rates)) {
       if (code === 'USD') continue
       usdRates[code] = v / basePerUsd
     }
   }
+  let dataDate = utcDateKey()
+  if (typeof data.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(data.date)) {
+    dataDate = data.date.slice(0, 10)
+  } else if (typeof data.time_last_update_utc === 'string') {
+    const parsed = Date.parse(data.time_last_update_utc)
+    if (Number.isFinite(parsed)) dataDate = utcDateKey(new Date(parsed))
+  }
   return {
-    dateKey: utcDateKey(),
+    dateKey: dataDate,
+    dataDate,
     fetchedAt: Date.now(),
     base: 'USD',
     rates: usdRates,
     sourceUrl,
+    sourceName: fxSourceName(sourceUrl),
   }
 }
 
+/** Fresh when same UTC data date or within ~24h. */
 export function fxIsFresh(entry, now = Date.now(), maxAgeMs = FX_STALE_MS) {
   if (!entry?.rates) return false
+  const today = utcDateKey(new Date(now))
+  if (entry.dateKey && entry.dateKey === today) return true
+  if (entry.dataDate && entry.dataDate === today) return true
   const t = entry.fetchedAt || 0
   return now - t < maxAgeMs
 }
@@ -979,11 +1117,17 @@ export function fxIsFresh(entry, now = Date.now(), maxAgeMs = FX_STALE_MS) {
 export async function fetchFxRates({ force = false, maxAgeMs = FX_STALE_MS } = {}) {
   const cached = typeof localStorage !== 'undefined' ? readFxCache() : null
   if (!force && cached?.rates && fxIsFresh(cached, Date.now(), maxAgeMs)) {
-    return { ...cached, source: 'cache', stale: false }
+    return {
+      ...cached,
+      source: 'cache',
+      stale: false,
+      sourceName: cached.sourceName || fxSourceName(cached.sourceUrl) || 'cache',
+    }
   }
 
   const urls = [...new Set(FX_API_FALLBACKS)]
   let lastError
+  let bestPartial = null
   for (const url of urls) {
     try {
       const res = await fetch(url, { cache: 'no-store' })
@@ -991,10 +1135,24 @@ export async function fetchFxRates({ force = false, maxAgeMs = FX_STALE_MS } = {
       const data = await res.json()
       const normalized = normalizeFxPayload(data, url)
       if (!normalized) throw new Error('FX payload missing rates')
+      // Prefer sources that cover required UI targets (esp. TWD).
+      const missing = FX_REQUIRED_TARGETS.filter((c) => !Number.isFinite(normalized.rates[c]))
+      if (missing.length) {
+        bestPartial = { ...normalized, missing }
+        // Keep trying for a fuller table (er-api has TWD; frankfurter does not).
+        if (missing.includes('TWD')) {
+          lastError = new Error(`FX missing ${missing.join(',')}`)
+          continue
+        }
+      }
       if (typeof localStorage !== 'undefined') {
         const entry = writeFxCache({
           base_code: 'USD',
           rates: normalized.rates,
+          dateKey: normalized.dateKey,
+          dataDate: normalized.dataDate,
+          sourceUrl: url,
+          sourceName: normalized.sourceName,
         })
         return {
           ...entry,
@@ -1002,15 +1160,55 @@ export async function fetchFxRates({ force = false, maxAgeMs = FX_STALE_MS } = {
           source: 'network',
           stale: false,
           sourceUrl: url,
+          sourceName: normalized.sourceName,
+          missingTargets: missing,
         }
       }
-      return { ...normalized, source: 'network', stale: false }
+      return {
+        ...normalized,
+        source: 'network',
+        stale: false,
+        missingTargets: missing,
+      }
     } catch (err) {
       lastError = err
     }
   }
+  // Fall back to partial network result (e.g. frankfurter without TWD) if no better.
+  if (bestPartial?.rates) {
+    if (typeof localStorage !== 'undefined') {
+      const entry = writeFxCache({
+        base_code: 'USD',
+        rates: bestPartial.rates,
+        dateKey: bestPartial.dateKey,
+        dataDate: bestPartial.dataDate,
+        sourceUrl: bestPartial.sourceUrl,
+        sourceName: bestPartial.sourceName,
+      })
+      return {
+        ...entry,
+        source: 'network',
+        stale: false,
+        missingTargets: bestPartial.missing,
+        sourceUrl: bestPartial.sourceUrl,
+        sourceName: bestPartial.sourceName,
+      }
+    }
+    return {
+      ...bestPartial,
+      source: 'network',
+      stale: false,
+      missingTargets: bestPartial.missing,
+    }
+  }
   if (cached?.rates) {
-    return { ...cached, source: 'cache', stale: true, error: String(lastError) }
+    return {
+      ...cached,
+      source: 'cache',
+      stale: true,
+      error: String(lastError),
+      sourceName: cached.sourceName || 'cache',
+    }
   }
   throw lastError || new Error('FX unavailable')
 }
@@ -1126,8 +1324,8 @@ export function fxBaseFromHit(hit, fallbackSource = 'USD') {
   const hint = hit?.sourceHint || hit?.unit
   if (hint && CURRENCY_SYMBOLS[hint] != null && hint !== 'OFF') return hint
   const raw = String(hit?.raw || '')
-  if (/CA\$|CAD/i.test(raw)) return 'CAD'
-  if (/A\$|AUD/i.test(raw)) return 'AUD'
+  if (/CA\$|C\$|CAD/i.test(raw)) return 'CAD'
+  if (/AU\$|A\$|AUD/i.test(raw)) return 'AUD'
   if (/£|GBP/i.test(raw)) return 'GBP'
   if (/€|EUR/i.test(raw)) return 'EUR'
   if (/¥|JPY|円/.test(raw)) return 'JPY'
@@ -1161,24 +1359,38 @@ export function enrichHit(hit, options = {}) {
       ? options.gallonLitres
       : gallonLitres(options.srcConfig || options.sourceCurrency || 'US')
 
+  const unavailableLabel = () =>
+    (strings.fx_unavailable || '{code} unavailable').replace(
+      '{code}',
+      targetCurrency,
+    )
+
   if (hit.kind === 'price_per_weight') {
     const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD')
     const rate = resolveHitRate(hit, options)
     if (hit.unit === 'lb') {
-      if (targetCurrency === 'OFF' || rate == null) {
+      if (targetCurrency === 'OFF') {
         const ppk = pricePerKg(hit.value, 1)
         const label = `${getCurrencySymbol(src)}${ppk.toFixed(2)}/kg`
         return { ...hit, unitResolved: 'lb', label, metricLabel: label }
+      }
+      if (rate == null) {
+        const label = unavailableLabel()
+        return { ...hit, unitResolved: 'lb', label, metricLabel: label, fxUnavailable: true }
       }
       const ppk = pricePerKg(hit.value, rate)
       const label = `${sym}${ppk.toFixed(2)}/kg`
       return { ...hit, unitResolved: 'lb', label, metricLabel: label }
     }
     if (hit.unit === 'oz') {
-      if (targetCurrency === 'OFF' || rate == null) {
+      if (targetCurrency === 'OFF') {
         const ppk = pricePerKgFromOz(hit.value, 1)
         const label = `${getCurrencySymbol(src)}${ppk.toFixed(2)}/kg`
         return { ...hit, unitResolved: 'oz', label, metricLabel: label }
+      }
+      if (rate == null) {
+        const label = unavailableLabel()
+        return { ...hit, unitResolved: 'oz', label, metricLabel: label, fxUnavailable: true }
       }
       const ppk = pricePerKgFromOz(hit.value, rate)
       const label = `${sym}${ppk.toFixed(2)}/kg`
@@ -1194,10 +1406,20 @@ export function enrichHit(hit, options = {}) {
     if (litres != null) {
       const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD')
       const rate = resolveHitRate(hit, options)
-      if (targetCurrency === 'OFF' || rate == null) {
+      if (targetCurrency === 'OFF') {
         const ppl = pricePerLitre(hit.value, 1, litres)
         const label = `${getCurrencySymbol(src)}${ppl.toFixed(2)}/${litreLabel(strings)}`
         return { ...hit, unitResolved: hit.unit, label, metricLabel: label }
+      }
+      if (rate == null) {
+        const label = unavailableLabel()
+        return {
+          ...hit,
+          unitResolved: hit.unit,
+          label,
+          metricLabel: label,
+          fxUnavailable: true,
+        }
       }
       const ppl = pricePerLitre(hit.value, rate, litres)
       const label = `${sym}${ppl.toFixed(2)}/${litreLabel(strings)}`
@@ -1220,8 +1442,8 @@ export function enrichHit(hit, options = {}) {
         : { ...options, sourceCurrency: src, exchangeRate: undefined }
     const rate = resolveHitRate(hit, rateOpts)
     if (rate == null) {
-      const label = `${getCurrencySymbol(src)}${formatNumber(hit.value)}`
-      return { ...hit, label, metricLabel: label }
+      const label = unavailableLabel()
+      return { ...hit, label, metricLabel: label, fxUnavailable: true }
     }
     const local = hit.value * rate
     const label = `${sym}${local.toFixed(2)}`
@@ -1311,33 +1533,89 @@ export function analyzeText(text, options = {}) {
     .map((hit) => enrichHit(hit, { ...options, text }))
 }
 
-/** Pure bubble layout: nudge by measured pixel boxes until no overlap. */
+/** Pure bubble layout: nudge by measured pixel boxes; wrap/offset when vertically capped. */
 export function resolveBubbleLayout(items, host = { width: 390, height: 500 }) {
   const placed = []
   const hostH = Math.max(1, host.height || 500)
   const hostW = Math.max(1, host.width || 390)
+  const pad = 4
+
+  const overlapsAny = (rect) => placed.some((p) => rectsOverlapPure(rect, p, pad))
+  const toRect = (leftPct, topPct, w, h) => {
+    const left = (leftPct / 100) * hostW
+    const top = (topPct / 100) * hostH
+    return { left, top, right: left + w, bottom: top + h }
+  }
+
   for (const it of items) {
-    let leftPct = it.leftPct ?? 50
-    let topPct = it.topPct ?? 20
-    const w = it.widthPx ?? 80
-    const h = it.heightPx ?? 28
-    for (let guard = 0; guard < 16; guard++) {
-      const left = (leftPct / 100) * hostW
-      const top = (topPct / 100) * hostH
-      const rect = { left, top, right: left + w, bottom: top + h }
-      const clash = placed.some((p) => rectsOverlapPure(rect, p))
-      if (!clash) {
-        placed.push(rect)
-        break
+    let w = Math.min(it.widthPx ?? 80, hostW * 0.85)
+    let h = Math.min(it.heightPx ?? 28, hostH * 0.4)
+    let chosen = null
+
+    // Try preferred size, then shrink width if the host is too dense to pack.
+    for (let shrink = 0; shrink < 4 && !chosen; shrink++) {
+      if (shrink) w = Math.max(36, w * 0.75)
+      const maxLeftPct = Math.max(2, 100 - (w / hostW) * 100 - 1)
+      const maxTopPct = Math.max(2, 100 - (h / hostH) * 100 - 1)
+      const stepY = ((h + pad + 2) / hostH) * 100
+      const stepX = ((w + pad + 2) / hostW) * 100
+      let leftPct = Math.min(maxLeftPct, Math.max(2, it.leftPct ?? 50))
+      let topPct = Math.min(maxTopPct, Math.max(2, it.topPct ?? 20))
+
+      for (let col = 0; col < 12 && !chosen; col++) {
+        const colLeft =
+          col === 0
+            ? leftPct
+            : col % 2 === 1
+              ? Math.max(2, leftPct - Math.ceil(col / 2) * stepX)
+              : Math.min(maxLeftPct, leftPct + Math.ceil(col / 2) * stepX)
+        const t0 = col === 0 ? topPct : Math.min(topPct, 8)
+        for (let row = 0; row < 20; row++) {
+          const trialTop = Math.min(maxTopPct, t0 + row * stepY)
+          const rect = toRect(colLeft, trialTop, w, h)
+          if (!overlapsAny(rect)) {
+            chosen = { leftPct: colLeft, topPct: trialTop, rect, w, h }
+            break
+          }
+          if (trialTop >= maxTopPct) break
+        }
       }
-      topPct += Math.max(3, (h / hostH) * 100 + 1)
-      if (topPct > 86) {
-        topPct = Math.min(88, topPct)
-        leftPct = Math.max(4, leftPct - 12)
+
+      if (!chosen) {
+        outer: for (let y = 2; y <= maxTopPct; y += Math.max(1.5, stepY / 2)) {
+          for (let x = 2; x <= maxLeftPct; x += Math.max(1.5, stepX / 2)) {
+            const rect = toRect(x, y, w, h)
+            if (!overlapsAny(rect)) {
+              chosen = { leftPct: x, topPct: y, rect, w, h }
+              break outer
+            }
+          }
+        }
       }
     }
-    it.leftPct = leftPct
-    it.topPct = Math.min(88, topPct)
+
+    if (!chosen) {
+      const maxLeftPct = Math.max(2, 100 - (w / hostW) * 100 - 1)
+      const maxTopPct = Math.max(2, 100 - (h / hostH) * 100 - 1)
+      const leftPctFinal = 2 + (placed.length % 3) * Math.max(8, (w / hostW) * 50)
+      const topPctFinal = Math.min(
+        maxTopPct,
+        2 + Math.floor(placed.length / 3) * Math.max(4, (h / hostH) * 100 + 2),
+      )
+      chosen = {
+        leftPct: Math.min(maxLeftPct, leftPctFinal),
+        topPct: topPctFinal,
+        rect: toRect(Math.min(maxLeftPct, leftPctFinal), topPctFinal, w, h),
+        w,
+        h,
+      }
+    }
+
+    placed.push(chosen.rect)
+    it.leftPct = chosen.leftPct
+    it.topPct = chosen.topPct
+    it.widthPx = chosen.w
+    it.heightPx = chosen.h
   }
   return items
 }
@@ -1431,7 +1709,9 @@ if (typeof window !== 'undefined') {
     quartLitres,
     flOzMl,
     regionPreset,
+    inferRegionPreset,
     REGION_PRESETS,
+    SCENE_PRESETS,
     hitAllowedByIndustry,
     INDUSTRY_POOLS,
     synthesizeBoxesFromHits,
@@ -1439,8 +1719,12 @@ if (typeof window !== 'undefined') {
     resolveBubbleLayout,
     fxBaseFromHit,
     fxIsFresh,
+    fxSourceName,
+    fxRateAvailable,
     FX_STALE_MS,
+    FX_REQUIRED_TARGETS,
     FX_API_FALLBACKS,
+    NUMBER_CAPTURE,
     objectContainRect,
     mapContentBoxToElement,
     litreLabel,

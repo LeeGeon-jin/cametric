@@ -17,8 +17,8 @@
   "error": "Fehler",
   "camera_error": "Kamera blockiert — HTTPS nutzen / Berechtigung erlauben",
   "camera_ready": "Etikett im Rahmen ausrichten, dann auslösen",
-  "fx_ok": "Wechselkurse bereit",
-  "fx_stale": "Zwischengespeicherte Kurse",
+  "fx_ok": "FX {d} · {s}",
+  "fx_stale": "Using cached FX {d} · {s}",
   "fx_fail": "FX nicht verfügbar — nur Einheiten",
   "currency_set": "Währung aktualisiert",
   "net_online": "Online",
@@ -50,6 +50,10 @@
   "net_label": "Netzwerk",
   "frozen_alt": "Eingefrorene Aufnahme",
   "src_ca": "🇨🇦 CA (US-Flüssigmaß / CAD)",
-  "fx_time_ok": "FX {t}",
-  "fx_time_stale": "FX {t} (stale)"
+  "fx_time_ok": "FX {d} · {s}",
+  "fx_time_stale": "FX {d} · {s} (stale)",
+  "src_auto": "🌐 Region auto",
+  "industry_weather": "Wetter",
+  "industry_gas": "Kraftstoff",
+  "fx_unavailable": "{code} nicht verfügbar"
 }

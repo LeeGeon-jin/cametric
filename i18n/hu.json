@@ -17,8 +17,8 @@
   "error": "Hiba",
   "camera_error": "Kamera blokkolva — használjon HTTPS-t / engedélyezze a hozzáférést",
   "camera_ready": "Igazítsa a címkét, majd fényképezzen",
-  "fx_ok": "FX árfolyamok készen",
-  "fx_stale": "Gyorsítótárazott árfolyamok",
+  "fx_ok": "FX {d} · {s}",
+  "fx_stale": "Using cached FX {d} · {s}",
   "fx_fail": "FX nem elérhető — csak egységek",
   "currency_set": "Pénznem frissítve",
   "net_online": "Online",
@@ -50,6 +50,10 @@
   "net_label": "Hálózat",
   "frozen_alt": "Befagyasztott felvétel",
   "src_ca": "🇨🇦 CA (US liquid / CAD)",
-  "fx_time_ok": "FX {t}",
-  "fx_time_stale": "FX {t} (stale)"
+  "fx_time_ok": "FX {d} · {s}",
+  "fx_time_stale": "FX {d} · {s} (stale)",
+  "src_auto": "🌐 Auto region",
+  "industry_weather": "Weather",
+  "industry_gas": "Gas / fuel",
+  "fx_unavailable": "{code} unavailable"
 }

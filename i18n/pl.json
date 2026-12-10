@@ -17,8 +17,8 @@
   "error": "Błąd",
   "camera_error": "Kamera zablokowana — użyj HTTPS / zezwól na dostęp",
   "camera_ready": "Wyrównaj etykietę i zrób zdjęcie",
-  "fx_ok": "Kursy FX gotowe",
-  "fx_stale": "Używam zapisanych kursów",
+  "fx_ok": "FX {d} · {s}",
+  "fx_stale": "Using cached FX {d} · {s}",
   "fx_fail": "Brak FX — tylko jednostki",
   "currency_set": "Waluta zaktualizowana",
   "net_online": "Online",
@@ -50,6 +50,10 @@
   "net_label": "Sieć",
   "frozen_alt": "Zatrzymana klatka",
   "src_ca": "🇨🇦 CA (US liquid / CAD)",
-  "fx_time_ok": "FX {t}",
-  "fx_time_stale": "FX {t} (stale)"
+  "fx_time_ok": "FX {d} · {s}",
+  "fx_time_stale": "FX {d} · {s} (stale)",
+  "src_auto": "🌐 Auto region",
+  "industry_weather": "Weather",
+  "industry_gas": "Gas / fuel",
+  "fx_unavailable": "{code} unavailable"
 }
