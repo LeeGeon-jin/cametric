@@ -1,16 +1,19 @@
 /**
  * Tesseract.js OCR wrapper — local vendor build (offline); prefers focal-box crops.
- * Round 14: expanded whitelist, normalize confusions, reject silent low-confidence junk.
+ * Round 14–15: whitelist, normalize, confidence filter, dual-pass preprocess.
+ * Evaluated tessdata_best: stick with packaged LSTM + preprocess (offline size/latency).
  */
 
 import {
   normalizeOcrText,
   filterOcrWords,
   looksLikeMeasurement,
+  ocrSanityCheck,
+  preprocessOcrCanvas,
   OCR_CHAR_WHITELIST,
 } from './ocr-normalize.js'
 
-export { OCR_CHAR_WHITELIST }
+export { OCR_CHAR_WHITELIST, preprocessOcrCanvas, ocrSanityCheck }
 
 let workerPromise = null
 
@@ -45,7 +48,6 @@ export async function getOcrWorker(onProgress) {
     await worker.setParameters({
       tessedit_char_whitelist: OCR_CHAR_WHITELIST,
       preserve_interword_spaces: '1',
-      // Slightly favor dictionary + word spacing for price tags / signs
       tessedit_pageseg_mode: '6',
     })
     return worker
@@ -53,12 +55,15 @@ export async function getOcrWorker(onProgress) {
   return workerPromise
 }
 
-/**
- * Recognize image/canvas. Returns text + normalized boxes (0–1 within the image).
- * Low-confidence garbage is dropped rather than shown as a wrong conversion.
- */
-export async function recognizeImage(canvasOrDataUrl, onProgress) {
-  const worker = await getOcrWorker(onProgress)
+function scoreOcrCandidate(text, confidence, rejected) {
+  if (rejected || !text) return -1
+  let score = Number(confidence) || 0
+  if (looksLikeMeasurement(text)) score += 25
+  if (ocrSanityCheck(text).reject) score -= 40
+  return score
+}
+
+async function recognizeOnce(worker, canvasOrDataUrl) {
   const result = await worker.recognize(canvasOrDataUrl)
   const width = result?.data?.imageWidth || canvasOrDataUrl.width || 1
   const height = result?.data?.imageHeight || canvasOrDataUrl.height || 1
@@ -69,11 +74,18 @@ export async function recognizeImage(canvasOrDataUrl, onProgress) {
     minMeanConfidence: 45,
   })
   let rejected = !!filtered.rejected
+  let uncertain = !!filtered.uncertain
   let rawText = rejected ? '' : normalizeOcrText(filtered.text || apiText)
-  // Short grocery / road labels often score low; keep when pattern is clear
   if (rejected && looksLikeMeasurement(apiText)) {
     rejected = false
+    uncertain = false
     rawText = normalizeOcrText(apiText)
+  }
+  const sanity = ocrSanityCheck(rawText)
+  if (sanity.reject) {
+    rejected = true
+    uncertain = true
+    rawText = ''
   }
   const sourceWords = rejected ? [] : filtered.boxes.length ? filtered.boxes : words
   const boxes = sourceWords
@@ -91,9 +103,35 @@ export async function recognizeImage(canvasOrDataUrl, onProgress) {
     boxes,
     confidence: filtered.meanConfidence ?? result?.data?.confidence ?? null,
     rejected,
+    uncertain,
     width,
     height,
+    rawApiText: apiText,
   }
+}
+
+/**
+ * Recognize image/canvas. Dual-pass on canvas: raw + contrast upsample; pick better.
+ * Low-confidence / sanity failures → empty text (no silent wrong conversion).
+ */
+export async function recognizeImage(canvasOrDataUrl, onProgress) {
+  const worker = await getOcrWorker(onProgress)
+  const first = await recognizeOnce(worker, canvasOrDataUrl)
+  let best = first
+  // Second pass only when we have a canvas-like source
+  if (canvasOrDataUrl && typeof canvasOrDataUrl === 'object' && canvasOrDataUrl.width) {
+    try {
+      const pre = preprocessOcrCanvas(canvasOrDataUrl)
+      const second = await recognizeOnce(worker, pre)
+      const s1 = scoreOcrCandidate(first.text, first.confidence, first.rejected)
+      const s2 = scoreOcrCandidate(second.text, second.confidence, second.rejected)
+      if (s2 > s1) best = { ...second, preprocess: true, beforeText: first.rawApiText, afterText: second.rawApiText }
+      else best = { ...first, preprocess: false, beforeText: first.rawApiText, afterText: second.rawApiText }
+    } catch {
+      /* preprocess optional */
+    }
+  }
+  return best
 }
 
 /**
@@ -129,6 +167,8 @@ if (typeof window !== 'undefined') {
     terminateOcr,
     normalizeOcrText,
     filterOcrWords,
+    ocrSanityCheck,
+    preprocessOcrCanvas,
     OCR_CHAR_WHITELIST,
   }
 }

@@ -15,7 +15,7 @@ import {
   buildCurrencyDetectionRules,
 } from './currencies.js'
 import { currencyHitAllowed } from './currency-guards.js'
-import { normalizeOcrText } from './ocr-normalize.js'
+import { normalizeOcrText, ocrSanityCheck } from './ocr-normalize.js'
 import {
   REGION_OCCASION_MATRIX,
   OCCASIONS,
@@ -50,7 +50,7 @@ export {
   resolveOccasionDefaults,
   matrixStats,
 }
-export { normalizeOcrText } from './ocr-normalize.js'
+export { normalizeOcrText, ocrSanityCheck } from './ocr-normalize.js'
 
 export const LB_KG = 0.45359237
 export const OZ_G = 28.349523125
@@ -1290,16 +1290,11 @@ export const DETECTION_RULES = [
     unit: 'tonne',
     regex: /(-?\d+(?:\.\d+)?)\s*(?:tonnes?|metric\s*tons?)\b/gi,
   },
-  // Speed-limit OCR shapes — Max/Limit only with SPEED or mph (not Max 7.5T / Limit 500 g)
+  // Speed-limit OCR shapes — table conversion only for posted-limit phrasing (R15)
   {
     kind: 'unit',
     unit: 'speed_limit',
     regex: /\bSpeed\s*limits?\s*:?\s*(-?\d+(?:\.\d+)?)(?!\s*(?:[Tt]\b|kg\b|g\b|lb\b|oz\b|ton))/gi,
-  },
-  {
-    kind: 'unit',
-    unit: 'speed_limit',
-    regex: /\bMAX(?:IMUM)?\s+SPEED\s*:?\s*(-?\d+(?:\.\d+)?)(?!\s*(?:[Tt]\b|kg\b|g\b|lb\b|oz\b|ton))/gi,
   },
   {
     kind: 'unit',
@@ -1326,6 +1321,25 @@ export const DETECTION_RULES = [
     kind: 'unit',
     unit: 'speed_limit',
     regex: /\b(?:Limit|Posted)\s+(-?\d+(?:\.\d+)?)\s*mph\b/gi,
+  },
+  // Bare Max/Limit/MAXIMUM N → table (R15); skip when a mass/volume unit follows
+  {
+    kind: 'unit',
+    unit: 'speed_limit',
+    regex:
+      /\b(?:MAX(?:IMUM)?|Max(?:imum)?|Limit|Posted)\s*:?\s*(-?\d+(?:\.\d+)?)(?!\d)(?!\s*(?:[Tt]\b|kg\b|g\b|lbs?\b|oz\b|tons?|tonnes?|ml\b|L\b|mph\b|SPEED\b))/g,
+  },
+  // Vehicle "Max speed" / winds — precise mph (NOT the limit table)
+  {
+    kind: 'unit',
+    unit: 'mph',
+    regex: /\bMax(?:imum)?\s+speeds?\s*:?\s*(-?\d+(?:\.\d+)?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'mph',
+    regex:
+      /\b(?:Winds?|Gusts?|Walk|Hurricane|Storm|Gale|Breezes?)\s*:?\s*(-?\d+(?:\.\d+)?)\s*(?:mph|mi\/h)?\b/gi,
   },
   // US square / UK red-circle OCR cues (R13 supplement)
   {
@@ -2598,18 +2612,26 @@ export function synthesizePackUnitPrices(hits, text = '') {
   return out
 }
 
-/** True when mph OCR is a posted limit (not wind / performance). */
+/** True when mph OCR is a posted limit sign (not wind / gust / walk / max speed). */
 export function isSpeedLimitMphContext(text, hit) {
   const rawText = String(text || '')
   const win = rawText.slice(Math.max(0, (hit?.start || 0) - 48), (hit?.end || 0) + 48)
-  if (/\bwind\b/i.test(win) || /\bwind\b/i.test(rawText)) return false
-  if (/\b(?:0\s*[-–—]\s*60|accel|performance|top\s*speed|gusts?)\b/i.test(win + ' ' + rawText)) {
+  const blob = `${win} ${rawText}`
+  // Precise (non-table) weather / vehicle / walking contexts
+  if (
+    /\b(?:winds?|gusts?|walk|hurricane|storm|gale|breeze|0\s*[-–—]\s*60|accel|performance|top\s*speed)\b/i.test(
+      blob,
+    )
+  ) {
     return false
   }
+  // "Max speed 70" is vehicle rating — not a posted limit sign
+  if (/\bmax(?:imum)?\s+speeds?\b/i.test(blob)) return false
   return (
-    /\b(?:speed\s*limits?|max(?:imum)?\s*speed|posted|\bzones?\b)\b/i.test(win) ||
-    /\b(?:Limit|Posted)\s+\d+\s*mph\b/i.test(win) ||
-    /\bMAX(?:IMUM)?\s+SPEED\b/i.test(win) ||
+    /\bspeed\s*limits?\b/i.test(win) ||
+    /\b(?:posted\s+)?(?:speed\s*)?limits?\b/i.test(win) ||
+    /\b(?:Limit|Posted)\s+\d+/i.test(win) ||
+    /\b(?:MAX(?:IMUM)?|Max(?:imum)?)\s+\d+/i.test(win) ||
     /\bmph\s*(?:speed\s*)?limits?\b/i.test(win) ||
     /\bmph\s*zones?\b/i.test(win) ||
     /\b(?:(?:red\s*)?circles?|squares?|speed\s*signs?|road\s*signs?)\b/i.test(win)
@@ -2617,8 +2639,8 @@ export function isSpeedLimitMphContext(text, hit) {
 }
 
 /**
- * R13/R14: US/UK mph uses the integer limit table unless wind/weather/performance.
- * Bare OCR digits only with clear sign layout (or typical table mph excluding banned).
+ * R15: integer limit table ONLY for posted-limit / sign contexts.
+ * Wind, gusts, walk, hurricane, max speed, bare mph → precise km/h.
  */
 export function shouldUseSpeedLimitTable(text, hit, options = {}) {
   const region = String(options.srcConfig || options.sourceCurrency || '').toUpperCase()
@@ -2626,31 +2648,25 @@ export function shouldUseSpeedLimitTable(text, hit, options = {}) {
   const industryMode = options.industryMode || 'auto'
   if (industryMode === 'weather') return false
   const rawText = String(text || '')
-  if (/\bwind\b/i.test(rawText)) return false
-  if (/\b(?:0\s*[-–—]\s*60|accel|performance|top\s*speed)\b/i.test(rawText)) return false
   if (hit?.isRange) return false
-  if (hit?.unit === 'speed_limit') return true
+  if (hit?.unit === 'speed_limit') {
+    // Double-check weather words didn't sneak into a speed_limit regex
+    if (
+      /\b(?:winds?|gusts?|walk|hurricane|storm|gale|breeze|max(?:imum)?\s+speeds?)\b/i.test(rawText)
+    ) {
+      return false
+    }
+    return true
+  }
   if (hit?.unit === 'mph') {
-    // Explicit limit phrasing → table; else US/UK single mph still table (R13) unless perf/wind
-    if (isSpeedLimitMphContext(rawText, hit)) return true
-    return region === 'US' || region === 'UK' || region === 'GB' || !region
+    return isSpeedLimitMphContext(rawText, hit)
   }
   return false
 }
 
-/** Bare OCR digits eligible as a posted US/UK limit (R14 #B2). */
-export function bareSpeedLimitEligible(rawDigits, options = {}) {
-  const region = String(options.srcConfig || '').toUpperCase()
-  if (!(region === 'US' || region === 'UK' || region === 'GB')) return false
-  const s = String(rawDigits || '').trim()
-  if (!/^\d{1,3}$/.test(s)) return false
-  if (/^0\d/.test(s)) return false // 007-style padding
-  const n = Number(s)
-  if (!Number.isFinite(n)) return false
-  if (n === 100 || n === 500) return false
-  if (n % 5 !== 0) return false
-  if (!Object.prototype.hasOwnProperty.call(SPEED_LIMIT_MPH_KMH, n)) return false
-  return true
+/** R15: bare digits alone are never speed limits. */
+export function bareSpeedLimitEligible() {
+  return false
 }
 
 export function analyzeText(text, options = {}) {
@@ -2661,39 +2677,29 @@ export function analyzeText(text, options = {}) {
   const srcCfg = options.srcConfig || options.sourceCurrency || 'US'
   const region = String(srcCfg).toUpperCase()
   let combined = [...base, ...packed]
-  // UK red-circle / US square: OCR often returns only the digits (R13/R14)
-  const trimmed = String(text || '').trim()
-  const bare = trimmed.match(/^(\d{1,3})$/)
-  if (
-    bare &&
-    bareSpeedLimitEligible(bare[1], { srcConfig: region }) &&
-    industryMode !== 'weather' &&
-    !combined.some((h) => h.kind === 'unit' && (h.unit === 'speed_limit' || h.unit === 'mph'))
-  ) {
-    const mph = Number(bare[1])
-    combined.push({
-      start: 0,
-      end: trimmed.length,
-      raw: trimmed,
-      value: mph,
-      valueMin: mph,
-      valueMax: mph,
-      isRange: false,
-      unit: 'speed_limit',
-      kind: 'unit',
-      sourceHint: null,
-      bareSign: true,
-    })
-  }
-  // Remap US/UK mph → speed_limit table path (R13 #1); wind/weather stay precise
+  // R15: bare digits alone are never speed limits (square/circle cues still match via rules)
+  // Remap mph ↔ speed_limit only for true posted-limit contexts
   const remapped = combined.map((h) => {
-    if (h.unit !== 'mph' || h.kind !== 'unit') return h
-    if (!shouldUseSpeedLimitTable(text, h, { ...options, srcConfig: srcCfg, industryMode })) {
-      return h
+    if (h.kind !== 'unit') return h
+    const useTable = shouldUseSpeedLimitTable(text, h, {
+      ...options,
+      srcConfig: srcCfg,
+      industryMode,
+    })
+    if (h.unit === 'mph' && useTable) return { ...h, unit: 'speed_limit' }
+    // CA posted limits are already km/h — keep speed_limit identity (do not treat as mph)
+    if (h.unit === 'speed_limit' && !useTable && region !== 'CA') {
+      return { ...h, unit: 'mph' }
     }
-    return { ...h, unit: 'speed_limit' }
+    return h
   })
-  const hits = remapped.sort((a, b) => a.start - b.start)
+  const hits = remapped
+    .filter((h) => {
+      const sanity = ocrSanityCheck(text, h)
+      if (sanity.reject) return false
+      return true
+    })
+    .sort((a, b) => a.start - b.start)
   const occasion =
     options.occasion ||
     inferOccasion(text, industryMode)
