@@ -33,7 +33,7 @@
   "industry_beverage": "飲料",
   "industry_apparel": "服飾",
   "industry_auto_repair": "汽修",
-  "currency_off": "OFF ❌ 關閉（僅轉單位）",
+  "currency_off": "OFF · 目標",
   "currency_cny": "CNY 🇨🇳 開啟 ➔ 人民幣 (￥)",
   "currency_jpy": "JPY 🇯🇵 開啟 ➔ 日圓 (¥)",
   "currency_eur": "EUR 🇪🇺 開啟 ➔ 歐元 (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "加油/燃油",
   "fx_unavailable": "{code} 不可用",
   "source_currency_label": "來源貨幣",
-  "source_currency_off": "OFF ❌ 請選擇來源貨幣",
+  "source_currency_off": "OFF · 來源",
   "currency_from_to_hint": "從來源貨幣換成目標貨幣",
   "currency_to_arrow": "→"
 }

@@ -43,13 +43,13 @@ test('r9-1: explicit °C oven stays Celsius (no °F reconvert)', () => {
 
 test('r9-2: bare oven ° by region; thermostat/fever; no bake-minutes false hit', () => {
   assert.equal(analyzeText('Bake at 180°', { srcConfig: 'UK' })[0]?.label, '180 °C')
-  assert.ok(/176\.67/.test(analyzeText('Bake at 350°', { srcConfig: 'CA' })[0]?.label || ''))
+  assert.ok(/176\.7/.test(analyzeText('Bake at 350°', { srcConfig: 'CA' })[0]?.label || ''))
   assert.ok(/135/.test(analyzeText('Bake at 275°', { srcConfig: 'CA' })[0]?.label || ''))
   assert.ok(/180/.test(analyzeText('Bake at 180°', { srcConfig: 'CA' })[0]?.label || ''))
   assert.ok(/22\.22|22,22/.test(analyzeText('Thermostat 72°', { srcConfig: 'CA' })[0]?.label || ''))
   assert.ok(/38\.33|38,33/.test(analyzeText('Fever 101°', { srcConfig: 'CA' })[0]?.label || ''))
   assert.equal(analyzeText('High 5°', { srcConfig: 'CA' })[0]?.label.replace(/\s/g, ''), '5°C')
-  assert.ok(/176\.67/.test(analyzeText('Preheat oven to 350°', { srcConfig: 'US' })[0]?.label || ''))
+  assert.ok(/176\.7/.test(analyzeText('Preheat oven to 350°', { srcConfig: 'US' })[0]?.label || ''))
   assert.ok(/218/.test(analyzeText('Roast at 425°', { srcConfig: 'US' })[0]?.label || ''))
   assert.ok(/190/.test(analyzeText('Oven 375', { srcConfig: 'US' })[0]?.label || ''))
   const bakeMin = analyzeText('Bake 25 min at 400°', { srcConfig: 'US' })
@@ -134,9 +134,10 @@ test('r9-7: local symbols FCFA/ISO; L is litre not LSL (R11)', () => {
   assert.ok(analyzeText('5000 FCFA', off).some((h) => h.unit === 'XAF' && h.value === 5000))
   assert.ok(analyzeText('CFA 500', off).some((h) => h.unit === 'XOF'))
   assert.ok(analyzeText('MZN 500', off).some((h) => h.unit === 'MZN' && h.value === 500))
-  // R11: bare MT / L never money — L/l → litre
+  // R11/R12: bare MT never money; L/l is litre (detected) but no same-value bubble
   assert.ok(!analyzeText('500 MT', off).some((h) => h.kind === 'currency'))
-  assert.ok(analyzeText('50 L', off).some((h) => h.unit === 'litre' && h.value === 50))
+  assert.ok(detectUnits('50 L').some((h) => h.unit === 'litre' && h.value === 50))
+  assert.deepEqual(analyzeText('50 L', off), [])
   assert.ok(!analyzeText('50 L', off).some((h) => h.unit === 'LSL'))
   assert.equal(disambiguateCurrencySymbol('₾', {}), 'GEL')
   assert.equal(disambiguateCurrencySymbol('֏', {}), 'AMD')
@@ -162,10 +163,11 @@ test('r9-9: Gas mark fractions / Gas N / speed limits', () => {
   assert.ok(analyzeText('Gas mark 1/2', { srcConfig: 'UK' }).some((h) => h.label === '120 °C'))
   assert.ok(analyzeText('Gas 4', { srcConfig: 'UK' }).some((h) => h.label === '180 °C'))
   assert.ok(analyzeText('GAS 6', { srcConfig: 'UK' }).some((h) => h.label === '200 °C'))
+  // R12: US/UK speed-limit table (30→50, 55→90); CA unchanged
   const us = analyzeText('Speed limit 30', { srcConfig: 'US' })
-  assert.ok(us.some((h) => /48\.28|48,28/.test(h.label)))
+  assert.ok(us.some((h) => h.label === '50 km/h'))
   const uk = analyzeText('Speed limit 55', { srcConfig: 'UK' })
-  assert.ok(uk.some((h) => /88\.51|88,51/.test(h.label)))
+  assert.ok(uk.some((h) => h.label === '90 km/h'))
   const ca = analyzeText('Speed limit 100', { srcConfig: 'CA' })
   assert.ok(ca.some((h) => h.label === '100 km/h'))
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
@@ -197,7 +199,8 @@ test('r9-11: hu space thousands Ft; de 2.500,50 lb; UI format', () => {
   const lb = analyzeText('2.500,50 lb', { numberLocale: 'de' })
   assert.ok(lb.some((h) => Math.abs(h.value - 2500.5) < 0.01))
   assert.equal(usesDotThousands('de'), true)
-  assert.equal(formatNumber(2500.5, null, 'de'), '2.500,5')
+  // R12 #4: abs≥1000 → no decimals (2500.5 → 2501 → de "2.501")
+  assert.equal(formatNumber(2500.5, null, 'de'), '2.501')
   assert.equal(formatNumber(1990, null, 'hu'), '1.990')
 })
 

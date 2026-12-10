@@ -81,9 +81,11 @@ test('r5-A3/A4: camera min-height + currency full OFF text', () => {
   assert.ok(css.includes('#viewport > .relative.flex-1'))
   assert.match(css, /min-height:\s*4[02]vh/)
   const en = JSON.parse(fs.readFileSync(path.join(root, 'i18n/en.json'), 'utf8'))
-  assert.match(en.currency_off, /Off \(units only\)/)
+  // R12 #6: short OFF labels for 320px
+  assert.match(en.currency_off, /OFF/)
+  assert.ok(en.currency_off.length <= 20)
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
-  assert.match(html, /Off \(units only\)/)
+  assert.match(html, /OFF · target|data-i18n="currency_off"/)
   assert.ok(html.includes('id="currencyConfig"'))
 })
 
@@ -112,13 +114,15 @@ test('r5-A6b: 12", sq ft, acre, psi, mpg, stone, tons, hp, knots', () => {
   assert.equal(inch[0].value, 12)
 
   const sq = enrichHit(detectUnits('1200 sq ft')[0], {})
-  assert.ok(Math.abs(Number.parseFloat(sq.label) - 1200 * SQFT_M2) < 0.01)
+  // R12 #4: abs≥100 → 1 decimal (111.483… → 111.5)
+  assert.ok(Math.abs(Number.parseFloat(sq.label) - 1200 * SQFT_M2) < 0.05)
 
   const acre = enrichHit(detectUnits('2 acres')[0], {})
   assert.match(acre.label, /ha/)
 
   const psi = enrichHit(detectUnits('32 psi')[0], {})
-  assert.ok(Math.abs(Number.parseFloat(psi.label) - 32 * PSI_KPA) < 0.02)
+  // R12 #4: abs≥100 → 1 decimal
+  assert.ok(Math.abs(Number.parseFloat(psi.label) - 32 * PSI_KPA) < 0.1)
 
   const mpg = enrichHit(detectUnits('30 mpg')[0], {})
   assert.match(mpg.label, /L\/100km/)
@@ -133,7 +137,8 @@ test('r5-A6b: 12", sq ft, acre, psi, mpg, stone, tons, hp, knots', () => {
   assert.ok(Math.abs(Number.parseFloat(lton.label) - LONG_TON_KG / 1000) < 0.01)
 
   const hp = enrichHit(detectUnits('150 hp')[0], {})
-  assert.ok(Math.abs(Number.parseFloat(hp.label) - 150 * HP_KW) < 0.02)
+  // R12 #4: abs≥100 → 1 decimal
+  assert.ok(Math.abs(Number.parseFloat(hp.label) - 150 * HP_KW) < 0.1)
 
   const kn = enrichHit(detectUnits('20 knots')[0], {})
   assert.ok(Math.abs(Number.parseFloat(kn.label) - 20 * KN_KMH) < 0.02)

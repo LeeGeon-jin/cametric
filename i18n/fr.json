@@ -33,7 +33,7 @@
   "industry_beverage": "Boissons",
   "industry_apparel": "Mode",
   "industry_auto_repair": "Garage",
-  "currency_off": "OFF ❌ Off (unités seules)",
+  "currency_off": "OFF · cible",
   "currency_cny": "CNY 🇨🇳 On → yuan (￥)",
   "currency_jpy": "JPY 🇯🇵 On → yen (¥)",
   "currency_eur": "EUR 🇪🇺 On → euro (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Carburant",
   "fx_unavailable": "{code} indisponible",
   "source_currency_label": "Devise source",
-  "source_currency_off": "OFF ❌ Choisir la source",
+  "source_currency_off": "OFF · source",
   "currency_from_to_hint": "De la source → cible",
   "currency_to_arrow": "→"
 }

@@ -33,7 +33,7 @@
   "industry_beverage": "Ποτά",
   "industry_apparel": "Ένδυση",
   "industry_auto_repair": "Συνεργείο",
-  "currency_off": "OFF ❌ Off (μόνο μονάδες)",
+  "currency_off": "OFF · προορισμός",
   "currency_cny": "CNY 🇨🇳 On → γιουάν (￥)",
   "currency_jpy": "JPY 🇯🇵 On → γεν (¥)",
   "currency_eur": "EUR 🇪🇺 On → ευρώ (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Καύσιμο",
   "fx_unavailable": "{code} μη διαθέσιμο",
   "source_currency_label": "Νόμισμα προέλευσης",
-  "source_currency_off": "OFF ❌ Επιλέξτε προέλευση",
+  "source_currency_off": "OFF · προέλευση",
   "currency_from_to_hint": "Από προέλευση → προορισμό",
   "currency_to_arrow": "→"
 }

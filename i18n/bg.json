@@ -33,7 +33,7 @@
   "industry_beverage": "Напитки",
   "industry_apparel": "Облекло",
   "industry_auto_repair": "Автосервиз",
-  "currency_off": "OFF ❌ Изкл. (само единици)",
+  "currency_off": "OFF · целева",
   "currency_cny": "CNY 🇨🇳 Вкл. → юан (￥)",
   "currency_jpy": "JPY 🇯🇵 Вкл. → йена (¥)",
   "currency_eur": "EUR 🇪🇺 Вкл. → евро (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Гориво",
   "fx_unavailable": "{code} недостъпен",
   "source_currency_label": "Изходна валута",
-  "source_currency_off": "OFF ❌ Изберете изходна",
+  "source_currency_off": "OFF · изходна",
   "currency_from_to_hint": "От изходна → към целева",
   "currency_to_arrow": "→"
 }

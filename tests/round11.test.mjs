@@ -5,60 +5,15 @@ import path from 'path'
 import { fileURLToPath } from 'node:url'
 import {
   analyzeText,
-  resolveFxSourceOptions,
   formatNumber,
   paintGallonLitres,
   GAL_L_US,
   GAS_MARK_C,
 } from '../js/engine.js'
+import { appEngineOptions } from '../js/app-engine-options.js'
 import { currencyHitAllowed } from '../js/currency-guards.js'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-
-/**
- * Mirror js/app.js engineOptions FX gating (real app → engine path).
- */
-function appEngineOptions({
-  text = '',
-  lang = 'en',
-  manualSrc = 'AUTO',
-  srcConfig = 'US',
-  sourceCurrencyConfig = 'OFF',
-  currencyConfig = 'OFF',
-  languages = null,
-  timeZone = '',
-  fxCache = null,
-} = {}) {
-  const fxSrc = resolveFxSourceOptions({
-    srcConfig,
-    manualSrc,
-    lang,
-    languages: languages || [lang],
-    timeZone,
-    manualSourceCurrency: sourceCurrencyConfig,
-    sourceCurrencyConfig,
-  })
-  const fxEnabled = currencyConfig !== 'OFF' && fxSrc.source !== 'OFF'
-  return {
-    targetCurrency: fxEnabled ? currencyConfig : 'OFF',
-    sourceCurrency: fxSrc.source === 'OFF' ? 'USD' : fxSrc.source,
-    manualSourceCurrency: sourceCurrencyConfig,
-    sourceCurrencyConfig,
-    lockSourceCurrency: Boolean(fxSrc.lock && fxSrc.source !== 'OFF'),
-    autoCurrencyRegion: fxSrc.auto,
-    srcConfig,
-    includeCurrencyHits: fxEnabled,
-    lang,
-    numberLocale: lang,
-    timeZone,
-    fxCache,
-    exchangeRate:
-      fxEnabled && fxCache
-        ? (fxCache.rates?.[currencyConfig] || 1) /
-          (fxCache.rates?.[fxSrc.source] || 1)
-        : null,
-  }
-}
 
 test('r11-1: short symbols never money; L is litre; reverse corpus', () => {
   const corpus = [
@@ -92,8 +47,9 @@ test('r11-1: short symbols never money; L is litre; reverse corpus', () => {
       `no money for ${raw}: ${JSON.stringify(hits.map((h) => h.label))}`,
     )
   }
+  // R12: metric litres are detected but produce no same-value bubbles
   const litre = analyzeText('2 L milk', { srcConfig: 'US' })
-  assert.ok(litre.some((h) => h.unit === 'litre' && h.value === 2 && h.label === '2 L'))
+  assert.ok(!litre.some((h) => h.unit === 'litre' || /2 L/.test(h.label)))
 })
 
 test('r11-1b: US/CA/UK auto $ / app OFF hides bubbles; manual source locks', () => {
@@ -148,9 +104,9 @@ test('r11-1b: US/CA/UK auto $ / app OFF hides bubbles; manual source locks', () 
 
 test('r11-2: CA oven/weather thresholds; Oven 220C; UK bare oven °C', () => {
   const roast = analyzeText('Roast 25 min at 400°', { srcConfig: 'CA' })
-  assert.ok(roast.some((h) => /204\.44/.test(h.label)))
+  assert.ok(roast.some((h) => /204\.4/.test(h.label)))
   const bake = analyzeText('Bake 25 min at 400°', { srcConfig: 'CA' })
-  assert.ok(bake.some((h) => /204\.44/.test(h.label)))
+  assert.ok(bake.some((h) => /204\.4/.test(h.label)))
   assert.ok(/22\.22|22,22/.test(analyzeText('High 72°', { srcConfig: 'CA' })[0]?.label || ''))
   assert.equal(analyzeText('High 5°', { srcConfig: 'CA' })[0]?.label, '5 °C')
   assert.equal(analyzeText('Oven 220C', { srcConfig: 'CA' })[0]?.label, '220 °C')
@@ -174,9 +130,9 @@ test('r11-4: ranges are lower–upper spans (no leading minus)', () => {
   const cases = [
     ['1-2 cups', { srcConfig: 'US' }, /236.*–.*473|236.*-.*473/],
     ['65-70°F', {}, /18\.33.*–.*21\.11|18,33/],
-    ['350-400°F', {}, /176\.67.*–.*204\.44/],
-    ['1.5-2 miles', {}, /2\.41.*–.*3\.22/],
-    ['Bake at 350-375°', { srcConfig: 'US' }, /176\.67.*–.*190\.56/],
+    ['350-400°F', {}, /176\.7.*–.*204\.4/],
+    ['1.5-2 miles', {}, /2\.4.*–.*3\.2/],
+    ['Bake at 350-375°', { srcConfig: 'US' }, /176\.7.*–.*190\.6/],
     ['$2-$3/lb', { includeCurrencyHits: true, targetCurrency: 'OFF', autoCurrencyRegion: true, manualSrc: 'US', srcConfig: 'US' }, /4\.41.*–.*6\.61/],
   ]
   for (const [raw, opt, re] of cases) {

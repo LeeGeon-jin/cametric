@@ -33,7 +33,7 @@
   "industry_beverage": "Dranken",
   "industry_apparel": "Kleding",
   "industry_auto_repair": "Autoreparatie",
-  "currency_off": "OFF ❌ Uit (alleen eenheden)",
+  "currency_off": "OFF · doel",
   "currency_cny": "CNY 🇨🇳 Aan → yuan (￥)",
   "currency_jpy": "JPY 🇯🇵 Aan → yen (¥)",
   "currency_eur": "EUR 🇪🇺 Aan → euro (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Brandstof",
   "fx_unavailable": "{code} niet beschikbaar",
   "source_currency_label": "Bronvaluta",
-  "source_currency_off": "OFF ❌ Kies bron",
+  "source_currency_off": "OFF · bron",
   "currency_from_to_hint": "Van bron → doel",
   "currency_to_arrow": "→"
 }

@@ -33,7 +33,7 @@
   "industry_beverage": "Deochanna",
   "industry_apparel": "Éadaí",
   "industry_auto_repair": "Deisiú gluaisteán",
-  "currency_off": "OFF ❌ As (aonaid amháin)",
+  "currency_off": "OFF · sprioc",
   "currency_cny": "CNY 🇨🇳 Ar → yuan (￥)",
   "currency_jpy": "JPY 🇯🇵 Ar → yen (¥)",
   "currency_eur": "EUR 🇪🇺 Ar → euro (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Breosla",
   "fx_unavailable": "{code} ní ar fáil",
   "source_currency_label": "Airgeadra foinse",
-  "source_currency_off": "OFF ❌ Roghnaigh foinse",
+  "source_currency_off": "OFF · foinse",
   "currency_from_to_hint": "Ón bhfoinse → go dtí an sprioc",
   "currency_to_arrow": "→"
 }

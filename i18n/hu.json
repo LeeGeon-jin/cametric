@@ -33,7 +33,7 @@
   "industry_beverage": "Italok",
   "industry_apparel": "Ruházat",
   "industry_auto_repair": "Autószerviz",
-  "currency_off": "OFF ❌ Ki (csak egységek)",
+  "currency_off": "OFF · cél",
   "currency_cny": "CNY 🇨🇳 Be → jüan (￥)",
   "currency_jpy": "JPY 🇯🇵 Be → jen (¥)",
   "currency_eur": "EUR 🇪🇺 Be → euró (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Üzemanyag",
   "fx_unavailable": "{code} nem elérhető",
   "source_currency_label": "Forráspénznem",
-  "source_currency_off": "OFF ❌ Válasszon forrást",
+  "source_currency_off": "OFF · forrás",
   "currency_from_to_hint": "Forrásból → célba",
   "currency_to_arrow": "→"
 }

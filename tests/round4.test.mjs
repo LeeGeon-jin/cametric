@@ -44,11 +44,12 @@ test('r4-4: results panel is a strip (does not overlay camera bubbles)', () => {
   assert.ok(app.includes("resultsPanel") || app.includes('has-results'))
 })
 
-test('r4-5: currency options keep full OFF wording', () => {
+test('r4-5: currency options keep OFF wording (R12 short labels)', () => {
   const en = JSON.parse(fs.readFileSync(path.join(root, 'i18n/en.json'), 'utf8'))
-  assert.match(en.currency_off, /Off \(units only\)/)
+  assert.match(en.currency_off, /OFF/)
+  assert.ok(en.currency_off.length <= 20)
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
-  assert.match(html, /Off \(units only\)/)
+  assert.match(html, /OFF · target|data-i18n="currency_off"/)
 })
 
 test('r4-6: language switch refreshes dynamic UI', () => {

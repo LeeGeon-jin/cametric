@@ -33,7 +33,7 @@
   "industry_beverage": "ភេសជ្ជៈ",
   "industry_apparel": "សម្លៀកបំពាក់",
   "industry_auto_repair": "ជួសជុលរថយន្ត",
-  "currency_off": "OFF ❌ បិទ (តែឯកតា)",
+  "currency_off": "OFF · គោលដៅ",
   "currency_cny": "CNY 🇨🇳 បើក → យ៉ន់ (￥)",
   "currency_jpy": "JPY 🇯🇵 បើក → យ៉េន (¥)",
   "currency_eur": "EUR 🇪🇺 បើក → អឺរ៉ូ (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "ប្រេងឥន្ធនៈ",
   "fx_unavailable": "{code} មិនអាចប្រើបាន",
   "source_currency_label": "រូបិយប័ណ្ណប្រភព",
-  "source_currency_off": "OFF ❌ ជ្រើសប្រភព",
+  "source_currency_off": "OFF · ប្រភព",
   "currency_from_to_hint": "ពីប្រភព → ទៅគោលដៅ",
   "currency_to_arrow": "→"
 }

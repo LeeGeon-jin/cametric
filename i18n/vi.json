@@ -33,7 +33,7 @@
   "industry_beverage": "Đồ uống",
   "industry_apparel": "Thời trang",
   "industry_auto_repair": "Sửa xe",
-  "currency_off": "OFF ❌ Tắt (chỉ đơn vị)",
+  "currency_off": "OFF · đích",
   "currency_cny": "CNY 🇨🇳 Bật → Nhân dân tệ (￥)",
   "currency_jpy": "JPY 🇯🇵 Bật → Yên (¥)",
   "currency_eur": "EUR 🇪🇺 Bật → Euro (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Nhiên liệu",
   "fx_unavailable": "{code} không khả dụng",
   "source_currency_label": "Tiền tệ nguồn",
-  "source_currency_off": "OFF ❌ Chọn nguồn",
+  "source_currency_off": "OFF · nguồn",
   "currency_from_to_hint": "Từ nguồn → đích",
   "currency_to_arrow": "→"
 }
