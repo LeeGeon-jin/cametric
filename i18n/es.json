@@ -39,9 +39,15 @@
   "currency_eur": "EUR 🇪🇺 On → euro (€)",
   "currency_twd": "TWD 🇹🇼 On → NT$ ($)",
   "src_us": "🇺🇸 EE. UU. (imperial/USD)",
-  "src_uk": "🇬🇧 Reino Unido (imperial/GBP)",
+  "src_uk": "🇬🇧 UK / GBP",
   "manual_label": "Texto OCR manual",
   "analyze": "Analizar",
   "snap": "Capturar",
-  "install_dismiss": "Cerrar"
+  "install_dismiss": "Cerrar",
+  "unit_jin": "斤",
+  "unit_sheng": "升",
+  "apparel_eu_cn": "EU/CN",
+  "apparel_cn": "CN",
+  "net_label": "Red",
+  "frozen_alt": "Captura congelada"
 }

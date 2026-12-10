@@ -43,5 +43,11 @@
   "manual_label": "Teks OCR manual",
   "analyze": "Analisis",
   "snap": "Jepret",
-  "install_dismiss": "Tutup"
+  "install_dismiss": "Tutup",
+  "unit_jin": "斤",
+  "unit_sheng": "升",
+  "apparel_eu_cn": "EU/CN",
+  "apparel_cn": "CN",
+  "net_label": "Jaringan",
+  "frozen_alt": "Frozen capture"
 }

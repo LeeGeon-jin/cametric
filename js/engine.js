@@ -5,7 +5,10 @@
 export const LB_KG = 0.45359237
 export const OZ_G = 28.349523125
 export const FL_OZ_ML = 29.5735295625
-export const GAL_L = 3.785411784
+export const GAL_L_US = 3.785411784
+export const GAL_L_UK = 4.54609
+/** @deprecated alias of US gallon; prefer gallonLitres(src) */
+export const GAL_L = GAL_L_US
 export const MI_KM = 1.609344
 export const IN_M = 0.0254
 export const FT_M = 0.3048
@@ -166,7 +169,33 @@ export function convertUsDress(usSize) {
   return { cn: row.cn, band: row.band, label: `CN ${row.cn} / ${row.band}` }
 }
 
-export function convertUnit(rawValue, unitType) {
+/** Bare US N (Q3) uses women's shoe table so US 8 → 39. */
+export function convertUsShoe(usSize) {
+  return convertUsShoeWomen(usSize)
+}
+
+export function jinLabel(strings) {
+  return (strings && strings.unit_jin) || '斤'
+}
+export function litreLabel(strings) {
+  return (strings && strings.unit_sheng) || '升'
+}
+export function euCnLabel(strings, eu) {
+  const prefix = (strings && strings.apparel_eu_cn) || 'EU/CN'
+  return `${prefix} ${eu}`
+}
+export function dressLabel(strings, cn, band) {
+  const cnPrefix = (strings && strings.apparel_cn) || 'CN'
+  return `${cnPrefix} ${cn} / ${band}`
+}
+
+export function gallonLitres(srcConfigOrCode) {
+  const c = String(srcConfigOrCode || 'US').toUpperCase()
+  if (c === 'UK' || c === 'GBP' || c === 'IMP') return GAL_L_UK
+  return GAL_L_US
+}
+
+export function convertUnit(rawValue, unitType, options = {}) {
   const value = Number(rawValue)
   const unit = String(unitType || '').toLowerCase()
 
@@ -213,8 +242,9 @@ export function convertUnit(rawValue, unitType) {
     case 'gal':
     case 'gallon':
     case 'gallons': {
-      const L = value * GAL_L
-      return make(L, 'L', { category: 'volume', liters: L })
+      const factor = options.gallonLitres != null ? options.gallonLitres : GAL_L_US
+      const L = value * factor
+      return make(L, 'L', { category: 'volume', liters: L, gallonLitres: factor })
     }
     case 'cup':
     case 'cups': {
@@ -300,12 +330,19 @@ const MONEY_PREFIX =
  * FULL robust regex catalog. More specific patterns first.
  */
 export const DETECTION_RULES = [
-  // Combined height: 5ft 11in / 5'11" / 5 feet 11 inches
+  // Combined height: 5ft 11in / 5 feet 11 inches
   {
     kind: 'unit',
     unit: 'height_ft_in',
     regex:
-      /(\d+)\s*(?:ft\.?|feet|')\s*[- ]?\s*(\d+(?:\.\d+)?)\s*(?:in\.?|inches|")\b/gi,
+      /(\d+)\s*(?:ft\.?|feet)\s*[- ]?\s*(\d+(?:\.\d+)?)\s*(?:in\.?|inches)\b/gi,
+    multi: true,
+  },
+  // 5'11" / 5'11 (quote form; no trailing \\b after ")
+  {
+    kind: 'unit',
+    unit: 'height_ft_in',
+    regex: /(\d+)\s*'\s*(\d+(?:\.\d+)?)\s*"?/g,
     multi: true,
   },
   // Price per weight / volume — USD + GBP
@@ -455,10 +492,11 @@ export const DETECTION_RULES = [
     unit: 'uk_shoe',
     regex: /\bUK\s*(?:Size\s*)?(\d+(?:\.\d+)?)\b/gi,
   },
+  // Q3: bare "US 8" → shoe EU/CN 39 (women's table), not clothing
   {
     kind: 'apparel',
-    unit: 'us_dress',
-    regex: /\b(?:US|USA)\s*(?:Size\s*)?(\d+)\b/gi,
+    unit: 'us_shoe',
+    regex: /\b(?:US|USA)\s*(?:Size\s*)?(\d+(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'apparel',
@@ -471,6 +509,39 @@ const VOLUME_CONTEXT =
   /\b(?:fl\.?|fluid|vol(?:ume)?|liquid|beverage|drink|pour|ml|mL|liter|litre|net\s*vol)\b/i
 const WEIGHT_CONTEXT =
   /\b(?:net\s*wt|weight|wt\.?|solid|meat|produce|nutrition|serving|baking)\b/i
+
+/** Industry locks which detection kinds/units are kept (not only oz/fl oz). */
+export const INDUSTRY_POOLS = {
+  auto: null,
+  baking: new Set([
+    'oz', 'fl_oz', 'lb', 'cup', 'tbsp', 'tsp', 'pint', 'quart', 'gal', 'fahrenheit',
+    'price_per_weight', 'price_per_volume', 'currency',
+  ]),
+  grocery: new Set([
+    'oz', 'fl_oz', 'lb', 'gal', 'pint', 'quart',
+    'price_per_weight', 'price_per_volume', 'currency',
+  ]),
+  beverage: new Set([
+    'fl_oz', 'gal', 'oz', 'pint', 'quart', 'cup',
+    'price_per_volume', 'currency',
+  ]),
+  apparel: new Set([
+    'us_shoe', 'us_shoe_m', 'us_shoe_w', 'uk_shoe', 'us_dress', 'apparel',
+  ]),
+  auto_repair: new Set([
+    'oz', 'ft', 'in', 'yd', 'mi', 'mph', 'fahrenheit', 'height_in',
+  ]),
+}
+
+export function hitAllowedByIndustry(hit, industryMode) {
+  const mode = industryMode || 'auto'
+  const pool = INDUSTRY_POOLS[mode]
+  if (!pool) return true
+  if (pool.has(hit.kind)) return true
+  if (pool.has(hit.unit)) return true
+  if (hit.unit === 'height_in' && pool.has('height_in')) return true
+  return false
+}
 
 export function resolveOzUnit(rawUnit, textContext, industryMode) {
   if (rawUnit === 'fl_oz') return 'fl_oz'
@@ -669,8 +740,8 @@ export function pricePerJin(currentPrice, exchangeRate) {
   return (Number(currentPrice) / LB_KG_PRICE) * exchangeRate / 2
 }
 
-export function pricePerLitre(currentPrice, exchangeRate) {
-  return (Number(currentPrice) / GAL_L) * exchangeRate
+export function pricePerLitre(currentPrice, exchangeRate, gallonFactor = GAL_L_US) {
+  return (Number(currentPrice) / gallonFactor) * exchangeRate
 }
 
 /**
@@ -688,15 +759,47 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
   const textContext = options.textContext || ''
   let unit = resolveOzUnit(unitType, textContext, industryMode)
 
-  if (unit === 'us_shoe_m') return convertUsShoeMen(rawValue).label
-  if (unit === 'us_shoe_w') return convertUsShoeWomen(rawValue).label
-  if (unit === 'uk_shoe') return convertUkShoe(rawValue).label
-  if (unit === 'us_dress') return convertUsDress(rawValue).label
+  const strings = options.strings || {}
+  if (unit === 'us_shoe_m') {
+    const shoe = convertUsShoeMen(rawValue)
+    return euCnLabel(strings, shoe.eu)
+  }
+  if (unit === 'us_shoe_w' || unit === 'us_shoe') {
+    const shoe = convertUsShoeWomen(rawValue)
+    return euCnLabel(strings, shoe.eu)
+  }
+  if (unit === 'uk_shoe') {
+    const shoe = convertUkShoe(rawValue)
+    return euCnLabel(strings, shoe.eu)
+  }
+  if (unit === 'us_dress') {
+    const dress = convertUsDress(rawValue)
+    return dressLabel(strings, dress.cn, dress.band)
+  }
 
-  const metricValue = convertUnit(rawValue, unit === 'height_in' ? 'height_in' : unit)
+  const galFactor =
+    options.gallonLitres != null
+      ? options.gallonLitres
+      : gallonLitres(options.srcConfig || options.sourceCurrency || 'US')
+  const metricValue = convertUnit(rawValue, unit === 'height_in' ? 'height_in' : unit, {
+    gallonLitres: galFactor,
+  })
   let resultText = `${metricValue.toFixed(2)} ${metricValue.unit}`
 
-  if (targetCurrency !== 'OFF' && currentPrice != null && currentPrice !== '') {
+  // FX on getConversionResult only for weight/volume priceables — never mph/speed/temp/length.
+  const PRICEABLE = new Set(['lb', 'lbs', 'gal', 'gallon', 'gallons', 'oz'])
+  const allowPriceFx =
+    options.attachPrice === true ||
+    (options.attachPrice !== false &&
+      currentPrice != null &&
+      currentPrice !== '' &&
+      (PRICEABLE.has(unit) || PRICEABLE.has(String(unitType || '').toLowerCase())))
+  if (
+    allowPriceFx &&
+    targetCurrency !== 'OFF' &&
+    currentPrice != null &&
+    currentPrice !== ''
+  ) {
     const src = options.sourceCurrency || 'USD'
     const exchangeRate =
       options.exchangeRate != null
@@ -705,13 +808,10 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
     if (exchangeRate != null) {
       if (unit === 'lb' || unitType === 'lb') {
         const ppj = pricePerJin(currentPrice, exchangeRate)
-        resultText += ` / ${getCurrencySymbol(targetCurrency)}${ppj.toFixed(1)}/斤`
+        resultText += ` / ${getCurrencySymbol(targetCurrency)}${ppj.toFixed(1)}/${jinLabel(strings)}`
       } else if (unit === 'gal' || unitType === 'gal') {
-        const ppl = pricePerLitre(currentPrice, exchangeRate)
-        resultText += ` / ${getCurrencySymbol(targetCurrency)}${ppl.toFixed(1)}/升`
-      } else {
-        const localPrice = Number(currentPrice) * exchangeRate
-        resultText += ` / ${getCurrencySymbol(targetCurrency)}${localPrice.toFixed(2)}`
+        const ppl = pricePerLitre(currentPrice, exchangeRate, galFactor)
+        resultText += ` / ${getCurrencySymbol(targetCurrency)}${ppl.toFixed(1)}/${litreLabel(strings)}`
       }
     }
   }
@@ -738,27 +838,27 @@ export function enrichHit(hit, options = {}) {
   const industryMode = options.industryMode || 'auto'
   const targetCurrency = options.targetCurrency || 'OFF'
   const sym = getCurrencySymbol(targetCurrency)
+  const strings = options.strings || {}
+  const galFactor =
+    options.gallonLitres != null
+      ? options.gallonLitres
+      : gallonLitres(options.srcConfig || options.sourceCurrency || 'US')
 
   if (hit.kind === 'price_per_weight') {
     const rate = resolveHitRate(hit, options)
     if (hit.unit === 'lb') {
       if (targetCurrency === 'OFF' || rate == null) {
-        return {
-          ...hit,
-          unitResolved: 'lb',
-          label: `${formatNumber(LB_KG)} kg/lb`,
-          metricLabel: `${formatNumber(LB_KG)} kg/lb`,
-        }
+        const label = `${formatNumber(LB_KG)} kg/lb`
+        return { ...hit, unitResolved: 'lb', label, metricLabel: label }
       }
       const ppj = pricePerJin(hit.value, rate)
-      // Display fix: price-tag bubble focuses on /斤 (spec supermarket scenario).
-      const label = `${sym}${ppj.toFixed(1)}/斤`
+      const label = `${sym}${ppj.toFixed(1)}/${jinLabel(strings)}`
       return { ...hit, unitResolved: 'lb', label, metricLabel: label }
     }
     if (hit.unit === 'oz' && targetCurrency !== 'OFF' && rate != null) {
       const pricePerJinUsd = (hit.value / OZ_G) * 500
       const ppj = pricePerJinUsd * rate
-      const label = `${sym}${ppj.toFixed(1)}/斤`
+      const label = `${sym}${ppj.toFixed(1)}/${jinLabel(strings)}`
       return { ...hit, unitResolved: 'oz', label, metricLabel: label }
     }
   }
@@ -766,14 +866,15 @@ export function enrichHit(hit, options = {}) {
   if (hit.kind === 'price_per_volume' && hit.unit === 'gal') {
     const rate = resolveHitRate(hit, options)
     if (targetCurrency === 'OFF' || rate == null) {
-      const label = `${formatNumber(GAL_L)} L/gal`
+      const label = `${formatNumber(galFactor)} L/gal`
       return { ...hit, unitResolved: 'gal', label, metricLabel: label }
     }
-    const ppl = pricePerLitre(hit.value, rate)
-    const label = `${sym}${ppl.toFixed(1)}/升`
+    const ppl = pricePerLitre(hit.value, rate, galFactor)
+    const label = `${sym}${ppl.toFixed(1)}/${litreLabel(strings)}`
     return { ...hit, unitResolved: 'gal', label, metricLabel: label }
   }
 
+  // Only currency symbol/code amounts get FX — never mph/speed/etc.
   if (hit.kind === 'currency') {
     const src = hit.sourceHint || hit.unit || options.sourceCurrency || 'USD'
     if (targetCurrency === 'OFF') {
@@ -800,18 +901,14 @@ export function enrichHit(hit, options = {}) {
       ? 'height_in'
       : resolveOzUnit(hit.unit, window, industryMode)
 
-  let currentPrice = options.currentPrice
-  if (currentPrice == null) {
-    const priceMatch = window.match(
-      new RegExp(`${MONEY_PREFIX}(\\d+(?:\\.\\d+)?)`, 'i'),
-    )
-    if (priceMatch) currentPrice = parseNumber(priceMatch[1])
-  }
-
-  const label = getConversionResult(hit.value, unitResolved, currentPrice, {
+  // "$3.99 5 lb" → weight alone; do NOT attach nearby standalone $ as unit price.
+  // Only price_per_* patterns carry unit prices.
+  const label = getConversionResult(hit.value, unitResolved, null, {
     ...options,
     textContext: window,
     industryMode,
+    attachPrice: false,
+    gallonLitres: galFactor,
     sourceCurrency:
       options.sourceCurrency ||
       (window.match(/£|GBP/i) ? 'GBP' : options.sourceCurrency || 'USD'),
@@ -826,8 +923,10 @@ export function enrichHit(hit, options = {}) {
 
 export function analyzeText(text, options = {}) {
   const hits = detectUnits(text)
+  const industryMode = options.industryMode || 'auto'
   return hits
     .filter((h) => h.kind !== 'currency' || options.includeCurrencyHits)
+    .filter((h) => hitAllowedByIndustry(h, industryMode))
     .map((hit) => enrichHit(hit, { ...options, text }))
 }
 
@@ -880,16 +979,26 @@ if (typeof window !== 'undefined') {
     pricePerLitre,
     convertUsShoeMen,
     convertUsShoeWomen,
+    convertUsShoe,
     convertUkShoe,
     convertUsDress,
+    gallonLitres,
+    hitAllowedByIndustry,
+    INDUSTRY_POOLS,
     objectContainRect,
     mapContentBoxToElement,
+    jinLabel,
+    litreLabel,
+    euCnLabel,
+    dressLabel,
     DETECTION_RULES,
     FX_API_URL,
     LB_KG,
     OZ_G,
     FL_OZ_ML,
     GAL_L,
+    GAL_L_US,
+    GAL_L_UK,
     MI_KM,
     LB_KG_PRICE,
   }

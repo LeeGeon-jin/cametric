@@ -16,6 +16,7 @@ import {
   clearHistory,
   readPrefs,
   writePrefs,
+  migrateLangPrefs,
   mapNavigatorLanguages,
   SUPPORTED_LANGS,
 } from './storage.js'
@@ -70,9 +71,26 @@ function applyI18n() {
     const key = el.getAttribute('data-i18n-aria')
     if (key) el.setAttribute('aria-label', t(key))
   })
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-title')
+    if (key) el.setAttribute('title', t(key))
+  })
+  document.querySelectorAll('[data-i18n-alt]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-alt')
+    if (key) el.setAttribute('alt', t(key))
+  })
   const langSelect = $('langSelect')
   if (langSelect) langSelect.value = state.lang
   showInstallHint()
+}
+
+function i18nStrings() {
+  return {
+    unit_jin: t('unit_jin', '斤'),
+    unit_sheng: t('unit_sheng', '升'),
+    apparel_eu_cn: t('apparel_eu_cn', 'EU/CN'),
+    apparel_cn: t('apparel_cn', 'CN'),
+  }
 }
 
 function setNetworkStatus(online, staleFx = false) {
@@ -143,9 +161,14 @@ function placeDomBubbles(enriched, fullBoxes) {
         hit.raw.toLowerCase().includes(String(b.label).toLowerCase()),
     )
     if (word && camera) {
-      const p = camera.contentNormToElementNorm(word.x0, Math.max(0, word.y0 - 0.04))
+      // Place label beside OCR bbox (right edge), letterbox-aware
+      const p = camera.contentNormToElementNorm(
+        Math.min(0.92, (word.x1 ?? word.x0 ?? 0) + 0.01),
+        word.y0 ?? 0,
+      )
       bubble.style.left = `${p.x * 100}%`
       bubble.style.top = `${p.y * 100}%`
+      bubble.style.transform = 'translateY(-10%)'
     } else {
       bubble.style.left = '12%'
       bubble.style.top = `${18 + i * 8}%`
@@ -181,6 +204,7 @@ function engineOptions() {
   return {
     targetCurrency: currencyConfig,
     sourceCurrency: src,
+    srcConfig,
     industryMode: industryFromSrc(),
     fxCache: state.fx,
     exchangeRate:
@@ -188,6 +212,7 @@ function engineOptions() {
         ? getCrossRate(src, currencyConfig, state.fx)
         : null,
     includeCurrencyHits: currencyConfig !== 'OFF',
+    strings: i18nStrings(),
   }
 }
 
@@ -299,12 +324,13 @@ function closeHistory() {
 }
 
 /**
- * Only langSelect writes lang to prefs.
- * Auto navigator match is ephemeral — rematch each visit when no manual choice.
+ * Only langSelect (langManual) persists lang.
+ * migrateLangPrefs clears old auto-persisted langs once.
  */
 function resolveStartupLang() {
+  migrateLangPrefs()
   const prefs = readPrefs()
-  if (prefs.lang && SUPPORTED_LANGS.includes(prefs.lang)) {
+  if (prefs.langManual && prefs.lang && SUPPORTED_LANGS.includes(prefs.lang)) {
     return prefs.lang
   }
   const navList =
@@ -317,7 +343,7 @@ function resolveStartupLang() {
 }
 
 function bindPrefs() {
-  const prefs = readPrefs()
+  const prefs = migrateLangPrefs()
   const lang = resolveStartupLang()
 
   if ($('srcConfig')) $('srcConfig').value = prefs.srcConfig || 'US'
@@ -337,7 +363,7 @@ function bindPrefs() {
   })
   $('langSelect')?.addEventListener('change', async (e) => {
     const next = e.target.value
-    writePrefs({ lang: next })
+    writePrefs({ lang: next, langManual: true, langMigratedV2: true })
     await loadI18n(next)
   })
 
@@ -373,17 +399,29 @@ function showInstallHint() {
       )
 }
 
+function isCameraSnapTarget(el) {
+  if (!el || !el.closest) return false
+  // Only camera media plane — not Live button, results list, or other chrome
+  if (el.closest('#resumeBtn, #resultsList, #statusText, button, a, select, details, summary, input, textarea, label')) {
+    return false
+  }
+  return !!(el.closest('#videoFeed, #frozenCanvasFrame, #focalBox, #bboxCanvas, #overlayContainer') ||
+    el.id === 'viewport')
+}
+
 function bindDoubleSnap() {
   const viewport = $('viewport')
   if (!viewport) return
   let lastTap = 0
   viewport.addEventListener('dblclick', (e) => {
+    if (!isCameraSnapTarget(e.target)) return
     e.preventDefault()
     onShutter()
   })
   viewport.addEventListener(
     'touchend',
     (e) => {
+      if (!isCameraSnapTarget(e.target)) return
       const now = Date.now()
       if (now - lastTap < 350) {
         e.preventDefault()

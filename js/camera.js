@@ -130,11 +130,13 @@ export class CameraController {
         const pad = 4 * devicePixelRatio
         const tw = ctx.measureText(box.label).width
         const th = 16 * devicePixelRatio
-        const ly = Math.max(th + 2, y - 4)
+        // Label beside bbox (to the right), letterbox coords already applied
+        const lx = x + bw + 4 * devicePixelRatio
+        const ly = y + th
         ctx.fillStyle = 'rgba(15, 23, 42, 0.92)'
-        ctx.fillRect(x, ly - th, tw + pad * 2, th + pad)
+        ctx.fillRect(lx, ly - th, tw + pad * 2, th + pad)
         ctx.fillStyle = '#86efac'
-        ctx.fillText(box.label, x + pad, ly - 4)
+        ctx.fillText(box.label, lx + pad, ly - 4)
       }
     }
   }

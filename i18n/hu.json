@@ -43,5 +43,11 @@
   "manual_label": "Kézi OCR szöveg",
   "analyze": "Elemzés",
   "snap": "Fotó",
-  "install_dismiss": "Bezárás"
+  "install_dismiss": "Bezárás",
+  "unit_jin": "斤",
+  "unit_sheng": "升",
+  "apparel_eu_cn": "EU/CN",
+  "apparel_cn": "CN",
+  "net_label": "Hálózat",
+  "frozen_alt": "Frozen capture"
 }

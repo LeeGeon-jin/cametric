@@ -43,5 +43,11 @@
   "manual_label": "Manuell OCR-text",
   "analyze": "Analysera",
   "snap": "Ta bild",
-  "install_dismiss": "Stäng"
+  "install_dismiss": "Stäng",
+  "unit_jin": "斤",
+  "unit_sheng": "升",
+  "apparel_eu_cn": "EU/CN",
+  "apparel_cn": "CN",
+  "net_label": "Nätverk",
+  "frozen_alt": "Frozen capture"
 }

@@ -39,9 +39,15 @@
   "currency_eur": "EUR 🇪🇺 Вкл. → евро (€)",
   "currency_twd": "TWD 🇹🇼 Вкл. → NT$ ($)",
   "src_us": "🇺🇸 САЩ (имперски/USD)",
-  "src_uk": "🇬🇧 Великобритания (имперски/GBP)",
+  "src_uk": "🇬🇧 UK / GBP",
   "manual_label": "Ръчен OCR текст",
   "analyze": "Анализирай",
   "snap": "Снимай",
-  "install_dismiss": "Затвори"
+  "install_dismiss": "Затвори",
+  "unit_jin": "斤",
+  "unit_sheng": "升",
+  "apparel_eu_cn": "EU/CN",
+  "apparel_cn": "CN",
+  "net_label": "Мрежа",
+  "frozen_alt": "Frozen capture"
 }

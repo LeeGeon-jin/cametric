@@ -7,13 +7,14 @@ workbox.core.clientsClaim()
 
 workbox.core.setCacheNameDetails({ prefix: 'cametric' })
 
-const REV = 'v6'
+const REV = 'v7'
 
 // App shell + offline OCR model + local vendor libs
 workbox.precaching.precacheAndRoute([
   { url: './index.html', revision: REV },
   { url: './manifest.json', revision: REV },
   { url: './css/styles.css', revision: REV },
+  { url: './css/tailwind.css', revision: REV },
   { url: './i18n/bg.json', revision: REV },
   { url: './i18n/cs.json', revision: REV },
   { url: './i18n/da.json', revision: REV },
@@ -110,19 +111,7 @@ workbox.routing.registerRoute(
   }),
 )
 
-// Tailwind CDN only (optional progressive enhancement) — still cache-first after first hit
-workbox.routing.registerRoute(
-  ({ url }) => url.hostname.includes('cdn.tailwindcss.com'),
-  new workbox.strategies.CacheFirst({
-    cacheName: 'cametric-cdn',
-    plugins: [
-      new workbox.expiration.ExpirationPlugin({
-        maxEntries: 8,
-        maxAgeSeconds: 60 * 60 * 24 * 30,
-      }),
-    ],
-  }),
-)
+// Local CSS/vendor already covered; no Tailwind CDN dependency.
 
 // Strategy 2: Network First + cache fallback — FX API
 workbox.routing.registerRoute(
