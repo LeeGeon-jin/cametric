@@ -13,6 +13,7 @@ import {
   pricePerLitre,
   hitAllowedByIndustry,
   convertUsShoe,
+  synthesizeBoxesFromHits,
   GAL_L_US,
   GAL_L_UK,
   getCurrencySymbol,
@@ -205,7 +206,23 @@ test('r2-3/4: top bar responsive + manual panel not over status', () => {
 
 test('r2-1: overlay labels beside bbox (app + camera)', () => {
   const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
-  assert.ok(app.includes('word.x1'))
+  assert.ok(app.includes('word.x1') || app.includes('x1 ??'))
+  assert.ok(app.includes('synthesizeBoxesFromHits'))
   const cam = fs.readFileSync(path.join(root, 'js/camera.js'), 'utf8')
   assert.ok(cam.includes('x + bw'))
+})
+
+test('manual/demo harness synthesizes bboxes beside hits (not left stack)', () => {
+  const results = analyzeText('$8.99/lb · 60 mph · US 8', {
+    targetCurrency: 'CNY',
+    exchangeRate: 7.2,
+    sourceCurrency: 'USD',
+  })
+  assert.ok(results.length >= 2)
+  const boxes = synthesizeBoxesFromHits(results)
+  assert.equal(boxes.length, results.length)
+  assert.ok(boxes.every((b) => b.synthetic && b.x1 > b.x0))
+  // Chip anchor uses right edge (~0.48+), not the left-rail fallback x=0.12
+  assert.ok(boxes[0].x1 >= 0.45)
+  assert.ok(boxes[1].y0 > boxes[0].y0)
 })

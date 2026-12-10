@@ -930,6 +930,28 @@ export function analyzeText(text, options = {}) {
     .map((hit) => enrichHit(hit, { ...options, text }))
 }
 
+/**
+ * When OCR word boxes are missing (Manual Analyze), synthesize per-hit
+ * content-normalized boxes so conversion chips sit beside word regions.
+ */
+export function synthesizeBoxesFromHits(hits = []) {
+  const n = Math.max(1, hits.length)
+  const top = 0.2
+  const gap = Math.min(0.1, 0.55 / n)
+  const boxH = Math.min(0.07, gap * 0.7)
+  return hits.map((hit, i) => {
+    const y0 = top + i * gap
+    return {
+      x0: 0.1,
+      y0,
+      x1: 0.48,
+      y1: y0 + boxH,
+      label: hit.raw || hit.label || `hit-${i}`,
+      synthetic: true,
+    }
+  })
+}
+
 /** object-contain letterbox geometry for overlay mapping. */
 export function objectContainRect(containerW, containerH, contentW, contentH) {
   const scale = Math.min(containerW / contentW, containerH / contentH)
@@ -985,6 +1007,7 @@ if (typeof window !== 'undefined') {
     gallonLitres,
     hitAllowedByIndustry,
     INDUSTRY_POOLS,
+    synthesizeBoxesFromHits,
     objectContainRect,
     mapContentBoxToElement,
     jinLabel,
