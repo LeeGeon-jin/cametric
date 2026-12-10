@@ -9,6 +9,7 @@ import {
   fetchFxRates,
   getCrossRate,
   sourceCurrency,
+  synthesizeBoxesFromHits,
 } from './engine.js'
 import {
   addHistoryEntry,
@@ -144,6 +145,22 @@ function clearOverlayDom() {
   camera?.clearOverlay()
 }
 
+function findBoxForHit(hit, fullBoxes, index) {
+  if (!fullBoxes?.length) return null
+  const raw = String(hit.raw || '').toLowerCase()
+  const byText = fullBoxes.find(
+    (b) =>
+      raw &&
+      b.label &&
+      (raw.includes(String(b.label).toLowerCase()) ||
+        String(b.label).toLowerCase().includes(raw)),
+  )
+  if (byText) return byText
+  // Indexed synthetic boxes from Manual Analyze
+  if (fullBoxes[index]?.synthetic) return fullBoxes[index]
+  return null
+}
+
 function placeDomBubbles(enriched, fullBoxes) {
   const container = $('overlayContainer')
   if (!container) return
@@ -154,16 +171,11 @@ function placeDomBubbles(enriched, fullBoxes) {
       'pointer-events-none absolute z-20 max-w-[70%] rounded-md bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-xs sm:text-sm font-semibold px-2 py-1 shadow-lg animate-pulse-once'
     bubble.textContent = hit.label || hit.metricLabel || ''
 
-    const word = (fullBoxes || []).find(
-      (b) =>
-        hit.raw &&
-        b.label &&
-        hit.raw.toLowerCase().includes(String(b.label).toLowerCase()),
-    )
+    const word = findBoxForHit(hit, fullBoxes, i)
     if (word && camera) {
-      // Place label beside OCR bbox (right edge), letterbox-aware
+      // Place label beside OCR/synthetic bbox (right edge), letterbox-aware
       const p = camera.contentNormToElementNorm(
-        Math.min(0.92, (word.x1 ?? word.x0 ?? 0) + 0.01),
+        Math.min(0.92, (word.x1 ?? word.x0 ?? 0) + 0.012),
         word.y0 ?? 0,
       )
       bubble.style.left = `${p.x * 100}%`
@@ -495,8 +507,17 @@ async function init() {
   $('manualAnalyze')?.addEventListener('click', () => {
     const text = $('manualInput')?.value || ''
     const results = analyzeText(text, engineOptions())
+    // Manual path has no Tesseract word boxes — synthesize so chips sit beside
+    // word-sized regions (demonstrates bbox-side placement, not left stack).
+    const boxes = synthesizeBoxesFromHits(results)
+    if (camera) {
+      const vw = $('videoFeed')?.videoWidth || 1080
+      const vh = $('videoFeed')?.videoHeight || 1920
+      camera.setContentSize(vw, vh)
+      camera.drawBBoxes(boxes.map((b, idx) => ({ ...b, label: results[idx]?.label || b.label })))
+    }
     renderResultsList(results)
-    placeDomBubbles(results, [])
+    placeDomBubbles(results, boxes)
   })
 
   bindDoubleSnap()
