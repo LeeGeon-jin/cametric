@@ -378,7 +378,18 @@ export function disambiguateCurrencySymbol(rawSymbol, options = {}) {
       options.sourceCurrency !== 'OFF'
     ) {
       const locked = String(options.sourceCurrency).toUpperCase()
-      const dollarish = new Set(['USD', 'CAD', 'AUD', 'NZD', 'MXN', 'HKD', 'SGD', 'TWD'])
+      // R22: locked source that uses bare `$` (not tagged S$/HK$/NT$)
+      const dollarish = new Set([
+        'USD',
+        'CAD',
+        'AUD',
+        'NZD',
+        'MXN',
+        'KYD',
+        'BMD',
+        'BSD',
+        'CVE',
+      ])
       if (dollarish.has(locked)) return locked
     }
     // Currency-manual: locale→$ only for US→USD / CA→CAD.

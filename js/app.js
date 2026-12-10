@@ -4,7 +4,7 @@
 
 import { CameraController } from './camera.js'
 import { recognizeImage, mapBoxesToFullFrame } from './ocr-worker.js'
-import { textLooksOcrUncertain } from './ocr-normalize.js'
+import { textLooksOcrUncertain, ocrLooksUncertain } from './ocr-normalize.js'
 import {
   analyzeText,
   fetchFxRates,
@@ -765,15 +765,8 @@ async function onShutter() {
       image: frozenUrl,
     })
 
-    // R18/R20/R21 C: uncertain even with hits (fractions / primes / lumber × / Net wt OCR junk).
-    // Also inspect dual-pass before/after — LSTM may drop ½ / 2x4In on the winning pass.
-    const uncertain =
-      !!ocr.rejected ||
-      !!ocr.uncertain ||
-      textLooksOcrUncertain(ocr.text || '') ||
-      textLooksOcrUncertain(ocr.beforeText || '') ||
-      textLooksOcrUncertain(ocr.afterText || '') ||
-      textLooksOcrUncertain(ocr.rawApiText || '')
+    // R22 C: confidence / dual-pass mismatch (not merely ½ glyphs in OCR text).
+    const uncertain = !!ocr.rejected || !!ocr.uncertain || ocrLooksUncertain(ocr)
     if (uncertain) {
       const hitBit = results.length
         ? t('done_hits', `Found ${results.length} conversion(s)`).replace(

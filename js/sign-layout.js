@@ -92,7 +92,8 @@ export function applySignLayoutToOcrText(text, layout) {
     return { text: raw, applied: false }
   }
   // Accept trailing OCR comma: `30,` / `20,` (R19 B)
-  const m = raw.match(/^(\d{1,3}),?$/)
+  // R22: OCR sometimes wraps lone circled digits as `(5)` / `[5]` / `{5}`
+  const m = raw.replace(/^[([{]\s*/, '').replace(/\s*[)\]}]$/, '').match(/^(\d{1,3}),?$/)
   if (!m) return { text: raw, applied: false }
   const n = Number(m[1])
   // Typical UK/US plate digits (incl. R18 30/20/5)

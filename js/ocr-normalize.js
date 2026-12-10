@@ -316,28 +316,49 @@ export function preprocessOcrCanvas(source) {
 }
 
 /**
- * R21 C: fraction / Liberation lumber / primes often OCR-wrong → uncertain with hits.
- * Clean `2 × 4 in` / `6' 2"` must NOT be flagged.
+ * R22 C: do NOT flag merely because OCR text still has ½/′ (correct `1½ cups` / `24"` OK).
+ * Liberation glued lumber remains an uncertain glyph form.
+ * Wrong reads without special glyphs use confidence / dual-pass mismatch (see ocrLooksUncertain).
  */
 export function textLooksOcrUncertain(text = '') {
   const s = String(text || '').trim()
   if (!s) return false
-  // Liberation glued lumber (2x4In) — often wrong; check before clean lumber
+  // Liberation glued lumber (2x4In) — often wrong
   if (/\b\d+x\d+In\b/i.test(s)) return true
-  // Clean spaced lumber the engine handles — not uncertain
-  if (/^\d+(?:\.\d+)?\s+[×xX]\s+\d+(?:\.\d+)?\s+(?:in|inches)\s*$/i.test(s)) return false
-  if (/^\d+(?:\.\d+)?\s*×\s*\d+(?:\.\d+)?\s*(?:in|inches)\s*$/i.test(s)) return false
-  // Correct person-height `6' 2"` / `6′ 2″` only (R21) — not uncertain
-  if (/^6\s*[′']\s*2\s*[″"]?\s*$/.test(s)) return false
-  // Bare two-digit inches often = ½-merge (2½"→22") — flag uncertain
-  if (/^\d{2}"$/.test(s)) return true
-  return (
-    /[½¼¾⅓⅔⅛]/.test(s) ||
-    /[′″]/.test(s) ||
-    /2½\s*["\u201D\u2033]/.test(s) ||
-    /\b[1-9]1\/2\b/.test(s) ||
-    /5\s*[′']\s*10/.test(s)
-  )
+  return false
+}
+
+function numbersSignature(text = '') {
+  return [...String(text).matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => m[0]).join('|')
+}
+
+/**
+ * R22: confidence / glyph-count mismatch — flag wrong hits when dual-pass numbers disagree
+ * or word confidence is poor on measurement-like text.
+ */
+export function ocrLooksUncertain(ocr = {}) {
+  if (!ocr) return false
+  if (ocr.rejected) return true
+  if (textLooksOcrUncertain(ocr.text || '')) return true
+  if (textLooksOcrUncertain(ocr.beforeText || '')) return true
+  if (textLooksOcrUncertain(ocr.afterText || '')) return true
+  if (textLooksOcrUncertain(ocr.rawApiText || '')) return true
+
+  const before = String(ocr.beforeText || '')
+  const after = String(ocr.afterText || ocr.text || '')
+  const sigB = numbersSignature(before)
+  const sigA = numbersSignature(after)
+  if (sigB && sigA && sigB !== sigA) return true
+
+  // Low word confidence on a non-empty read → uncertain (wrong hits without ½ glyphs)
+  const wc = Number(ocr.minWordConfidence ?? ocr.wordConfidence)
+  const mc = Number(ocr.meanConfidence ?? ocr.confidence)
+  if (Number.isFinite(wc) && wc > 0 && wc < 55 && String(ocr.text || '').trim()) return true
+  if (Number.isFinite(mc) && mc > 0 && mc < 50 && String(ocr.text || '').trim()) {
+    // Only when dual-pass also looks unstable
+    if (before && after && before.replace(/\s+/g, '') !== after.replace(/\s+/g, '')) return true
+  }
+  return false
 }
 
 if (typeof window !== 'undefined') {
@@ -349,6 +370,7 @@ if (typeof window !== 'undefined') {
     looksLikeMeasurement,
     isEnglishOcrLocale,
     textLooksOcrUncertain,
+    ocrLooksUncertain,
     OCR_CHAR_WHITELIST,
   }
 }
