@@ -38,16 +38,16 @@
   "currency_jpy": "JPY 🇯🇵 On → yen (¥)",
   "currency_eur": "EUR 🇪🇺 On → euro (€)",
   "currency_twd": "TWD 🇹🇼 On → NT$ ($)",
-  "src_us": "🇺🇸 US (imperial/USD)",
-  "src_uk": "🇬🇧 UK (imperial/GBP)",
+  "src_us": "🇺🇸 US (Imperial / USD)",
+  "src_uk": "🇬🇧 UK (Imperial / GBP)",
   "manual_label": "Manwal na OCR text",
   "analyze": "Suriin",
   "snap": "Kunan",
   "install_dismiss": "Isara",
   "unit_jin": "斤",
-  "unit_sheng": "升",
+  "unit_sheng": "L",
   "apparel_eu_cn": "EU/CN",
   "apparel_cn": "CN",
-  "net_label": "Network",
-  "frozen_alt": "Frozen capture"
+  "net_label": "Koneksyon",
+  "frozen_alt": "Naka-freeze na kuha"
 }

@@ -147,7 +147,7 @@ test('analyzeText supermarket scenario', () => {
 
 // ——— fix-11 item tests ———
 
-test('1: $/gal → price per litre /升', () => {
+test('1: $/gal → price per litre (unit_sheng; zh 升)', () => {
   const price = 3.5
   const rate = 7.2
   const expected = pricePerLitre(price, rate)
@@ -156,7 +156,7 @@ test('1: $/gal → price per litre /升', () => {
     targetCurrency: 'CNY',
     exchangeRate: rate,
   })
-  assert.ok(text.includes('/升'))
+  assert.ok(text.includes('/L'))
   assert.ok(text.includes(expected.toFixed(1)))
   const hits = detectUnits('Fuel $3.5/gal')
   assert.equal(hits[0].kind, 'price_per_volume')
@@ -165,8 +165,15 @@ test('1: $/gal → price per litre /升', () => {
     exchangeRate: rate,
     sourceCurrency: 'USD',
   })
-  assert.match(enriched.label, /\/升/)
+  assert.match(enriched.label, /\/L/)
   assert.ok(enriched.label.includes(expected.toFixed(1)))
+  const zh = enrichHit(hits[0], {
+    targetCurrency: 'CNY',
+    exchangeRate: rate,
+    sourceCurrency: 'USD',
+    strings: { unit_sheng: '升' },
+  })
+  assert.match(zh.label, /\/升/)
 })
 
 test('3: UK/GBP sourceCurrency + £/lb + cross rate', () => {
