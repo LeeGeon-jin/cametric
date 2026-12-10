@@ -38,10 +38,16 @@
   "currency_jpy": "JPY 🇯🇵 オン ➔ 円 (¥)",
   "currency_eur": "EUR 🇪🇺 オン ➔ ユーロ (€)",
   "currency_twd": "TWD 🇹🇼 オン ➔ 台湾ドル ($)",
-  "src_us": "🇺🇸 米国（ヤード・ポンド/USD）",
-  "src_uk": "🇬🇧 英国（ヤード・ポンド/GBP）",
+  "src_us": "🇺🇸 米国/USD",
+  "src_uk": "🇬🇧 英国/GBP",
   "manual_label": "手動 OCR テキスト",
   "analyze": "解析",
   "snap": "撮影",
-  "install_dismiss": "閉じる"
+  "install_dismiss": "閉じる",
+  "unit_jin": "斤",
+  "unit_sheng": "升",
+  "apparel_eu_cn": "EU/CN",
+  "apparel_cn": "CN",
+  "net_label": "ネットワーク",
+  "frozen_alt": "凍結キャプチャ"
 }

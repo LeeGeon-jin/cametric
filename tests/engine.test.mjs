@@ -320,7 +320,9 @@ test('7: double-tap snap wired in app.js', () => {
 test('6: auto language must not persist as manual', () => {
   const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
   assert.ok(app.includes('resolveStartupLang'))
+  assert.ok(app.includes('migrateLangPrefs'))
+  assert.ok(app.includes('langManual'))
   assert.ok(!/writePrefs\(\{\s*lang\s*\}\)/.test(app))
-  // only langSelect change persists lang
-  assert.match(app, /langSelect[\s\S]*writePrefs\(\{\s*lang:\s*next\s*\}\)/)
+  // only langSelect change persists lang (with langManual)
+  assert.match(app, /langSelect[\s\S]*writePrefs\(\{\s*lang:\s*next,\s*langManual:\s*true/)
 })

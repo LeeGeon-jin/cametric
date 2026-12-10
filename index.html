@@ -15,21 +15,7 @@
     <link rel="icon" href="./assets/icons/icon-192x192.png" sizes="192x192" />
     <link rel="apple-touch-icon" href="./assets/icons/icon-192x192.png" />
     <title>CAMetric</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-      tailwind.config = {
-        theme: {
-          extend: {
-            colors: {
-              brand: { DEFAULT: '#3B82F6', dark: '#1D4ED8' },
-            },
-            fontFamily: {
-              display: ['"Segoe UI"', 'Roboto', 'Helvetica', 'Arial', 'sans-serif'],
-            },
-          },
-        },
-      }
-    </script>
+    <link rel="stylesheet" href="./css/tailwind.css" />
     <link rel="stylesheet" href="./css/styles.css" />
   </head>
   <body
@@ -37,36 +23,40 @@
   >
     <!-- TOP APP BAR (Q7) -->
     <header
-      class="h-14 shrink-0 px-3 flex items-center gap-2 border-b border-slate-800 bg-slate-950/90 backdrop-blur z-40"
+      class="min-h-14 shrink-0 px-2 sm:px-3 py-1.5 flex flex-wrap items-center gap-1.5 sm:gap-2 border-b border-slate-800 bg-slate-950/90 backdrop-blur z-40"
     >
-      <div class="flex items-center gap-2 min-w-0">
-        <div class="font-bold tracking-tight text-lg leading-none select-none" aria-label="CAMetric">
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div
+          class="font-bold tracking-tight text-base sm:text-lg leading-none select-none whitespace-nowrap"
+          aria-label="CAMetric"
+        >
           <span class="text-blue-500">CA</span><span class="text-white">Metric</span>
         </div>
         <span
           id="networkStatus"
           class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"
           title="Network"
+          data-i18n-title="net_label"
         ></span>
       </div>
 
-      <div class="flex-1"></div>
+      <div class="flex-1 min-w-[0.5rem]"></div>
 
       <label class="sr-only" for="srcConfig" data-i18n="src_label">Source</label>
       <select
         id="srcConfig"
-        class="max-w-[38%] sm:max-w-none text-xs sm:text-sm bg-slate-800 border border-slate-600 rounded-md px-2 py-1.5"
+        class="w-[7.25rem] sm:w-auto max-w-[42vw] sm:max-w-none text-[11px] sm:text-sm bg-slate-800 border border-slate-600 rounded-md px-1.5 sm:px-2 py-1.5 shrink-0"
       >
         <option value="US" data-i18n="src_us">🇺🇸 US (Imperial / USD)</option>
         <option value="UK" data-i18n="src_uk">🇬🇧 UK (Imperial / GBP)</option>
       </select>
 
       <label class="sr-only" for="langSelect" data-i18n="lang_label">Language</label>
-      <div class="relative flex items-center">
-        <span class="absolute left-2 text-slate-400 pointer-events-none text-sm" aria-hidden="true">🌐</span>
+      <div class="relative flex items-center shrink-0">
+        <span class="absolute left-1.5 text-slate-400 pointer-events-none text-xs" aria-hidden="true">🌐</span>
         <select
           id="langSelect"
-          class="text-xs sm:text-sm bg-slate-800 border border-slate-600 rounded-md pl-7 pr-2 py-1.5 max-w-[9.5rem]"
+          class="text-[11px] sm:text-sm bg-slate-800 border border-slate-600 rounded-md pl-6 pr-1.5 py-1.5 w-[6.75rem] sm:w-auto sm:max-w-[9.5rem]"
         >
           <option value="en">English</option>
           <option value="bg">Български</option>
@@ -141,6 +131,7 @@
           id="frozenCanvasFrame"
           class="hidden absolute inset-0 w-full h-full object-contain bg-black brightness-50"
           alt="Frozen capture"
+          data-i18n-alt="frozen_alt"
         />
         <canvas
           id="bboxCanvas"
@@ -253,15 +244,18 @@
       <ul id="historyList" class="flex-1 overflow-y-auto p-3 space-y-3"></ul>
     </section>
 
-    <!-- Desktop / no-camera fallback -->
-    <details class="fixed bottom-36 left-2 z-30 max-w-xs opacity-90">
-      <summary class="text-[10px] text-slate-500 cursor-pointer" data-i18n="manual_label">Manual OCR text</summary>
-      <div class="mt-1 p-2 rounded bg-slate-900 border border-slate-700 space-y-1">
+    <!-- Manual OCR — top-left under industry bar (does not overlap status) -->
+    <details
+      id="manualPanel"
+      class="fixed top-[6.75rem] left-2 z-30 max-w-[14rem] sm:max-w-xs opacity-95"
+    >
+      <summary class="text-[10px] text-slate-400 cursor-pointer bg-slate-950/80 px-2 py-1 rounded border border-slate-700" data-i18n="manual_label">Manual OCR text</summary>
+      <div class="mt-1 p-2 rounded bg-slate-900 border border-slate-700 space-y-1 shadow-lg">
         <textarea
           id="manualInput"
           rows="3"
           class="w-full text-xs bg-slate-800 border border-slate-600 rounded p-1"
-          placeholder="12 lbs / $3.99/lb / £2.50/lb / 60 mph / 5ft 11in"
+          placeholder="12 lbs / $3.99/lb / £2.50/lb / 60 mph / 5'11&quot;"
         ></textarea>
         <button id="manualAnalyze" type="button" class="text-xs px-2 py-1 rounded bg-blue-600" data-i18n="analyze">
           Analyze
