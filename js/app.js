@@ -434,6 +434,8 @@ function engineOptions(text = '') {
     exchangeRate: rate,
     // Always surface recognized price OCR; OFF only disables FX conversion.
     includeCurrencyHits: true,
+    lang: state.lang || prefs.lang || 'en',
+    numberLocale: state.lang || prefs.lang || 'en',
     strings: i18nStrings(),
   }
 }

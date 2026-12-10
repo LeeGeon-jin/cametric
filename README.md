@@ -10,21 +10,24 @@ Spec: see [`PROMPT_SPEC.md`](./PROMPT_SPEC.md) (from Google AI Mode Q1–Q7).
 - Offline-capable Workbox service worker (models / CSS / JS cache-first; FX network-first)
 - **Region presets:** Auto (manual → currency hints in text → `navigator.languages` region tags such as `en-GB` → timezone) · US · UK · CA
 - **Scene presets:** baking / grocery / beverage / apparel / auto repair / weather / gas (nearby words also help AUTO)
-- Units: lb, oz / fl oz (beverage context), gal / pt / qt, cups (US 236.6 ml · UK/CA metric 250 ml), °F / bare ° (US→F, UK/CA→C), mph / mpg (UK & CA use imperial gallon), mi, sq ft, acre, psi, stone (+ `12 st 4 lb` merge), short/long ton (UK/CA bare tons → long), hp, knots, bare inches (`12"`)
-- Ranges as spans (`2-3 lbs` → `0.91–1.36 kg`), thousands (`12,500 miles`), EU decimals (`19,99`), thousands dots (`₫50.000`)
-- Price OCR: prefix codes/symbols and local suffixes (`19,99 zł`, `249 Kč`, `990 ₽`, `5 €`, `1000円`, …); `$` disambiguated by region
+- Units: lb, oz / fl oz (beverage context), gal / pt / qt, cups (US cooking 236.59 ml · FDA label ≈240 ml · UK/CA metric 250 ml), °F / bare ° (US→F; CA Bake/Preheat→F, weather→C; UK Gas mark→°C), mph / mpg (UK & CA use imperial gallon), mi, sq ft, acre, psi, stone (+ `12 st 4 lb` merge), `7 lb 8 oz` merge, short/long/metric ton, hp, knots, bare inches (`12"`), clearance (`14'6"`)
+- **ft vs Ft:** lowercase `ft` / `feet` is always length; Hungarian forint is capital `Ft` only
+- Ranges as spans (`2-3 lbs` → `0.91–1.36 kg`), thousands (`12,500 miles`); English locales treat `.` as decimal (`2.500 lb` → 1.13 kg); decimal-comma locales keep thousands dots (`₫50.000`)
+- Price OCR: prefix codes/symbols and local suffixes (`19,99 zł`, `249 Kč`, `990 ₽`, `5 €`, `1000円`, `FCFA`, `TSh`, `R99`, …); `$` disambiguated by region (CA `$99`/`$ 99` → CAD; MX/CL/CO/AR/HK/AU/SG → local)
+- Metric unit prices keep the denominator after FX (`$1.65/L` → `€…/L`)
 - i18n: 35 UI languages; currency dropdown names via `Intl.DisplayNames`
 - Currency FX: OFF + ~114 ISO codes from the language table (including NOK, KPW). Missing rates → explicit unavailable
 - FX freshness by **data date** (provider UTC date), not fetch wall-clock alone; status shows data date + source
 - History in IndexedDB
 - Metric-only price units (kg / L — no traditional Chinese market units)
+- `npm run build` rebuilds Tailwind CSS and stamps SW `REV` from content hash (do not hand-edit)
 
 ## FX sources (free, no API keys in repo)
 
 Fallback chain (tried in order):
 
-1. **[open.er-api.com](https://open.er-api.com/v6/latest/USD)** — primary (~166 USD rates; covers nearly the full table; KPW typically missing → unavailable)
-2. [frankfurter.dev](https://api.frankfurter.dev/v1/latest?base=USD) — ECB fallback (~29 codes; incomplete targets → unavailable)
+1. **[open.er-api.com](https://open.er-api.com/v6/latest/USD)** — primary (~166 USD rates). **If this request succeeds, CAMetric uses it** even when some codes (e.g. KPW) are missing → unavailable. It does **not** chase frankfurter for missing codes.
+2. [frankfurter.dev](https://api.frankfurter.dev/v1/latest?base=USD) — ECB fallback only when er-api fails (~29 codes; incomplete targets → unavailable)
 
 Rates cache in LocalStorage keyed by the provider **data date** (daily). When that date rolls to a new UTC day (~24h cadence), CAMetric fetches again.
 
@@ -41,11 +44,18 @@ Standards used throughout:
 | Gallon | 3.785411784 L (231 in³) | 4.54609 L | [NIST HB 44 App. C](https://www.nist.gov/document/nist-hb-44-2024-appendix-c-general-tables-units-measurement) |
 | Pint | 0.473176473 L | 0.56826125 L | NIST HB 44 |
 | Fluid ounce | 29.5735295625 ml | 28.4130625 ml | NIST HB 44 |
-| Cup | 236.5882365 ml (US) | 250 ml metric cup (UK/CA recipes) | NIST HB 44; common metric-cup practice |
+| Cup | 236.5882365 ml (US cooking); FDA Nutrition Facts ≈240 ml | 250 ml metric cup (UK/CA recipes) | NIST HB 44; [FDA label](https://www.fda.gov/food/nutrition-facts-label/how-understand-and-use-nutrition-facts-label) |
 | mpg → L/100km | 235.214583 / mpg | 282.4809363 / mpg | NIST gallon definitions |
-| Ton | short 907.18474 kg | long 1016.0469088 kg | NIST HB 44 |
+| Ton | short 907.18474 kg (=2000 lb) | long 1016.0469088 kg; UK `T`/`t` = tonne | NIST HB 44; [CA Weights and Measures Act](https://laws-lois.justice.gc.ca/eng/acts/w-6/) (ton = 2000 lb) |
+| Gas mark | — | Gas mark 1–9 → 140–240 °C | UK oven scales |
 
-Survey sources: [NIST HB 130](https://nvlpubs.nist.gov/nistpubs/hb/2025/NIST.HB.130-2025.pdf) (US package declarations), [UK metrication](https://en.wikipedia.org/wiki/Metrication_in_the_United_Kingdom), [Canada metrication](https://en.wikipedia.org/wiki/Metrication_in_Canada), [USMA Canada notes](https://usma.org/metrication-in-other-countries), [UK everyday units](https://www.ukentry.com/units-of-measure-used-in-the-uk.html).
+Primary legal / standards sources (prefer over tertiary summaries):
+
+- Canada: [Measurement Canada](https://www.ic.gc.ca/eic/site/mc-mc.nsf/eng/home), [Weights and Measures Act (laws-lois.justice.gc.ca)](https://laws-lois.justice.gc.ca/eng/acts/w-6/)
+- UK: [legislation.gov.uk](https://www.legislation.gov.uk/) units / TSRGD; [GOV.UK Highway Code traffic signs](https://www.gov.uk/guidance/the-highway-code/traffic-signs)
+- US: [NIST HB 44](https://www.nist.gov/document/nist-hb-44-2024-appendix-c-general-tables-units-measurement), [NIST HB 130](https://nvlpubs.nist.gov/nistpubs/hb/2025/NIST.HB.130-2025.pdf)
+
+Aviation / screen sizes may follow international convention (knots, diagonal inches) rather than domestic statute.
 
 | Occasion | US default | CA default | UK default |
 | --- | --- | --- | --- |
@@ -60,7 +70,9 @@ Survey sources: [NIST HB 130](https://nvlpubs.nist.gov/nistpubs/hb/2025/NIST.HB.
 | Bar spirits | US fl oz | mL / oz mix | ml measures (metric) |
 | Recipe cup / spoons | US cup 236.6 ml | metric cup 250 ml | metric cup 250 ml |
 | Recipe oz | weight oz (context→fl oz) | mixed | mixed |
-| Oven temperature | °F | **°C** | **°C** |
+| Wind speed | mph | **km/h (metric)** | mph |
+| Clearance | ft/in | m signs; convert ft/in | `14'6"` → m |
+| Oven temperature | °F | Bake/Preheat → °F; else °C | °C / Gas mark |
 | Weather temperature | °F | **°C** | **°C** |
 | Body temperature | °F | **°C** | **°C** |
 | Height | ft / in | ft/in colloquial; cm official | ft / in |
@@ -73,7 +85,7 @@ Survey sources: [NIST HB 130](https://nvlpubs.nist.gov/nistpubs/hb/2025/NIST.HB.
 | Screen / TV | in diagonal | in diagonal | in diagonal |
 | Aviation / marine | kn / ft | kn / ft | kn / ft |
 | Parcel / luggage | lb | kg / lb | kg |
-| Freight / tonnage | short ton | tonne; ambiguous→long ton | long ton / tonne |
+| Freight / tonnage | short ton | **ton = 2000 lb (W&M Act)**; t/T = tonne | word ton/tons = long; **T/t = tonne** |
 | Outdoor / sports | yd / mi | m/km; convert yd/mi | yd / mi |
 
 ## Language → countries → currencies
