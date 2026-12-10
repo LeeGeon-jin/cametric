@@ -15,7 +15,7 @@ import {
   analyzeText,
   utcDateKey,
   sourceCurrency,
-  pricePerJin,
+  pricePerKg,
   pricePerLitre,
   convertUsShoeMen,
   convertUsShoeWomen,
@@ -30,7 +30,6 @@ import {
   FL_OZ_ML,
   GAL_L,
   MI_KM,
-  LB_KG_PRICE,
 } from '../js/engine.js'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -104,22 +103,26 @@ test('industry mode oz vs fl oz', () => {
   assert.equal(resolveOzUnit('oz', '', 'baking'), 'oz')
 })
 
-test('getConversionResult Q7 price-per-jin formula', () => {
+test('getConversionResult price-per-kg formula', () => {
   const currentPrice = 8.99
   const exchangeRate = 7.2
   const text = getConversionResult(1, 'lb', currentPrice, {
     targetCurrency: 'CNY',
     exchangeRate,
   })
-  const expected = (currentPrice / LB_KG_PRICE) * exchangeRate / 2
+  const expected = pricePerKg(currentPrice, exchangeRate)
   assert.ok(text.includes('kg') || text.includes('g'))
-  assert.ok(text.includes(`${getCurrencySymbol('CNY')}${expected.toFixed(1)}/斤`))
+  assert.ok(text.includes(`${getCurrencySymbol('CNY')}${expected.toFixed(2)}/kg`))
 })
 
-test('getConversionResult OFF skips currency', () => {
-  const text = getConversionResult(2, 'lb', 3.5, { targetCurrency: 'OFF' })
-  assert.equal(text.includes('/'), false)
+test('getConversionResult OFF still shows source currency /kg for lb price', () => {
+  const text = getConversionResult(2, 'lb', 3.5, {
+    targetCurrency: 'OFF',
+    sourceCurrency: 'USD',
+  })
   assert.ok(text.includes('kg'))
+  const expected = pricePerKg(3.5, 1)
+  assert.ok(text.includes(`$${expected.toFixed(2)}/kg`))
 })
 
 test('getCachedRate reads cache object', () => {
@@ -142,12 +145,13 @@ test('analyzeText supermarket scenario', () => {
     sourceCurrency: 'USD',
   })
   assert.ok(results.length >= 2)
-  assert.ok(results.some((r) => String(r.label).includes('斤')))
+  assert.ok(results.some((r) => String(r.label).includes('/kg')))
+  assert.ok(!results.some((r) => /斤|两|尺|寸|亩|升/.test(String(r.label))))
 })
 
 // ——— fix-11 item tests ———
 
-test('1: $/gal → price per litre (unit_sheng; zh 升)', () => {
+test('1: $/gal → price per litre /L', () => {
   const price = 3.5
   const rate = 7.2
   const expected = pricePerLitre(price, rate)
@@ -157,7 +161,7 @@ test('1: $/gal → price per litre (unit_sheng; zh 升)', () => {
     exchangeRate: rate,
   })
   assert.ok(text.includes('/L'))
-  assert.ok(text.includes(expected.toFixed(1)))
+  assert.ok(text.includes(expected.toFixed(2)))
   const hits = detectUnits('Fuel $3.5/gal')
   assert.equal(hits[0].kind, 'price_per_volume')
   const enriched = enrichHit(hits[0], {
@@ -166,17 +170,10 @@ test('1: $/gal → price per litre (unit_sheng; zh 升)', () => {
     sourceCurrency: 'USD',
   })
   assert.match(enriched.label, /\/L/)
-  assert.ok(enriched.label.includes(expected.toFixed(1)))
-  const zh = enrichHit(hits[0], {
-    targetCurrency: 'CNY',
-    exchangeRate: rate,
-    sourceCurrency: 'USD',
-    strings: { unit_sheng: '升' },
-  })
-  assert.match(zh.label, /\/升/)
+  assert.ok(enriched.label.includes(expected.toFixed(2)))
 })
 
-test('3: UK/GBP sourceCurrency + £/lb + cross rate', () => {
+test('3: UK/GBP sourceCurrency + £/lb + cross rate → /kg', () => {
   assert.equal(sourceCurrency('UK'), 'GBP')
   assert.equal(sourceCurrency('US'), 'USD')
   const hits = detectUnits('Mince £2.50/lb')
@@ -191,8 +188,8 @@ test('3: UK/GBP sourceCurrency + £/lb + cross rate', () => {
     fxCache: fx,
     sourceCurrency: 'GBP',
   })
-  const ppj = pricePerJin(2.5, cross)
-  assert.equal(enriched.label, `${getCurrencySymbol('CNY')}${ppj.toFixed(1)}/斤`)
+  const ppk = pricePerKg(2.5, cross)
+  assert.equal(enriched.label, `${getCurrencySymbol('CNY')}${ppk.toFixed(2)}/kg`)
   const gbpAmt = detectUnits('Total £12.00')
   assert.ok(gbpAmt.some((h) => h.sourceHint === 'GBP' && h.value === 12))
 })
@@ -284,9 +281,9 @@ test('11: $X/lb display + deduped FX URL + 5ft 11in + letterbox map', () => {
     exchangeRate: 7.2,
     sourceCurrency: 'USD',
   })
-  const expected = pricePerJin(8.99, 7.2)
-  assert.equal(enriched.label, `￥${expected.toFixed(1)}/斤`)
-  assert.ok(!enriched.label.includes('0.45 kg'))
+  const expected = pricePerKg(8.99, 7.2)
+  assert.equal(enriched.label, `￥${expected.toFixed(2)}/kg`)
+  assert.ok(!/斤|升/.test(enriched.label))
 
   const heightHits = detectUnits('Height 5ft 11in')
   assert.equal(heightHits.length, 1)

@@ -57,9 +57,8 @@ test('r2-2: never append FX to mph/speed', () => {
   assert.ok(!String(mph.label).includes('￥'))
 })
 
-test('r2-5: i18n /升 /斤 and EU/CN apparel strings', () => {
+test('r2-5: i18n /L and EU/CN apparel strings (no 斤)', () => {
   const strings = {
-    unit_jin: 'JIN',
     unit_sheng: 'SHENG',
     apparel_eu_cn: 'EU·CN',
     apparel_cn: '国标',
@@ -69,7 +68,8 @@ test('r2-5: i18n /升 /斤 and EU/CN apparel strings', () => {
     exchangeRate: 7.2,
     strings,
   })
-  assert.match(lb.label, /\/JIN$/)
+  assert.match(lb.label, /\/kg$/)
+  assert.ok(!/斤/.test(lb.label))
   const gal = enrichHit(detectUnits('$3.50/gal')[0], {
     targetCurrency: 'CNY',
     exchangeRate: 7.2,
@@ -157,13 +157,13 @@ test('r2-12: "$3.99 5 lb" → weight alone; only price/unit is unit price', () =
   const weight = results.find((r) => r.unit === 'lb' || r.unitResolved === 'lb')
   assert.ok(weight)
   assert.ok(weight.label.includes('kg'))
-  assert.ok(!String(weight.label).includes('斤'))
+  assert.ok(!/斤/.test(String(weight.label)))
   const per = analyzeText('$3.99/lb', {
     targetCurrency: 'CNY',
     exchangeRate: 7.2,
     sourceCurrency: 'USD',
   })
-  assert.ok(per.some((r) => String(r.label).includes('斤')))
+  assert.ok(per.some((r) => String(r.label).includes('/kg')))
 })
 
 test('r2-13: UK source → imperial gallon 4.546 L', () => {
@@ -181,7 +181,7 @@ test('r2-13: UK source → imperial gallon 4.546 L', () => {
     srcConfig: 'UK',
   })
   const expected = pricePerLitre(1, 7.2, GAL_L_UK)
-  assert.ok(enriched.label.includes(expected.toFixed(1)))
+  assert.ok(enriched.label.includes(expected.toFixed(2)))
 })
 
 test('r2-14: industry mode locks full unit pool', () => {
@@ -199,10 +199,9 @@ test('r2-14: industry mode locks full unit pool', () => {
 
 test('r2-3/4: top bar responsive + manual panel not over status', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
-  assert.ok(html.includes('flex-nowrap') || html.includes('flex-wrap'))
+  assert.ok(html.includes('flex-wrap') || html.includes('flex-nowrap'))
   assert.ok(html.includes('id="manualPanel"'))
   assert.ok(!html.includes('fixed bottom-36'))
-  // Round3: Manual sits in industry row (not fixed overlay on status)
   assert.ok(!html.includes('top-[6.75rem]'))
 })
 
