@@ -59,6 +59,9 @@ export const FT_M = 0.3048
 export const YD_M = 0.9144
 export const CUP_L = 0.2365882365
 export const CUP_L_METRIC = 0.25
+/** UK gas mark → °C (mark 1=140 … 9=240). */
+export const GAS_MARK_C = { 1: 140, 2: 150, 3: 160, 4: 180, 5: 190, 6: 200, 7: 220, 8: 230, 9: 240 }
+export const METRIC_TONNE_KG = 1000
 export const MPG_L100_US = 235.214583
 export const MPG_L100_UK = 282.4809363
 export const TBSP_L = 0.01478676478125
@@ -193,13 +196,26 @@ export const NUMBER_CAPTURE =
 /** Parse decimals, thousands separators, unicode/ascii fractions, mixed numbers, EU decimals.
  * Ranges return the midpoint for numeric callers; use parseQuantity for span metadata.
  */
-export function parseNumber(raw) {
-  const q = parseQuantity(raw)
+export function parseNumber(raw, options = {}) {
+  const q = parseQuantity(raw, options)
   return q ? q.value : null
 }
 
+/** Locales where '.' groups thousands and ',' is decimal (de, pt-BR, vi, id, …). */
+export function usesDotThousands(localeOrRegion = '') {
+  const x = String(localeOrRegion || '').toLowerCase()
+  // Empty → OCR price-tag legacy (₫50.000 / EU tags); English regions never.
+  if (!x) return true
+  // English US/UK/CA/AU/NZ — '.' is always a decimal point
+  if (/^(en|en-us|en-gb|en-ca|en-au|en-nz|us|uk|gb|ca|au|nz)\b/.test(x)) return false
+  if (/^(de|nl|es|it|pt|pt-br|vi|id|id-id|pl|cs|sk|hu|ro|tr|da|sv|nb|nn|fi|hr|sl|lt|lv|et|bg)\b/.test(x))
+    return true
+  if (/^(de|fr|es|pt|vi|id|nl)-/.test(x)) return true
+  return false
+}
+
 /** @returns {{ value:number, min:number, max:number, isRange:boolean } | null} */
-export function parseQuantity(raw) {
+export function parseQuantity(raw, options = {}) {
   if (raw == null) return null
   let s = String(raw).trim()
   if (!s) return null
@@ -212,15 +228,21 @@ export function parseQuantity(raw) {
   const done = (n, isRange = false, min = n, max = n) =>
     Number.isFinite(n) ? { value: n, min, max, isRange } : null
 
-  // EU thousands + decimal comma: 1.299,00
+  const locale = options.numberLocale || options.locale || options.lang || options.srcConfig || ''
+  const dotThousands = options.dotThousands != null
+    ? !!options.dotThousands
+    : usesDotThousands(locale)
+
+  // EU thousands + decimal comma: 1.299,00 (always)
   let m = s.match(/^(-?\d{1,3}(?:\.\d{3})+),(\d+)$/)
   if (m) {
     const whole = m[1].replace(/\./g, '')
     return done(Number(`${whole}.${m[2]}`))
   }
-  // EU / LATAM / ID / VN thousands dots, no decimal: 50.000 / 15.000 / 5.990
+  // Dot-thousands only in decimal-comma locales: 50.000 / 2.500
+  // US/UK/CA English: 2.500 means 2.5, not 2500.
   m = s.match(/^(-?\d{1,3}(?:\.\d{3})+)$/)
-  if (m) {
+  if (m && dotThousands) {
     return done(Number(m[1].replace(/\./g, '')))
   }
   // US thousands: 1,200 or 1,200.5
@@ -280,7 +302,7 @@ export function sourceCurrency(srcConfig) {
 export const REGION_PRESETS = {
   US: { gallon: 'US', pint: 'US', flOz: 'US', cup: 'US', currency: 'USD', label: 'US', mpg: 'US', ton: 'short', tempBare: 'F' },
   UK: { gallon: 'UK', pint: 'UK', flOz: 'UK', cup: 'metric', currency: 'GBP', label: 'UK', mpg: 'UK', ton: 'long', tempBare: 'C' },
-  CA: { gallon: 'UK', pint: 'UK', flOz: 'UK', cup: 'metric', currency: 'CAD', label: 'CA', mpg: 'UK', ton: 'long', tempBare: 'C' },
+  CA: { gallon: 'UK', pint: 'UK', flOz: 'UK', cup: 'metric', currency: 'CAD', label: 'CA', mpg: 'UK', ton: 'short', tempBare: 'C' },
 }
 
 export function regionPreset(srcConfig) {
@@ -583,6 +605,18 @@ export function convertUnit(rawValue, unitType, options = {}) {
       // UK/CA bare ° already Celsius — pass through
       return make(value, '°C', { category: 'temperature' })
     }
+    case 'gas_mark': {
+      const key = Math.round(value)
+      const c = GAS_MARK_C[key]
+      if (c == null) return make(value, 'gas mark', { category: 'temperature' })
+      return make(c, '°C', { category: 'temperature', gasMark: key })
+    }
+    case 'tonne':
+    case 'metric_ton':
+    case 'metric_tonne': {
+      // Already SI — identity
+      return make(value, 't', { category: 'weight', kg: value * 1000, metric: true })
+    }
     case 'mph': {
       return make(value * MI_KM, 'km/h', { category: 'speed' })
     }
@@ -720,6 +754,28 @@ export const DETECTION_RULES = [
     regex:
       /(?:(?:USD|US\$|GBP)\s*|[£$]\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:fl\.?\s*ozs?\.?|fluid\s*ounces?|flozs?)\b/gi,
   },
+  // Metric unit prices before bare currency so `$1.65/L` keeps `/L` after FX
+  {
+    kind: 'price_per_metric',
+    unit: 'L',
+    sourceHint: 'CAD',
+    regex:
+      /(?:(?:CAD|CA\$|C\$|USD|US\$|GBP|AUD|MXN)\s*|[£$€]\s*)(\d+(?:[.,]\d+)?)\s*(?:\/|\bper\b)\s*(?:L|l|litres?|liters?)\b/gi,
+  },
+  {
+    kind: 'price_per_metric',
+    unit: 'kg',
+    sourceHint: 'USD',
+    regex:
+      /(?:(?:CAD|CA\$|C\$|USD|US\$|GBP|EUR)\s*|[£$€]\s*)(\d+(?:[.,]\d+)?)\s*(?:\/|\bper\b)\s*kg\b/gi,
+  },
+  {
+    kind: 'price_per_metric',
+    unit: '100g',
+    sourceHint: 'USD',
+    regex:
+      /(?:(?:CAD|CA\$|C\$|USD|US\$|GBP|EUR)\s*|[£$€]\s*)(\d+(?:[.,]\d+)?)\s*(?:\/|\bper\b)\s*100\s*g\b/gi,
+  },
   ...buildCurrencyDetectionRules(),
   {
     kind: 'unit',
@@ -771,6 +827,22 @@ export const DETECTION_RULES = [
     kind: 'unit',
     unit: 'stone',
     regex: /(-?\d+(?:\.\d+)?)\s*(?:stones?|st\.?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'gas_mark',
+    regex: /\bGas\s*mark\s*(\d+(?:\.\d+)?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'tonne',
+    // UK road limit "7.5T" / "7.5 t" = metric tonne (already SI)
+    regex: /(-?\d+(?:\.\d+)?)\s*[Tt](?![A-Za-z])\b/g,
+  },
+  {
+    kind: 'unit',
+    unit: 'tonne',
+    regex: /(-?\d+(?:\.\d+)?)\s*(?:tonnes?|metric\s*tons?)\b/gi,
   },
   {
     kind: 'unit',
@@ -855,6 +927,12 @@ export const DETECTION_RULES = [
     unit: 'in',
     regex: /(-?\d+(?:\.\d+)?)\s*(?:inches|inch|ins?\.?)\b/gi,
   },
+  // Oven / bake cues — prefer °F when number looks like Fahrenheit oven temps
+  {
+    kind: 'unit',
+    unit: 'oven_temp_bare',
+    regex: /(?:Bake(?:\s+at)?|Preheat(?:\s+(?:the\s+)?oven)?|Oven)\s*(?:at\s*)?(-?\d+(?:\.\d+)?)\s*°?(?![CcFf])\b/gi,
+  },
   // Weather without °F/°C: bare degree or High/Low/Today/Temp N (region resolves F vs C)
   {
     kind: 'unit',
@@ -917,16 +995,16 @@ const WEIGHT_CONTEXT =
 export const INDUSTRY_POOLS = {
   auto: null,
   baking: new Set([
-    'oz', 'fl_oz', 'lb', 'cup', 'tbsp', 'tsp', 'pint', 'quart', 'gal', 'fahrenheit', 'celsius', 'temp_bare',
-    'stone', 'price_per_weight', 'price_per_volume', 'currency',
+    'oz', 'fl_oz', 'lb', 'cup', 'tbsp', 'tsp', 'pint', 'quart', 'gal', 'fahrenheit', 'celsius', 'temp_bare', 'oven_temp_bare', 'gas_mark',
+    'stone', 'price_per_weight', 'price_per_volume', 'price_per_metric', 'currency',
   ]),
   grocery: new Set([
-    'oz', 'fl_oz', 'lb', 'gal', 'pint', 'quart', 'stone', 'short_ton', 'long_ton',
-    'price_per_weight', 'price_per_volume', 'currency',
+    'oz', 'fl_oz', 'lb', 'gal', 'pint', 'quart', 'stone', 'short_ton', 'long_ton', 'tonne',
+    'price_per_weight', 'price_per_volume', 'price_per_metric', 'currency',
   ]),
   beverage: new Set([
     'fl_oz', 'gal', 'oz', 'pint', 'quart', 'cup',
-    'price_per_volume', 'currency',
+    'price_per_volume', 'price_per_metric', 'currency',
   ]),
   apparel: new Set([
     'us_shoe', 'us_shoe_m', 'us_shoe_w', 'uk_shoe', 'us_dress', 'apparel',
@@ -937,11 +1015,11 @@ export const INDUSTRY_POOLS = {
   ]),
   // Scene: weather OCR often lacks °F — bare degree / High|Low temps
   weather: new Set([
-    'fahrenheit', 'celsius', 'temp_bare', 'mph', 'mi', 'kn', 'in',
+    'fahrenheit', 'celsius', 'temp_bare', 'oven_temp_bare', 'mph', 'mi', 'kn', 'in',
   ]),
   // Scene: gas pump OCR often lacks $ — bare N.NN/gal
   gas: new Set([
-    'gal', 'mpg', 'price_per_volume', 'currency', 'fl_oz',
+    'gal', 'mpg', 'price_per_volume', 'price_per_metric', 'currency', 'fl_oz',
   ]),
 }
 
@@ -1067,9 +1145,46 @@ export function combineStoneHits(hits) {
   return out
 }
 
-export function detectUnits(text) {
+/** Merge `7 lb 8 oz` into one pound-based weight. */
+export function combineLbOzHits(hits) {
+  const sorted = [...hits].sort((a, b) => a.start - b.start)
+  const out = []
+  for (let i = 0; i < sorted.length; i++) {
+    const a = sorted[i]
+    const b = sorted[i + 1]
+    if (
+      a &&
+      b &&
+      a.kind === 'unit' &&
+      b.kind === 'unit' &&
+      a.unit === 'lb' &&
+      b.unit === 'oz' &&
+      b.start - a.end <= 4
+    ) {
+      const pounds = a.value + b.value / 16
+      out.push({
+        start: a.start,
+        end: b.end,
+        raw: `${a.raw} ${b.raw}`.replace(/\s+/g, ' ').trim(),
+        value: pounds,
+        unit: 'lb',
+        kind: 'unit',
+        pounds: a.value,
+        ounces: b.value,
+      })
+      i++
+      continue
+    }
+    out.push(a)
+  }
+  return out
+}
+
+export function detectUnits(text, options = {}) {
   if (!text || !String(text).trim()) return []
   const hits = []
+  // Empty locale → OCR price-tag thousands dots; English/US/UK/CA passed explicitly stay decimal
+  const numberLocale = options.numberLocale || options.lang || options.srcConfig || ''
   for (const rule of DETECTION_RULES) {
     const re = new RegExp(rule.regex.source, rule.regex.flags)
     let match
@@ -1099,7 +1214,10 @@ export function detectUnits(text) {
       if (rule.impliedValue != null && (match[1] == null || match[1] === '')) {
         qty = { value: rule.impliedValue, min: rule.impliedValue, max: rule.impliedValue, isRange: false }
       } else {
-        qty = parseQuantity(match[1])
+        qty = parseQuantity(match[1], {
+          numberLocale: rule.numberLocale || numberLocale,
+          dotThousands: rule.dotThousands,
+        })
       }
       if (!qty) continue
       hits.push({
@@ -1117,7 +1235,7 @@ export function detectUnits(text) {
     }
   }
   hits.sort((a, b) => a.start - b.start)
-  return combineStoneHits(combineHeightHits(hits))
+  return combineLbOzHits(combineStoneHits(combineHeightHits(hits)))
 }
 
 export function utcDateKey(d = new Date()) {
@@ -1266,9 +1384,11 @@ export async function fetchFxRates({ force = false, maxAgeMs = FX_STALE_MS } = {
       const data = await res.json()
       const normalized = normalizeFxPayload(data, url)
       if (!normalized) throw new Error('FX payload missing rates')
-      // Prefer sources covering all language-table currencies; keep trying if incomplete.
+      // R8 #11: if primary er-api succeeds, use it even when some codes (e.g. KPW) are missing.
+      // Only fall back to frankfurter when the request itself fails.
       const missing = FX_REQUIRED_TARGETS.filter((c) => !Number.isFinite(normalized.rates[c]))
-      if (missing.length) {
+      const isPrimary = /open\.er-api/.test(url)
+      if (!isPrimary && missing.length) {
         if (
           !bestPartial ||
           missing.length < (bestPartial.missing?.length ?? Infinity)
@@ -1276,7 +1396,6 @@ export async function fetchFxRates({ force = false, maxAgeMs = FX_STALE_MS } = {
           bestPartial = { ...normalized, missing }
         }
         lastError = new Error(`FX missing ${missing.slice(0, 8).join(',')}`)
-        // Continue — primary er-api usually covers the full set.
         continue
       }
       if (typeof localStorage !== 'undefined') {
@@ -1414,7 +1533,7 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
     unitForConvert = bareTempUnit(srcCfg) === 'celsius' ? 'celsius' : 'fahrenheit'
   }
   if (unitForConvert === 'ton' || unitForConvert === 'tons' || unitForConvert === 'short_ton') {
-    // Bare "tons" follow region: UK/CA → long ton
+    // Bare "tons" follow region: UK → long; CA/US → short (W&M Act / NIST)
     if (String(unitType || '').toLowerCase() === 'short_ton' || unitForConvert === 'short_ton') {
       if (!/long|uk|imperial/i.test(String(options.textContext || ''))) {
         unitForConvert = bareTonUnit(srcCfg)
@@ -1496,15 +1615,16 @@ export function fxBaseFromHit(hit, fallbackSource = 'USD', options = {}) {
   // Distinctive prefixes / symbols first
   const fromRaw = disambiguateCurrencySymbol(
     raw.match(
-      /HK\$|NT\$|R\$|S\$|S\/|CA\$|C\$|AU\$|A\$|NZ\$|MX\$|MOP\$|₹|₩|₫|₱|₺|₴|zł|Kč|₽|฿|៛|₸|€|£|￥|¥|RM|Rp|лв|lei|Ft|kr\.?|(?<![A-Za-z])R(?=\s)|\$(?!\s)/i,
+      /HK\$|NT\$|R\$|S\$|S\/|CA\$|C\$|AU\$|A\$|NZ\$|MX\$|MOP\$|J\$|TT\$|FJ\$|N\$|RD\$|L\$|BZ\$|EC\$|₹|₩|₫|₱|₺|₴|zł|Kč|₽|฿|៛|₸|€|£|￥|¥|RM|Rp|лв|lei|Ft|kr\.?|(?<![A-Za-z])R(?=\s)|\$/i,
     )?.[0] || hint,
     ctx,
   )
   if (fromRaw) return fromRaw
   if (hint && CURRENCY_SYMBOLS[hint] != null && hint !== 'OFF') {
-    // Re-disambiguate ambiguous SEK/ZAR defaults from detection
-    if (hint === 'SEK' || hint === 'ZAR') {
-      const d = disambiguateCurrencySymbol(hint === 'SEK' ? 'kr' : 'R', ctx)
+    // Re-disambiguate ambiguous SEK/ZAR/$ defaults from detection
+    if (hint === 'SEK' || hint === 'ZAR' || hint === 'USD') {
+      const sym = hint === 'SEK' ? 'kr' : hint === 'ZAR' ? 'R' : '$'
+      const d = disambiguateCurrencySymbol(sym, ctx)
       if (d) return d
     }
     return hint
@@ -1515,7 +1635,9 @@ export function fxBaseFromHit(hit, fallbackSource = 'USD', options = {}) {
   if (/€|EUR/i.test(raw)) return 'EUR'
   if (/¥|JPY|円/.test(raw)) return 'JPY'
   if (/￥|CNY|RMB|元/.test(raw)) return 'CNY'
-  if (/\$|USD|US\$/i.test(raw)) return 'USD'
+  if (/\$|USD|US\$/i.test(raw)) {
+    return disambiguateCurrencySymbol('$', ctx) || 'USD'
+  }
   return fallbackSource || 'USD'
 }
 
@@ -1582,6 +1704,23 @@ export function enrichHit(hit, options = {}) {
       const label = `${sym}${ppk.toFixed(2)}/kg`
       return { ...hit, unitResolved: 'oz', label, metricLabel: label }
     }
+  }
+
+  if (hit.kind === 'price_per_metric') {
+    const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD', options)
+    const rate = resolveHitRate(hit, options)
+    const denom = hit.unit || 'L'
+    if (targetCurrency === 'OFF') {
+      const label = `${getCurrencySymbol(src)}${Number(hit.value).toFixed(2)}/${denom}`
+      return { ...hit, unitResolved: denom, label, metricLabel: label }
+    }
+    if (rate == null) {
+      const label = unavailableLabel()
+      return { ...hit, unitResolved: denom, label, metricLabel: label, fxUnavailable: true }
+    }
+    const local = hit.value * rate
+    const label = `${sym}${local.toFixed(2)}/${denom}`
+    return { ...hit, unitResolved: denom, label, metricLabel: label }
   }
 
   if (hit.kind === 'price_per_volume') {
@@ -1655,13 +1794,29 @@ export function enrichHit(hit, options = {}) {
       ? 'height_in'
       : resolveOzUnit(hit.unit, window, industryMode, occasion)
 
-  if (unitResolved === 'temp_bare') {
-    // Metric weather/oven/body: bare ° is already °C
-    if (occasionDefaults.tempBare === 'C' || isMetricContext(srcCfg, occasion)) {
+  if (unitResolved === 'oven_temp_bare' || hit.unit === 'oven_temp_bare') {
+    // CA/UK ovens: Bake at 350° → °F; thermostat heuristic: values >45 → °F
+    const v = Number(hit.value)
+    if (v > 45 || /bake|preheat|oven/i.test(window)) {
+      unitResolved = 'fahrenheit'
+    } else if (isMetricContext(srcCfg, 'oven_temp') || occasionDefaults.tempBare === 'C') {
+      unitResolved = 'celsius'
+    } else {
+      unitResolved = 'fahrenheit'
+    }
+  } else if (unitResolved === 'temp_bare') {
+    // Weather High/Low: CA/UK stay °C; US → °F
+    if (occasion === 'weather_temp' || /\b(?:high|low|today|forecast|weather|feels\s*like)\b/i.test(window)) {
+      if (String(srcCfg).toUpperCase() === 'US') unitResolved = 'fahrenheit'
+      else unitResolved = 'celsius'
+    } else if (occasionDefaults.tempBare === 'C' || isMetricContext(srcCfg, occasion)) {
       unitResolved = 'celsius'
     } else {
       unitResolved = bareTempUnit(srcCfg) === 'celsius' ? 'celsius' : 'fahrenheit'
     }
+  }
+  if (unitResolved === 'tonne' || hit.unit === 'tonne') {
+    unitResolved = 'tonne'
   }
   if (unitResolved === 'short_ton') {
     unitResolved = bareTonUnit(srcCfg)
@@ -1744,7 +1899,7 @@ export function synthesizePackUnitPrices(hits, text = '') {
 }
 
 export function analyzeText(text, options = {}) {
-  const base = detectUnits(text)
+  const base = detectUnits(text, options)
   const packed = synthesizePackUnitPrices(base, text)
   const hits = [...base, ...packed].sort((a, b) => a.start - b.start)
   const industryMode = options.industryMode || 'auto'
@@ -1944,6 +2099,9 @@ if (typeof window !== 'undefined') {
     formatNumber,
     parseNumber,
     parseQuantity,
+    usesDotThousands,
+    combineLbOzHits,
+    GAS_MARK_C,
     combineHeightHits,
     pricePerKg,
     pricePerKgFromOz,

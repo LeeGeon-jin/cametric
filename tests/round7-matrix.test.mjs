@@ -82,11 +82,25 @@ const CELL_PROBES = {
     CA: (hits) => hits.some((h) => /g|kg/.test(h.label)),
     UK: (hits) => hits.some((h) => /g|kg/.test(h.label)),
   },
+  wind_speed: {
+    text: 'Wind 20 mph',
+    US: (hits) => hits.some((h) => /km\/h/.test(h.label)),
+    CA: () => getOccasionCell('CA', 'wind_speed').convert === false,
+    UK: (hits) => hits.some((h) => /km\/h/.test(h.label)),
+  },
+  clearance: {
+    text: "Clearance 14'6\"",
+    US: (hits) => hits.some((h) => /m\b/.test(h.label)),
+    CA: (hits) => hits.some((h) => /m\b/.test(h.label)),
+    UK: (hits) => hits.some((h) => /4\.42\s*m/.test(h.label)),
+  },
   oven_temp: {
     text: 'Preheat oven 350°F',
     US: (hits) => hits.some((h) => /°C/.test(h.label)),
-    CA: () => getOccasionCell('CA', 'oven_temp').convert === false,
-    UK: () => getOccasionCell('UK', 'oven_temp').convert === false,
+    CA: (hits) =>
+      getOccasionCell('CA', 'oven_temp').convert === true &&
+      hits.some((h) => /°C/.test(h.label)),
+    UK: () => getOccasionCell('UK', 'oven_temp').system === 'metric' || getOccasionCell('UK', 'oven_temp').convert === false,
   },
   weather_temp: {
     text: 'Today 20°',
@@ -163,7 +177,8 @@ const CELL_PROBES = {
   freight_tonnage: {
     text: '7.5 tons',
     US: (hits) => hits.some((h) => /6\.8/.test(h.label)),
-    CA: (hits) => hits.some((h) => /7\.62/.test(h.label)),
+    // CA W&M Act: ton = 2000 lb (short)
+    CA: (hits) => hits.some((h) => /6\.8/.test(h.label)),
     UK: (hits) => hits.some((h) => /7\.62/.test(h.label)),
   },
   outdoor_sports: {
