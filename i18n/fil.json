@@ -12,6 +12,7 @@
   "no_hits": "Walang nakitang imperial na yunit",
   "scanning": "Nagsi-scan…",
   "ocr_running": "Tumatakbo ang OCR…",
+  "ocr_uncertain": "Hindi sigurado ang OCR — kunan ulit o gamitin ang manual na OCR",
   "done_hits": "Nakakita ng {n} pagpapalit",
   "done_none": "Tapos na ang pag-scan — walang yunit",
   "error": "May mali",

@@ -154,8 +154,9 @@
       try {
         const cases = []
         // Clean samples covering R17 A/B/F (real eng OCR path)
-        cases.push(await run('clean-limit-g', 'Limit 500 g', { fontSize: 48 }, { region: 'US', someLabel: '0\\.5\\s*kg|500' }))
-        cases.push(await run('clean-max-kg', 'Max 2 kg', { fontSize: 52 }, { region: 'UK', someLabel: '2\\s*kg|2' }))
+        // R18: metric g/kg → empty (OCR may still read text; conversions must stay empty)
+        cases.push(await run('clean-limit-g', 'Limit 500 g', { fontSize: 48 }, { region: 'US', empty: true }))
+        cases.push(await run('clean-max-kg', 'Max 2 kg', { fontSize: 52 }, { region: 'UK', empty: true }))
         cases.push(await run('clean-LIMIT-25', 'LIMIT 25', { fontSize: 64 }, { region: 'US', label: '40 km/h' }))
         cases.push(
           await run('clean-max-speed', 'Max speed 70', { fontSize: 48 }, { region: 'US', someLabel: '112|70' }),

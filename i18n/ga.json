@@ -12,6 +12,7 @@
   "no_hits": "Níor aimsíodh aonaid impiriúla",
   "scanning": "Á scanadh…",
   "ocr_running": "OCR ar siúl…",
+  "ocr_uncertain": "OCR éiginnte — tóg arís nó úsáid OCR láimhe",
   "done_hits": "Aimsíodh {n} tiontú/tiontaithe",
   "done_none": "Críochnaithe — gan aonaid",
   "error": "Earráid",

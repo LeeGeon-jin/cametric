@@ -78,9 +78,9 @@ test('r14-b1: Limit/Max with weight units not speed; Max 7.5T is tonne', () => {
   assert.ok(analyzeText('Max 7.5T', { srcConfig: 'UK' }).some((h) => h.unit === 'tonne' && h.value === 7.5))
   assert.ok(!analyzeText('Limit 500 g', { srcConfig: 'US' }).some((h) => h.unit === 'speed_limit'))
   assert.ok(!analyzeText('Max 2 kg', { srcConfig: 'UK' }).some((h) => h.unit === 'speed_limit'))
-  // R17 A: Limit/Max + unit 必换
-  assert.ok(analyzeText('Limit 500 g', { srcConfig: 'US' }).some((h) => h.label === '0.5 kg'))
-  assert.ok(analyzeText('Max 2 kg', { srcConfig: 'UK' }).some((h) => h.label === '2 kg'))
+  // R18: metric same-value bubbles suppressed
+  assert.deepEqual(analyzeText('Limit 500 g', { srcConfig: 'US' }), [])
+  assert.deepEqual(analyzeText('Max 2 kg', { srcConfig: 'UK' }), [])
   assert.ok(
     analyzeText('Max 30 mph', { srcConfig: 'US' }).some((h) => h.label === '50 km/h'),
   )

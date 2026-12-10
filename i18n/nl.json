@@ -12,6 +12,7 @@
   "no_hits": "Geen imperiale eenheden gevonden",
   "scanning": "Scannen…",
   "ocr_running": "OCR bezig…",
+  "ocr_uncertain": "OCR onzeker — opnieuw of handmatige OCR",
   "done_hits": "{n} conversie(s) gevonden",
   "done_none": "Scan klaar — geen eenheden",
   "error": "Fout",

@@ -12,6 +12,7 @@
   "no_hits": "未识别到英制单位",
   "scanning": "正在扫描…",
   "ocr_running": "OCR 识别中…",
+  "ocr_uncertain": "OCR不确定 — 请重拍或使用手动OCR",
   "done_hits": "找到 {n} 条换算",
   "done_none": "扫描完成 — 未找到单位",
   "error": "错误",

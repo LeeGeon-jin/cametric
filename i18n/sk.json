@@ -12,6 +12,7 @@
   "no_hits": "Nenašli sa imperiálne jednotky",
   "scanning": "Skenovanie…",
   "ocr_running": "OCR prebieha…",
+  "ocr_uncertain": "OCR neisté — znova alebo ručné OCR",
   "done_hits": "Nájdených {n} prevodov",
   "done_none": "Hotovo — žiadne jednotky",
   "error": "Chyba",

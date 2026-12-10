@@ -12,6 +12,7 @@
   "no_hits": "Inga imperiala enheter hittades",
   "scanning": "Skannar…",
   "ocr_running": "OCR körs…",
+  "ocr_uncertain": "OCR osäker — ta om eller manuell OCR",
   "done_hits": "Hittade {n} omvandling(ar)",
   "done_none": "Klar — inga enheter",
   "error": "Fel",

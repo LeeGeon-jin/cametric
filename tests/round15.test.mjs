@@ -57,9 +57,9 @@ test('r15-3: restore bare Max/Limit; units after Max/Limit skipped', () => {
   assert.ok(analyzeText('Max 30', { srcConfig: 'US' }).some((h) => h.label === '50 km/h'))
   assert.ok(analyzeText('Limit 55', { srcConfig: 'US' }).some((h) => h.label === '90 km/h'))
   assert.ok(analyzeText('Max 7.5T', { srcConfig: 'UK' }).some((h) => h.unit === 'tonne'))
-  // R17 A: Limit/Max + unit convert (not empty, not speed)
-  assert.ok(analyzeText('Limit 500 g', { srcConfig: 'US' }).some((h) => h.label === '0.5 kg'))
-  assert.ok(analyzeText('Max 2 kg', { srcConfig: 'UK' }).some((h) => h.label === '2 kg'))
+  // R18: g/kg metric bubbles suppressed (still not speed)
+  assert.deepEqual(analyzeText('Limit 500 g', { srcConfig: 'US' }), [])
+  assert.deepEqual(analyzeText('Max 2 kg', { srcConfig: 'UK' }), [])
 })
 
 test('r15-4: bare numbers never speed limits', () => {

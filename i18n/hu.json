@@ -12,6 +12,7 @@
   "no_hits": "Nem található birodalmi egység",
   "scanning": "Beolvasás…",
   "ocr_running": "OCR folyamatban…",
+  "ocr_uncertain": "OCR bizonytalan — újra vagy kézi OCR",
   "done_hits": "{n} átszámítás találva",
   "done_none": "Kész — nincs egység",
   "error": "Hiba",

@@ -126,12 +126,19 @@ body {
     display: block;
     visibility: visible;
     opacity: 1;
-    z-index: 35;
+    z-index: 40;
     flex-shrink: 0;
+    pointer-events: auto;
   }
   #manualPanel > summary {
     display: list-item;
     visibility: visible;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  #manualPanel #manualAnalyze,
+  #manualPanel #manualInput {
+    pointer-events: auto;
   }
   #viewport > .relative.flex-1 {
     min-height: 36vh;
@@ -204,9 +211,18 @@ body {
   }
 }
 
+#manualPanel {
+  pointer-events: auto;
+  z-index: 40;
+}
+#manualPanel > summary {
+  pointer-events: auto;
+  cursor: pointer;
+}
 #manualPanel[open] > div {
   max-height: 40vh;
   overflow: auto;
+  pointer-events: auto;
 }
 
 /* Prefer large tap targets on phones */

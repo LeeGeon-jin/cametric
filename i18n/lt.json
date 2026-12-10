@@ -12,6 +12,7 @@
   "no_hits": "Imperinių vienetų nerasta",
   "scanning": "Nuskaitoma…",
   "ocr_running": "OCR vyksta…",
+  "ocr_uncertain": "OCR neaiškus — pakartokite arba rankinis OCR",
   "done_hits": "Rasta {n} konversijų",
   "done_none": "Baigta — nėra vienetų",
   "error": "Klaida",

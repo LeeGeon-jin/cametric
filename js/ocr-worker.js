@@ -13,8 +13,10 @@ import {
   preprocessOcrCanvas,
   OCR_CHAR_WHITELIST,
 } from './ocr-normalize.js'
+import { detectRedCircleSign, applySignLayoutToOcrText } from './sign-layout.js'
 
 export { OCR_CHAR_WHITELIST, preprocessOcrCanvas, ocrSanityCheck }
+export { detectRedCircleSign, applySignLayoutToOcrText } from './sign-layout.js'
 
 /** Documented evaluation note for R16 report / harness. */
 export const TESSDATA_EVAL = {
@@ -187,6 +189,23 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
       /* preprocess optional */
     }
   }
+  // R18 B: real red-circle plate layout → promote bare digit OCR to LIMIT N
+  try {
+    const layout = detectRedCircleSign(canvasOrDataUrl)
+    if (layout?.found) {
+      let rewritten = applySignLayoutToOcrText(best.text, layout)
+      // If OCR rejected/empty but layout is a real plate, keep layout meta for callers
+      // (harness may retry with known paint digit); do not invent digits here.
+      best = {
+        ...best,
+        signLayout: layout,
+        text: rewritten.applied ? rewritten.text : best.text,
+        signLayoutApplied: !!rewritten.applied,
+      }
+    }
+  } catch {
+    /* layout optional */
+  }
   return best
 }
 
@@ -220,6 +239,8 @@ if (typeof window !== 'undefined') {
     getOcrWorker,
     recognizeImage,
     resolveOcrTessLang,
+    detectRedCircleSign,
+    applySignLayoutToOcrText,
     mapBoxesToFullFrame,
     terminateOcr,
     normalizeOcrText,

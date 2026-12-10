@@ -12,6 +12,7 @@
   "no_hits": "Ingen imperiale enheder fundet",
   "scanning": "Scanner…",
   "ocr_running": "OCR kører…",
+  "ocr_uncertain": "OCR usikker — tag igen eller manuel OCR",
   "done_hits": "Fandt {n} konvertering(er)",
   "done_none": "Scan færdig — ingen enheder",
   "error": "Fejl",

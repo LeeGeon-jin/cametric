@@ -11,9 +11,9 @@ const fr = appEngineOptions({ lang: 'fr', manualSrc: 'AUTO', srcConfig: 'US' })
 
 /** @type {Array<{id:string,raw:string,opts?:object,expect:object,ocr?:boolean}>} */
 export const REGRESSION_FIX17 = [
-  // A Limit/Max + unit 必换；外区英制
-  { id: 'r17a-limit-g', raw: 'Limit 500 g', opts: us, expect: { labels: ['0.5 kg'] }, ocr: true },
-  { id: 'r17a-max-kg', raw: 'Max 2 kg', opts: uk, expect: { labels: ['2 kg'] }, ocr: true },
+  // A Limit/Max + imperial unit；公制 g/kg 同值气泡禁（R18 更正）
+  { id: 'r17a-limit-g', raw: 'Limit 500 g', opts: us, expect: { empty: true }, ocr: true },
+  { id: 'r17a-max-kg', raw: 'Max 2 kg', opts: uk, expect: { empty: true }, ocr: true },
   { id: 'r17a-limit-lb', raw: 'Limit 5 lb', opts: us, expect: { someLabel: /2\.27|2,27/ }, ocr: true },
   { id: 'r17a-out-oz', raw: '12 oz', opts: de, expect: { units: ['oz'] }, ocr: true },
 

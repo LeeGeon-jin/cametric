@@ -12,6 +12,7 @@
   "no_hits": "Imperialne enote niso zaznane",
   "scanning": "Skeniranje…",
   "ocr_running": "OCR poteka…",
+  "ocr_uncertain": "OCR negotov — ponovite ali ročni OCR",
   "done_hits": "Najdenih {n} pretvorb",
   "done_none": "Končano — ni enot",
   "error": "Napaka",

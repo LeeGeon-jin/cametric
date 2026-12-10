@@ -12,6 +12,7 @@
   "no_hits": "Ma nstabu l-ebda unitajiet imperjali",
   "scanning": "Qed jiskennja…",
   "ocr_running": "OCR għaddej…",
+  "ocr_uncertain": "OCR inċert — erġa’ ħu ritratt jew uża OCR manwali",
   "done_hits": "Instabu {n} konverżjoni/jiet",
   "done_none": "Lest — l-ebda unità",
   "error": "Żball",
