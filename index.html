@@ -1,20 +1,220 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#071a17" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1"
+    />
+    <meta name="theme-color" content="#3B82F6" />
     <meta
       name="description"
-      content="CAMetric — 摄像头识别英制单位，即时换算为公制。适合购物、食谱与尺码场景。"
+      content="CAMetric — camera OCR for imperial units & price-to-metric conversion"
     />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <title>CAMetric · 英制转公制</title>
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" href="./assets/icons/icon-192x192.png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="./assets/icons/icon-192x192.png" />
+    <title>CAMetric</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: { DEFAULT: '#3B82F6', dark: '#1D4ED8' },
+            },
+            fontFamily: {
+              display: ['"Segoe UI"', 'Roboto', 'Helvetica', 'Arial', 'sans-serif'],
+            },
+          },
+        },
+      }
+    </script>
+    <link rel="stylesheet" href="./css/styles.css" />
   </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body
+    class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans antialiased overflow-hidden"
+  >
+    <!-- TOP APP BAR (Q7) -->
+    <header
+      class="h-14 shrink-0 px-3 flex items-center gap-2 border-b border-slate-800 bg-slate-950/90 backdrop-blur z-40"
+    >
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="font-bold tracking-tight text-lg leading-none select-none" aria-label="CAMetric">
+          <span class="text-blue-500">CA</span><span class="text-white">Metric</span>
+        </div>
+        <span
+          id="networkStatus"
+          class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"
+          title="Network"
+        ></span>
+      </div>
+
+      <div class="flex-1"></div>
+
+      <label class="sr-only" for="srcConfig" data-i18n="src_label">Source</label>
+      <select
+        id="srcConfig"
+        class="max-w-[42%] sm:max-w-none text-xs sm:text-sm bg-slate-800 border border-slate-600 rounded-md px-2 py-1.5"
+      >
+        <option value="US">🇺🇸 US (Imperial / USD)</option>
+        <option value="UK">🇬🇧 UK (Imperial / GBP)</option>
+      </select>
+
+      <label class="sr-only" for="langSelect" data-i18n="lang_label">Language</label>
+      <div class="relative flex items-center">
+        <span class="absolute left-2 text-slate-400 pointer-events-none text-sm" aria-hidden="true">🌐</span>
+        <select
+          id="langSelect"
+          class="text-xs sm:text-sm bg-slate-800 border border-slate-600 rounded-md pl-7 pr-2 py-1.5"
+        >
+          <option value="zh">简体中文</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="es">Español</option>
+        </select>
+      </div>
+    </header>
+
+    <p id="installHint" class="hidden text-center text-[11px] text-slate-400 px-3 py-1 bg-slate-950 border-b border-slate-800"></p>
+
+    <!-- MAIN VIEWPORT -->
+    <main class="relative flex-1 min-h-0 bg-black">
+      <div class="absolute inset-0 flex items-center justify-center overflow-hidden">
+        <video
+          id="videoFeed"
+          class="absolute inset-0 w-full h-full object-contain bg-black"
+          autoplay
+          playsinline
+          muted
+        ></video>
+        <img
+          id="frozenCanvasFrame"
+          class="hidden absolute inset-0 w-full h-full object-contain bg-black brightness-50"
+          alt="Frozen capture"
+        />
+        <canvas
+          id="bboxCanvas"
+          class="absolute inset-0 w-full h-full pointer-events-none"
+        ></canvas>
+        <div id="overlayContainer" class="absolute inset-0 pointer-events-none"></div>
+
+        <div
+          id="focalBox"
+          class="absolute w-72 h-44 border-2 border-dashed border-blue-400/90 rounded-lg flex items-center justify-center pointer-events-none shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]"
+        >
+          <span
+            class="text-blue-100/90 text-xs sm:text-sm font-medium px-2 py-1 rounded bg-slate-950/50"
+            data-i18n="align_label"
+            >Align Target Label Here</span
+          >
+        </div>
+      </div>
+
+      <div
+        class="absolute left-0 right-0 bottom-0 p-3 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent space-y-2"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <p id="statusText" class="text-xs text-slate-300 truncate flex-1"></p>
+          <button
+            id="resumeBtn"
+            type="button"
+            class="text-xs px-2 py-1 rounded border border-slate-600 bg-slate-800/80"
+            data-i18n="resume"
+          >
+            Live
+          </button>
+        </div>
+        <ul id="resultsList" class="max-h-28 overflow-y-auto space-y-1.5"></ul>
+      </div>
+    </main>
+
+    <!-- BOTTOM CONTROL DOCK (Q7) -->
+    <footer
+      class="h-28 shrink-0 border-t border-slate-800 bg-slate-950 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 grid grid-cols-3 items-center gap-2"
+    >
+      <button
+        id="historyBtn"
+        type="button"
+        class="justify-self-start flex flex-col items-center gap-1 text-slate-200"
+      >
+        <span class="text-xl" aria-hidden="true">📜</span>
+        <span class="text-[11px] sm:text-xs" data-i18n="history">History Log</span>
+      </button>
+
+      <button
+        id="shutterBtn"
+        type="button"
+        class="justify-self-center w-16 h-16 rounded-full bg-white border-4 border-blue-500 shadow-lg shadow-blue-500/30 active:scale-95 transition"
+        aria-label="Snap"
+      >
+        <span class="block w-10 h-10 mx-auto rounded-full bg-blue-500"></span>
+      </button>
+
+      <div class="justify-self-end flex flex-col items-stretch gap-1 min-w-[7.5rem]">
+        <label for="currencyConfig" class="text-[10px] text-slate-400 text-right" data-i18n="currency_label"
+          >货币转换</label
+        >
+        <select
+          id="currencyConfig"
+          class="text-xs bg-slate-800 border border-slate-600 rounded-md px-1.5 py-1.5"
+        >
+          <option value="OFF">OFF ❌</option>
+          <option value="CNY">CNY 🇨🇳 ￥</option>
+          <option value="JPY">JPY 🇯🇵 ¥</option>
+          <option value="EUR">EUR 🇪🇺 €</option>
+          <option value="TWD">TWD 🇹🇼 $</option>
+        </select>
+      </div>
+    </footer>
+
+    <!-- Industry mode (Q2 oz/fl oz) — compact, under header on demand via details -->
+    <div class="sr-only">
+      <label for="industryMode">Industry</label>
+      <select id="industryMode">
+        <option value="auto">auto</option>
+        <option value="baking">baking</option>
+        <option value="grocery">grocery</option>
+        <option value="beverage">beverage</option>
+        <option value="apparel">apparel</option>
+        <option value="auto_repair">auto_repair</option>
+      </select>
+    </div>
+
+    <!-- History panel -->
+    <section
+      id="historyPanel"
+      class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur flex flex-col"
+    >
+      <div class="h-14 px-3 flex items-center justify-between border-b border-slate-800">
+        <h2 class="font-semibold" data-i18n="history">History Log</h2>
+        <div class="flex gap-2">
+          <button id="historyClear" type="button" class="text-xs text-rose-300 px-2 py-1" data-i18n="clear">
+            Clear
+          </button>
+          <button id="historyClose" type="button" class="text-sm px-3 py-1 rounded bg-slate-800" data-i18n="close">
+            Close
+          </button>
+        </div>
+      </div>
+      <ul id="historyList" class="flex-1 overflow-y-auto p-3 space-y-3"></ul>
+    </section>
+
+    <!-- Desktop / no-camera fallback -->
+    <details class="fixed bottom-32 left-2 z-30 max-w-xs opacity-90">
+      <summary class="text-[10px] text-slate-500 cursor-pointer">Manual OCR text</summary>
+      <div class="mt-1 p-2 rounded bg-slate-900 border border-slate-700 space-y-1">
+        <textarea
+          id="manualInput"
+          rows="3"
+          class="w-full text-xs bg-slate-800 border border-slate-600 rounded p-1"
+          placeholder="12 lbs / $3.99/lb / 60 mph"
+        ></textarea>
+        <button id="manualAnalyze" type="button" class="text-xs px-2 py-1 rounded bg-blue-600">Analyze</button>
+      </div>
+    </details>
+
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script type="module" src="./js/app.js"></script>
   </body>
 </html>

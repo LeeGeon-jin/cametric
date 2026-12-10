@@ -1,32 +1,34 @@
 # CAMetric
 
-Mobile-first web app that uses the phone camera (client-side OCR via Tesseract.js) to read imperial units on labels / recipes / size tags and convert them to metric. Manual converter included. UI in Simplified Chinese.
+Privacy-first **PWA**: point your phone camera at imperial labels / price tags, OCR on-device (Tesseract.js), overlay metric conversions and optional local-currency **price per 斤**.
+
+Spec: see [`PROMPT_SPEC.md`](./PROMPT_SPEC.md) (from Google AI Mode Q1–Q7).
 
 ## Features
 
-- **Camera scan**: rear-camera preview, capture a frame, OCR, list metric conversions
-- **Units**: weight (lb, oz), length (in, ft, yd, mi), volume (fl oz, cup, tbsp, tsp, pint, quart, gallon), temperature (°F)
-- **Manual converter**: works without camera / offline after assets load
-- **No paid API keys**: OCR runs in the browser
+- Rear-camera preview + focal box + shutter snapshot workflow
+- Offline-capable Workbox service worker (models / CSS / JS cache-first; FX network-first)
+- Units: lb, oz, fl oz, gal, °F, mph/mi, plus recipe volumes; `$X/lb` → target currency / 斤
+- Industry-aware oz vs fl oz disambiguation
+- i18n: zh / en / ja / es (`navigator.language` on first visit)
+- Currency toggle: OFF / CNY / JPY / EUR / TWD (open.er-api.com, daily LocalStorage cache)
+- History in IndexedDB
 
 ## Develop
 
-```bash
-npm install
-npm run dev
-```
-
-Build:
+Static files — no bundler required:
 
 ```bash
-npm run build
-npm run preview
+npm test
+npx serve -l 5173 .
 ```
+
+Open `https://localhost:5173` (camera needs a secure context).
 
 ## Stack
 
-Vite + React + TypeScript + Tesseract.js
+Vanilla HTML5 + Tailwind CDN + Tesseract.js + Workbox
 
 ## License
 
-MIT
+Apache-2.0
