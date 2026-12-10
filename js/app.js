@@ -1,5 +1,5 @@
 /**
- * Main UI orchestrator (PROMPT_SPEC + Q7 layout).
+ * Main UI orchestrator (PROMPT_SPEC + Q7 layout + fix-11).
  */
 
 import { CameraController } from './camera.js'
@@ -7,7 +7,8 @@ import { recognizeImage, mapBoxesToFullFrame } from './ocr-worker.js'
 import {
   analyzeText,
   fetchFxRates,
-  getCachedRate,
+  getCrossRate,
+  sourceCurrency,
 } from './engine.js'
 import {
   addHistoryEntry,
@@ -28,15 +29,10 @@ const state = {
 
 const $ = (id) => document.getElementById(id)
 
-function industryFromSrc(srcConfig) {
-  // US/UK imperial sources; industryMode select overrides when present.
+function industryFromSrc() {
   const industryEl = $('industryMode')
   if (industryEl && industryEl.value) return industryEl.value
   return 'auto'
-}
-
-function sourceCurrency(srcConfig) {
-  return srcConfig === 'UK' ? 'GBP' : 'USD'
 }
 
 async function loadI18n(lang) {
@@ -54,6 +50,13 @@ function t(key, fallback = '') {
   return state.i18n[key] || fallback || key
 }
 
+function localeForLang(code) {
+  if (code === 'zh') return 'zh-CN'
+  if (code === 'zh-TW') return 'zh-TW'
+  if (code === 'fil') return 'fil-PH'
+  return code
+}
+
 function applyI18n() {
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n')
@@ -63,8 +66,13 @@ function applyI18n() {
     const key = el.getAttribute('data-i18n-placeholder')
     if (key) el.setAttribute('placeholder', t(key))
   })
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-aria')
+    if (key) el.setAttribute('aria-label', t(key))
+  })
   const langSelect = $('langSelect')
   if (langSelect) langSelect.value = state.lang
+  showInstallHint()
 }
 
 function setNetworkStatus(online, staleFx = false) {
@@ -122,19 +130,22 @@ function placeDomBubbles(enriched, fullBoxes) {
   const container = $('overlayContainer')
   if (!container) return
   container.innerHTML = ''
-  // Pair by rough text match when possible; otherwise stack near focal box.
   enriched.forEach((hit, i) => {
     const bubble = document.createElement('div')
     bubble.className =
       'pointer-events-none absolute z-20 max-w-[70%] rounded-md bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-xs sm:text-sm font-semibold px-2 py-1 shadow-lg animate-pulse-once'
     bubble.textContent = hit.label || hit.metricLabel || ''
 
-    const word = (fullBoxes || []).find((b) =>
-      hit.raw && b.label && hit.raw.toLowerCase().includes(String(b.label).toLowerCase()),
+    const word = (fullBoxes || []).find(
+      (b) =>
+        hit.raw &&
+        b.label &&
+        hit.raw.toLowerCase().includes(String(b.label).toLowerCase()),
     )
-    if (word) {
-      bubble.style.left = `${word.x0 * 100}%`
-      bubble.style.top = `${Math.max(0, word.y0 * 100 - 6)}%`
+    if (word && camera) {
+      const p = camera.contentNormToElementNorm(word.x0, Math.max(0, word.y0 - 0.04))
+      bubble.style.left = `${p.x * 100}%`
+      bubble.style.top = `${p.y * 100}%`
     } else {
       bubble.style.left = '12%'
       bubble.style.top = `${18 + i * 8}%`
@@ -166,12 +177,16 @@ function engineOptions() {
   const prefs = readPrefs()
   const currencyConfig = $('currencyConfig')?.value || prefs.currencyConfig || 'OFF'
   const srcConfig = $('srcConfig')?.value || prefs.srcConfig || 'US'
+  const src = sourceCurrency(srcConfig)
   return {
     targetCurrency: currencyConfig,
-    industryMode: industryFromSrc(srcConfig),
+    sourceCurrency: src,
+    industryMode: industryFromSrc(),
     fxCache: state.fx,
     exchangeRate:
-      currencyConfig !== 'OFF' ? getCachedRate(currencyConfig, state.fx) : null,
+      currencyConfig !== 'OFF'
+        ? getCrossRate(src, currencyConfig, state.fx)
+        : null,
     includeCurrencyHits: currencyConfig !== 'OFF',
   }
 }
@@ -186,6 +201,7 @@ async function onShutter() {
 
   try {
     const { canvas: crop, full, offset } = camera.snapFocalRegion()
+    if (full) camera.setContentSize(full.width, full.height)
     const frozenUrl = camera.showFrozen(full || crop)
     setStatus(t('ocr_running', 'OCR running…'))
 
@@ -199,10 +215,12 @@ async function onShutter() {
     const opts = engineOptions()
     const results = analyzeText(ocr.text, opts)
 
-    // Overlay word bboxes + conversion labels
     const labelBoxes = results.map((r, idx) => {
-      const word = fullBoxes.find((b) =>
-        r.raw && b.label && r.raw.toLowerCase().includes(String(b.label).toLowerCase()),
+      const word = fullBoxes.find(
+        (b) =>
+          r.raw &&
+          b.label &&
+          r.raw.toLowerCase().includes(String(b.label).toLowerCase()),
       )
       if (word) return { ...word, label: r.label }
       return {
@@ -255,10 +273,11 @@ async function openHistory() {
     list.innerHTML = `<li class="text-slate-400">${t('history_empty', 'No history yet')}</li>`
     return
   }
+  const loc = localeForLang(state.lang)
   for (const row of rows) {
     const li = document.createElement('li')
     li.className = 'rounded-lg border border-slate-700 bg-slate-800/60 p-3 space-y-2'
-    const when = new Date(row.ts).toLocaleString()
+    const when = new Date(row.ts).toLocaleString(loc)
     const summary = (row.results || [])
       .slice(0, 4)
       .map((r) => r.label || r.metricLabel)
@@ -279,21 +298,27 @@ function closeHistory() {
   $('historyPanel')?.classList.add('hidden')
 }
 
+/**
+ * Only langSelect writes lang to prefs.
+ * Auto navigator match is ephemeral — rematch each visit when no manual choice.
+ */
+function resolveStartupLang() {
+  const prefs = readPrefs()
+  if (prefs.lang && SUPPORTED_LANGS.includes(prefs.lang)) {
+    return prefs.lang
+  }
+  const navList =
+    (navigator.languages && navigator.languages.length
+      ? [...navigator.languages]
+      : null) ||
+    (navigator.language ? [navigator.language] : []) ||
+    []
+  return mapNavigatorLanguages(navList)
+}
+
 function bindPrefs() {
   const prefs = readPrefs()
-  // Prefer persisted manual choice; else match navigator.languages; else English.
-  let lang =
-    prefs.lang && SUPPORTED_LANGS.includes(prefs.lang) ? prefs.lang : null
-  if (!lang) {
-    const navList =
-      (navigator.languages && navigator.languages.length
-        ? [...navigator.languages]
-        : null) ||
-      (navigator.language ? [navigator.language] : []) ||
-      []
-    lang = mapNavigatorLanguages(navList)
-    writePrefs({ lang })
-  }
+  const lang = resolveStartupLang()
 
   if ($('srcConfig')) $('srcConfig').value = prefs.srcConfig || 'US'
   if ($('currencyConfig')) $('currencyConfig').value = prefs.currencyConfig || 'OFF'
@@ -321,22 +346,55 @@ function bindPrefs() {
 
 function showInstallHint() {
   const hint = $('installHint')
-  if (!hint) return
+  const text = $('installHintText')
+  if (!hint || !text) return
+  if (readPrefs().installDismissed) {
+    hint.classList.add('hidden')
+    return
+  }
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent)
   const standalone =
     window.matchMedia('(display-mode: standalone)').matches ||
+    // iOS Safari
     navigator.standalone
   if (standalone) {
     hint.classList.add('hidden')
     return
   }
   hint.classList.remove('hidden')
-  hint.textContent = isIos
+  text.textContent = isIos
     ? t(
         'install_ios',
-        "iOS: Safari Share → Add to Home Screen",
+        'iOS: Safari Share → Add to Home Screen',
       )
-    : t('install_android', 'Install CAMetric to your home screen for app-like use')
+    : t(
+        'install_android',
+        'Install CAMetric on your home screen for app-like use',
+      )
+}
+
+function bindDoubleSnap() {
+  const viewport = $('viewport')
+  if (!viewport) return
+  let lastTap = 0
+  viewport.addEventListener('dblclick', (e) => {
+    e.preventDefault()
+    onShutter()
+  })
+  viewport.addEventListener(
+    'touchend',
+    (e) => {
+      const now = Date.now()
+      if (now - lastTap < 350) {
+        e.preventDefault()
+        onShutter()
+        lastTap = 0
+      } else {
+        lastTap = now
+      }
+    },
+    { passive: false },
+  )
 }
 
 async function init() {
@@ -370,7 +428,13 @@ async function init() {
   })
 
   const ok = await camera.start()
-  if (ok) setStatus(t('camera_ready', 'Align label in the box, then snap'))
+  if (ok) {
+    camera.setContentSize(
+      $('videoFeed')?.videoWidth || 1280,
+      $('videoFeed')?.videoHeight || 720,
+    )
+    setStatus(t('camera_ready', 'Align label in the box, then snap'))
+  }
 
   $('shutterBtn')?.addEventListener('click', onShutter)
   $('historyBtn')?.addEventListener('click', openHistory)
@@ -385,8 +449,11 @@ async function init() {
     camera.resumeLive()
     setStatus(t('camera_ready', 'Align label in the box, then snap'))
   })
+  $('installDismiss')?.addEventListener('click', () => {
+    writePrefs({ installDismissed: true })
+    $('installHint')?.classList.add('hidden')
+  })
 
-  // Manual text fallback for desktop testing
   $('manualAnalyze')?.addEventListener('click', () => {
     const text = $('manualInput')?.value || ''
     const results = analyzeText(text, engineOptions())
@@ -394,6 +461,7 @@ async function init() {
     placeDomBubbles(results, [])
   })
 
+  bindDoubleSnap()
   showInstallHint()
   await refreshFx()
 

@@ -114,10 +114,11 @@ export async function clearHistory() {
 
 export function defaultPrefs() {
   return {
-    lang: null,
+    lang: null, // null = no manual choice; rematch navigator each visit
     currencyConfig: 'OFF',
     srcConfig: 'US',
     industryMode: 'auto',
+    installDismissed: false,
   }
 }
 

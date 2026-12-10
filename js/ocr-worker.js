@@ -1,5 +1,5 @@
 /**
- * Tesseract.js OCR wrapper — prefers focal-box crops; offline langPath assets/models.
+ * Tesseract.js OCR wrapper — local vendor build (offline); prefers focal-box crops.
  */
 
 let workerPromise = null
@@ -15,13 +15,16 @@ export async function getOcrWorker(onProgress) {
     const { createWorker } = window.Tesseract
     const worker = await createWorker('eng', 1, {
       langPath: resolveAsset('assets/models'),
+      workerPath: resolveAsset('vendor/tesseract/worker.min.js'),
+      corePath: resolveAsset('vendor/tesseract'),
+      workerBlobURL: false,
       logger: (m) => {
         if (typeof onProgress === 'function') onProgress(m)
       },
     })
     await worker.setParameters({
       tessedit_char_whitelist:
-        "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ$°./-#'\"%() ",
+        "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ$£°./-#'\"%() ",
       preserve_interword_spaces: '1',
     })
     return worker
