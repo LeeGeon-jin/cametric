@@ -49,11 +49,11 @@
   "apparel_cn": "CN",
   "net_label": "Verkko",
   "frozen_alt": "Jäädytetty kuva",
-  "src_ca": "🇨🇦 CA (US liquid / CAD)",
+  "src_ca": "🇨🇦 CA (brittiläinen neste / CAD)",
   "fx_time_ok": "FX {d} · {s}",
   "fx_time_stale": "FX {d} · {s} (stale)",
-  "src_auto": "🌐 Auto region",
-  "industry_weather": "Weather",
-  "industry_gas": "Gas / fuel",
-  "fx_unavailable": "{code} unavailable"
+  "src_auto": "🌐 Automaattinen alue",
+  "industry_weather": "Sää",
+  "industry_gas": "Polttoaine",
+  "fx_unavailable": "{code} ei saatavilla"
 }

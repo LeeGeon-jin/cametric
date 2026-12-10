@@ -49,11 +49,11 @@
   "apparel_cn": "CN",
   "net_label": "Hálózat",
   "frozen_alt": "Befagyasztott felvétel",
-  "src_ca": "🇨🇦 CA (US liquid / CAD)",
+  "src_ca": "🇨🇦 CA (birodalmi folyadék / CAD)",
   "fx_time_ok": "FX {d} · {s}",
   "fx_time_stale": "FX {d} · {s} (stale)",
-  "src_auto": "🌐 Auto region",
-  "industry_weather": "Weather",
-  "industry_gas": "Gas / fuel",
-  "fx_unavailable": "{code} unavailable"
+  "src_auto": "🌐 Automatikus régió",
+  "industry_weather": "Időjárás",
+  "industry_gas": "Üzemanyag",
+  "fx_unavailable": "{code} nem elérhető"
 }

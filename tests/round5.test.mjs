@@ -197,19 +197,22 @@ test('r5-A7: FX fallbacks + status wiring (R6: daily cache supersedes 60s timer)
   assert.ok(!app.includes('startFxTimer'))
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
   assert.ok(/frankfurter|open\.er-api|FX/i.test(readme))
-  assert.ok(/paid|Open Exchange|exchangerate-api|currencyapi/i.test(readme))
+  // R7: paid FX option line removed from README
+  assert.ok(!/Fixer\.io|currencyapi\.com paid/i.test(readme))
 })
 
 test('r5-B: US/UK/CA presets + gallon ambiguity', () => {
   assert.deepEqual(REGION_PRESETS.US.currency, 'USD')
   assert.equal(REGION_PRESETS.UK.gallon, 'UK')
-  assert.equal(REGION_PRESETS.CA.gallon, 'US')
+  // R7: CA uses imperial liquid (pint/mpg/gal) + CAD
+  assert.equal(REGION_PRESETS.CA.gallon, 'UK')
   assert.equal(REGION_PRESETS.CA.currency, 'CAD')
   assert.equal(regionPreset('CA').label, 'CA')
   assert.equal(gallonLitres('US'), GAL_L_US)
   assert.equal(gallonLitres('UK'), GAL_L_UK)
-  assert.equal(gallonLitres('CA'), GAL_L_US)
+  assert.equal(gallonLitres('CA'), GAL_L_UK)
   assert.ok(pintLitres('UK') > pintLitres('US'))
+  assert.equal(pintLitres('CA'), pintLitres('UK'))
   assert.ok(flOzMl('US') > flOzMl('UK'))
 
   const usGal = convertUnit(1, 'gal', { srcConfig: 'US' })
@@ -217,7 +220,7 @@ test('r5-B: US/UK/CA presets + gallon ambiguity', () => {
   const caGal = convertUnit(1, 'gal', { srcConfig: 'CA' })
   assert.ok(Math.abs(usGal.value - GAL_L_US) < 1e-9)
   assert.ok(Math.abs(ukGal.value - GAL_L_UK) < 1e-9)
-  assert.ok(Math.abs(caGal.value - GAL_L_US) < 1e-9)
+  assert.ok(Math.abs(caGal.value - GAL_L_UK) < 1e-9)
 
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
   assert.ok(html.includes('value="CA"'))

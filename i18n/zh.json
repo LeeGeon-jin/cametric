@@ -49,11 +49,11 @@
   "apparel_cn": "国标",
   "net_label": "网络",
   "frozen_alt": "冻结画面",
-  "src_ca": "🇨🇦 所在地：加拿大（美制液体/CAD）",
+  "src_ca": "🇨🇦 CA（英制液体 / CAD）",
   "fx_time_ok": "汇率 {d} · {s}",
   "fx_time_stale": "汇率 {d} · {s}（缓存）",
   "src_auto": "🌐 自动地区",
   "industry_weather": "天气",
-  "industry_gas": "加油 / 燃油",
+  "industry_gas": "加油/燃油",
   "fx_unavailable": "{code} 不可用"
 }

@@ -49,11 +49,11 @@
   "apparel_cn": "CN",
   "net_label": "네트워크",
   "frozen_alt": "고정 캡처",
-  "src_ca": "🇨🇦 캐나다 (미국 액체/CAD)",
+  "src_ca": "🇨🇦 CA (임페리얼 액체 / CAD)",
   "fx_time_ok": "FX {d} · {s}",
   "fx_time_stale": "FX {d} · {s} (stale)",
   "src_auto": "🌐 지역 자동",
   "industry_weather": "날씨",
-  "industry_gas": "주유 / 연료",
+  "industry_gas": "연료",
   "fx_unavailable": "{code} 사용 불가"
 }

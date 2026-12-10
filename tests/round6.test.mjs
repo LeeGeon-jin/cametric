@@ -131,7 +131,10 @@ test('r6-C: region+scene presets; auto region priority; weather/gas pools', () =
   assert.ok(weatherHits.some((h) => h.unit === 'mph' || /km\/h/.test(h.label)))
 
   const bareDeg = detectUnits('Outside 68° today')
-  assert.ok(bareDeg.some((h) => h.unit === 'fahrenheit' && h.value === 68))
+  // R7: bare ° is temp_bare; region resolves F (US) vs C (UK/CA) at enrich time
+  assert.ok(bareDeg.some((h) => (h.unit === 'temp_bare' || h.unit === 'fahrenheit') && h.value === 68))
+  const usBare = enrichHit(bareDeg.find((h) => h.value === 68), { srcConfig: 'US' })
+  assert.match(usBare.label, /°C/)
 
   const gasHits = analyzeText('Pump 3.459 /gal', {
     industryMode: 'gas',
