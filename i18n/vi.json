@@ -48,5 +48,8 @@
   "apparel_eu_cn": "EU/CN",
   "apparel_cn": "CN",
   "net_label": "Mạng",
-  "frozen_alt": "Khung hình đóng băng"
+  "frozen_alt": "Khung hình đóng băng",
+  "src_ca": "🇨🇦 CA (US liquid / CAD)",
+  "fx_time_ok": "FX {t}",
+  "fx_time_stale": "FX {t} (stale)"
 }

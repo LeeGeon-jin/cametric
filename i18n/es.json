@@ -48,5 +48,8 @@
   "apparel_eu_cn": "EU/CN",
   "apparel_cn": "CN",
   "net_label": "Red",
-  "frozen_alt": "Captura congelada"
+  "frozen_alt": "Captura congelada",
+  "src_ca": "🇨🇦 CA (líquido US / CAD)",
+  "fx_time_ok": "FX {t}",
+  "fx_time_stale": "FX {t} (stale)"
 }

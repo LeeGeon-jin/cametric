@@ -16,20 +16,44 @@ export const YD_M = 0.9144
 export const CUP_L = 0.2365882365
 export const TBSP_L = 0.01478676478125
 export const TSP_L = 0.00492892159375
-export const PINT_L = 0.473176473
-export const QUART_L = 0.946352946
+export const PINT_L_US = 0.473176473
+export const QUART_L_US = 0.946352946
+/** @deprecated US pint alias */
+export const PINT_L = PINT_L_US
+/** @deprecated US quart alias */
+export const QUART_L = QUART_L_US
+export const PINT_L_UK = 0.56826125
+export const QUART_L_UK = 1.1365225
+export const FL_OZ_ML_UK = 28.4130625
+export const STONE_KG = 6.35029318
+export const SHORT_TON_KG = 907.18474
+export const LONG_TON_KG = 1016.0469088
+export const ACRE_M2 = 4046.8564224
+export const SQFT_M2 = 0.09290304
+export const PSI_KPA = 6.894757293
+export const HP_KW = 0.745699872
+export const KN_KMH = 1.852
 
 const FX_CACHE_KEY = 'cametric.fx.usd.v1'
 export const FX_API_URL = 'https://open.er-api.com/v6/latest/USD'
+/** Free no-key FX fallbacks (A7). Paid options documented in README. */
+export const FX_API_FALLBACKS = [
+  FX_API_URL,
+  'https://api.frankfurter.app/latest?from=USD',
+]
+
+export const FX_STALE_MS = 60_000
 
 export const CURRENCY_SYMBOLS = {
   OFF: '',
   CNY: '￥',
   JPY: '¥',
   EUR: '€',
-  TWD: '$',
+  TWD: 'NT$',
   USD: '$',
   GBP: '£',
+  CAD: 'CA$',
+  AUD: 'A$',
 }
 
 /** US men's shoe → EU / CN (no US+33 hack). */
@@ -110,15 +134,72 @@ export function formatNumber(n, digits) {
   return n.toFixed(d).replace(/\.?0+$/, '')
 }
 
+const UNICODE_FRAC = {
+  '½': 0.5,
+  '⅓': 1 / 3,
+  '⅔': 2 / 3,
+  '¼': 0.25,
+  '¾': 0.75,
+  '⅛': 0.125,
+  '⅜': 0.375,
+  '⅝': 0.625,
+  '⅞': 0.875,
+}
+
+/** Parse decimals, thousands separators, unicode/ascii fractions, mixed numbers. */
 export function parseNumber(raw) {
   if (raw == null) return null
-  const normalized = String(raw).replace(/,/g, '')
-  const n = Number.parseFloat(normalized)
+  let s = String(raw).trim()
+  if (!s) return null
+  for (const [ch, val] of Object.entries(UNICODE_FRAC)) {
+    if (s === ch) return val
+    s = s.replace(new RegExp(ch, 'g'), ` ${val} `)
+  }
+  s = s.replace(/,/g, '').replace(/\s+/g, ' ').trim()
+  // mixed: 1 1/2 or 1-1/2
+  let m = s.match(/^(-?\d+)(?:\s+|-)(\d+)\s*\/\s*(\d+)$/)
+  if (m) {
+    const whole = Number(m[1])
+    const num = Number(m[2])
+    const den = Number(m[3])
+    if (den) return whole + (Math.sign(whole) || 1) * (num / den)
+  }
+  m = s.match(/^(-?\d+)\s*\/\s*(\d+)$/)
+  if (m) {
+    const den = Number(m[2])
+    if (den) return Number(m[1]) / den
+  }
+  // range midpoint: 10-12
+  m = s.match(/^(-?\d+(?:\.\d+)?)\s*[-–—]\s*(-?\d+(?:\.\d+)?)$/)
+  if (m) {
+    const a = Number(m[1])
+    const b = Number(m[2])
+    if (Number.isFinite(a) && Number.isFinite(b)) return (a + b) / 2
+  }
+  const n = Number.parseFloat(s)
   return Number.isFinite(n) ? n : null
 }
 
 export function sourceCurrency(srcConfig) {
-  return srcConfig === 'UK' ? 'GBP' : 'USD'
+  const c = String(srcConfig || 'US').toUpperCase()
+  if (c === 'UK' || c === 'GB' || c === 'GBP') return 'GBP'
+  if (c === 'CA' || c === 'CAD') return 'CAD'
+  if (c === 'AU' || c === 'AUD') return 'AUD'
+  return 'USD'
+}
+
+/** Region presets: US (US gal/fl oz), UK (imperial), CA (US liquid + CAD). */
+export const REGION_PRESETS = {
+  US: { gallon: 'US', pint: 'US', flOz: 'US', currency: 'USD', label: 'US' },
+  UK: { gallon: 'UK', pint: 'UK', flOz: 'UK', currency: 'GBP', label: 'UK' },
+  CA: { gallon: 'US', pint: 'US', flOz: 'US', currency: 'CAD', label: 'CA' },
+}
+
+export function regionPreset(srcConfig) {
+  const c = String(srcConfig || 'US').toUpperCase()
+  if (c === 'UK' || c === 'GB' || c === 'GBP' || c === 'IMP') return REGION_PRESETS.UK
+  if (c === 'CA' || c === 'CAD') return REGION_PRESETS.CA
+  return REGION_PRESETS.US
 }
 
 function nearestTable(table, size) {
@@ -184,9 +265,23 @@ export function dressLabel(strings, cn, band) {
 }
 
 export function gallonLitres(srcConfigOrCode) {
-  const c = String(srcConfigOrCode || 'US').toUpperCase()
-  if (c === 'UK' || c === 'GBP' || c === 'IMP') return GAL_L_UK
-  return GAL_L_US
+  const preset = regionPreset(srcConfigOrCode)
+  return preset.gallon === 'UK' ? GAL_L_UK : GAL_L_US
+}
+
+export function pintLitres(srcConfigOrCode) {
+  const preset = regionPreset(srcConfigOrCode)
+  return preset.pint === 'UK' ? PINT_L_UK : PINT_L_US
+}
+
+export function quartLitres(srcConfigOrCode) {
+  const preset = regionPreset(srcConfigOrCode)
+  return preset.pint === 'UK' ? QUART_L_UK : QUART_L_US
+}
+
+export function flOzMl(srcConfigOrCode) {
+  const preset = regionPreset(srcConfigOrCode)
+  return preset.flOz === 'UK' ? FL_OZ_ML_UK : FL_OZ_ML
 }
 
 export function convertUnit(rawValue, unitType, options = {}) {
@@ -229,14 +324,18 @@ export function convertUnit(rawValue, unitType, options = {}) {
     case 'fl_oz':
     case 'floz':
     case 'fl oz': {
-      const ml = value * FL_OZ_ML
+      const factor = options.flOzMl != null ? options.flOzMl : flOzMl(options.srcConfig || 'US')
+      const ml = value * factor
       if (Math.abs(ml) >= 1000) return make(ml / 1000, 'L', { category: 'volume', ml })
       return make(ml, 'ml', { category: 'volume', ml })
     }
     case 'gal':
     case 'gallon':
     case 'gallons': {
-      const factor = options.gallonLitres != null ? options.gallonLitres : GAL_L_US
+      const factor =
+        options.gallonLitres != null
+          ? options.gallonLitres
+          : gallonLitres(options.srcConfig || 'US')
       const L = value * factor
       return make(L, 'L', { category: 'volume', liters: L, gallonLitres: factor })
     }
@@ -261,17 +360,59 @@ export function convertUnit(rawValue, unitType, options = {}) {
     }
     case 'pint':
     case 'pints': {
-      const L = value * PINT_L
+      const L = value * (options.pintLitres != null ? options.pintLitres : pintLitres(options.srcConfig || 'US'))
       return Math.abs(L) >= 1
         ? make(L, 'L', { category: 'volume' })
         : make(L * 1000, 'ml', { category: 'volume' })
     }
     case 'quart':
     case 'quarts': {
-      const L = value * QUART_L
+      const L = value * (options.quartLitres != null ? options.quartLitres : quartLitres(options.srcConfig || 'US'))
       return Math.abs(L) >= 1
         ? make(L, 'L', { category: 'volume' })
         : make(L * 1000, 'ml', { category: 'volume' })
+    }
+    case 'stone':
+    case 'st': {
+      const kg = value * STONE_KG
+      return make(kg, 'kg', { category: 'weight', kg })
+    }
+    case 'short_ton':
+    case 'ton':
+    case 'tons': {
+      const kg = value * SHORT_TON_KG
+      return make(kg / 1000, 't', { category: 'weight', kg })
+    }
+    case 'long_ton': {
+      const kg = value * LONG_TON_KG
+      return make(kg / 1000, 't', { category: 'weight', kg })
+    }
+    case 'sq_ft':
+    case 'sqft': {
+      const m2 = value * SQFT_M2
+      return make(m2, 'm²', { category: 'area' })
+    }
+    case 'acre':
+    case 'acres': {
+      const m2 = value * ACRE_M2
+      return make(m2 / 10000, 'ha', { category: 'area', m2 })
+    }
+    case 'psi': {
+      return make(value * PSI_KPA, 'kPa', { category: 'pressure' })
+    }
+    case 'mpg': {
+      // US mpg → L/100km
+      if (value === 0) return make(0, 'L/100km', { category: 'economy' })
+      const l100 = 235.214583 / value
+      return make(l100, 'L/100km', { category: 'economy' })
+    }
+    case 'hp': {
+      return make(value * HP_KW, 'kW', { category: 'power' })
+    }
+    case 'kn':
+    case 'knot':
+    case 'knots': {
+      return make(value * KN_KMH, 'km/h', { category: 'speed' })
     }
     case 'fahrenheit':
     case 'f':
@@ -339,53 +480,118 @@ export const DETECTION_RULES = [
     regex: /(\d+)['\u2019\u2032]\s*(\d+(?:\.\d+)?)["\u201D\u2033]?/g,
     multi: true,
   },
-  // Price per weight / volume — USD + GBP
+  // Bare inches: 12"
+  {
+    kind: 'unit',
+    unit: 'in',
+    regex: /(?<![\d'\u2019\u2032])(\d+(?:\.\d+)?)["\u201D\u2033](?!\d)/g,
+  },
+  // Price per weight / volume — multi-currency
   {
     kind: 'price_per_weight',
     unit: 'lb',
     sourceHint: 'USD',
     regex:
-      /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
+      /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?|\d+\/\d+)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
   },
   {
     kind: 'price_per_weight',
     unit: 'lb',
     sourceHint: 'GBP',
     regex:
-      /(?:GBP\s*|£\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
+      /(?:GBP\s*|£\s*)(\d+(?:,\d{3})*(?:\.\d+)?|\d+\/\d+)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
+  },
+  {
+    kind: 'price_per_weight',
+    unit: 'lb',
+    sourceHint: 'CAD',
+    regex:
+      /(?:CAD\s*|CA\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
+  },
+  {
+    kind: 'price_per_weight',
+    unit: 'lb',
+    sourceHint: 'AUD',
+    regex:
+      /(?:AUD\s*|A\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
   },
   {
     kind: 'price_per_weight',
     unit: 'oz',
     sourceHint: 'USD',
     regex:
-      /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:ozs?\.?|ounces?)\b/gi,
+      /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:ozs?\.?|ounces?)\b/gi,
   },
   {
     kind: 'price_per_volume',
     unit: 'gal',
     sourceHint: 'USD',
     regex:
-      /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:gals?\.?|gallons?)\b/gi,
+      /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:gals?\.?|gallons?)\b/gi,
   },
   {
     kind: 'price_per_volume',
     unit: 'gal',
     sourceHint: 'GBP',
     regex:
-      /(?:GBP\s*|£\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:gals?\.?|gallons?)\b/gi,
+      /(?:GBP\s*|£\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:gals?\.?|gallons?)\b/gi,
+  },
+  {
+    kind: 'price_per_volume',
+    unit: 'pint',
+    sourceHint: 'USD',
+    regex:
+      /(?:(?:USD|US\$|GBP)\s*|[£$]\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:pints?|pts?\.?)\b/gi,
+  },
+  {
+    kind: 'price_per_volume',
+    unit: 'quart',
+    sourceHint: 'USD',
+    regex:
+      /(?:(?:USD|US\$|GBP)\s*|[£$]\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:quarts?|qts?\.?)\b/gi,
+  },
+  {
+    kind: 'price_per_volume',
+    unit: 'fl_oz',
+    sourceHint: 'USD',
+    regex:
+      /(?:(?:USD|US\$|GBP)\s*|[£$]\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:fl\.?\s*ozs?\.?|fluid\s*ounces?|flozs?)\b/gi,
+  },
+  {
+    kind: 'currency',
+    unit: 'EUR',
+    sourceHint: 'EUR',
+    regex: /(?:€\s*|EUR\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
+  },
+  {
+    kind: 'currency',
+    unit: 'JPY',
+    sourceHint: 'JPY',
+    regex: /(?:¥\s*|JPY\s*|円\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
+  },
+  {
+    kind: 'currency',
+    unit: 'CAD',
+    sourceHint: 'CAD',
+    regex: /(?:CA\$\s*|CAD\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
+  },
+  {
+    kind: 'currency',
+    unit: 'AUD',
+    sourceHint: 'AUD',
+    regex: /(?:A\$\s*|AUD\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'currency',
     unit: 'GBP',
     sourceHint: 'GBP',
-    regex: /(?:GBP\s*|£\s*)(\d+(?:\.\d+)?)\b/gi,
+    regex: /(?:GBP\s*|£\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'currency',
     unit: 'USD',
     sourceHint: 'USD',
-    regex: /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:\.\d+)?)\b/gi,
+    regex: /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'unit',
@@ -405,9 +611,54 @@ export const DETECTION_RULES = [
   },
   {
     kind: 'unit',
+    unit: 'mpg',
+    regex: /(-?\d+(?:\.\d+)?)\s*(?:mpg|mi\/gal|miles?\s*per\s*gallons?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'kn',
+    regex: /(-?\d+(?:\.\d+)?)\s*(?:knots?|kn\.?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'psi',
+    regex: /(-?\d+(?:\.\d+)?)\s*(?:psi|lb\/in²|pounds?\s*per\s*square\s*inch(?:es)?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'hp',
+    regex: /(-?\d+(?:\.\d+)?)\s*(?:hp|bhp|horsepower)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'sq_ft',
+    regex: /(-?\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:sq\.?\s*fts?\.?|square\s*feet|ft²|ft2)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'acre',
+    regex: /(-?\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:acres?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'stone',
+    regex: /(-?\d+(?:\.\d+)?)\s*(?:stones?|st\.?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'long_ton',
+    regex: /(-?\d+(?:\.\d+)?)\s*(?:long\s*tons?|UK\s*tons?|imperial\s*tons?)\b/gi,
+  },
+  {
+    kind: 'unit',
+    unit: 'short_ton',
+    regex: /(-?\d+(?:\.\d+)?)\s*(?:short\s*tons?|US\s*tons?|tons?)\b/gi,
+  },
+  {
+    kind: 'unit',
     unit: 'fl_oz',
     regex:
-      /(-?\d+(?:\.\d+)?)\s*(?:fl\.?\s*ozs?\.?|fluid\s*ounces?|flozs?)\b/gi,
+      /(-?\d+(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|[\u00bc-\u00be\u2150-\u215e])\s*(?:fl\.?\s*ozs?\.?|fluid\s*ounces?|flozs?)\b/gi,
   },
   {
     kind: 'unit',
@@ -427,27 +678,27 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'cup',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:cups?)\b/gi,
+    regex: /(-?\d+(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|[\u00bc-\u00be])\s*(?:cups?)\b/gi,
   },
   {
     kind: 'unit',
     unit: 'tbsp',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:tbsps?\.?|tablespoons?)\b/gi,
+    regex: /(-?\d+(?:\.\d+)?|\d+\/\d+|[\u00bc-\u00be])\s*(?:tbsps?\.?|tablespoons?)\b/gi,
   },
   {
     kind: 'unit',
     unit: 'tsp',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:tsps?\.?|teaspoons?)\b/gi,
+    regex: /(-?\d+(?:\.\d+)?|\d+\/\d+|[\u00bc-\u00be])\s*(?:tsps?\.?|teaspoons?)\b/gi,
   },
   {
     kind: 'unit',
     unit: 'lb',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:lbs?\.?|pounds?)\b/gi,
+    regex: /(-?\d+(?:,\d{3})*(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|[\u00bc-\u00be])\s*(?:lbs?\.?|pounds?)\b/gi,
   },
   {
     kind: 'unit',
     unit: 'oz',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:ozs?\.?|ounces?)\b/gi,
+    regex: /(-?\d+(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|[\u00bc-\u00be])\s*(?:ozs?\.?|ounces?)\b/gi,
   },
   {
     kind: 'unit',
@@ -486,7 +737,6 @@ export const DETECTION_RULES = [
     unit: 'uk_shoe',
     regex: /\bUK\s*(?:Size\s*)?(\d+(?:\.\d+)?)\b/gi,
   },
-  // Q3: bare "US 8" → shoe EU/CN 39 (women's table), not clothing
   {
     kind: 'apparel',
     unit: 'us_shoe',
@@ -509,10 +759,10 @@ export const INDUSTRY_POOLS = {
   auto: null,
   baking: new Set([
     'oz', 'fl_oz', 'lb', 'cup', 'tbsp', 'tsp', 'pint', 'quart', 'gal', 'fahrenheit',
-    'price_per_weight', 'price_per_volume', 'currency',
+    'stone', 'price_per_weight', 'price_per_volume', 'currency',
   ]),
   grocery: new Set([
-    'oz', 'fl_oz', 'lb', 'gal', 'pint', 'quart',
+    'oz', 'fl_oz', 'lb', 'gal', 'pint', 'quart', 'stone', 'short_ton',
     'price_per_weight', 'price_per_volume', 'currency',
   ]),
   beverage: new Set([
@@ -523,7 +773,8 @@ export const INDUSTRY_POOLS = {
     'us_shoe', 'us_shoe_m', 'us_shoe_w', 'uk_shoe', 'us_dress', 'apparel',
   ]),
   auto_repair: new Set([
-    'oz', 'ft', 'in', 'yd', 'mi', 'mph', 'fahrenheit', 'height_in',
+    'oz', 'ft', 'in', 'yd', 'mi', 'mph', 'mpg', 'fahrenheit', 'height_in',
+    'psi', 'hp', 'kn', 'sq_ft', 'acre',
   ]),
 }
 
@@ -693,33 +944,67 @@ export function getCrossRate(sourceCurrencyCode, targetCurrency, cache = null) {
   return t / s
 }
 
-export async function fetchFxRates({ force = false } = {}) {
+function normalizeFxPayload(data, sourceUrl) {
+  // open.er-api.com: { base_code, rates }
+  // frankfurter: { base, rates }
+  const rates = data?.rates
+  if (!rates || typeof rates !== 'object') return null
+  const base = data.base_code || data.base || 'USD'
+  let usdRates = { ...rates, [base]: rates[base] ?? 1 }
+  if (base !== 'USD') {
+    const basePerUsd = rates.USD
+    if (basePerUsd == null || !basePerUsd) return null
+    // rates are BASE→X; convert to USD→X
+    usdRates = { USD: 1 }
+    for (const [code, v] of Object.entries(rates)) {
+      if (code === 'USD') continue
+      usdRates[code] = v / basePerUsd
+    }
+  }
+  return {
+    dateKey: utcDateKey(),
+    fetchedAt: Date.now(),
+    base: 'USD',
+    rates: usdRates,
+    sourceUrl,
+  }
+}
+
+export function fxIsFresh(entry, now = Date.now(), maxAgeMs = FX_STALE_MS) {
+  if (!entry?.rates) return false
+  const t = entry.fetchedAt || 0
+  return now - t < maxAgeMs
+}
+
+export async function fetchFxRates({ force = false, maxAgeMs = FX_STALE_MS } = {}) {
   const cached = typeof localStorage !== 'undefined' ? readFxCache() : null
-  if (!force && cached && cached.dateKey === utcDateKey() && cached.rates) {
+  if (!force && cached?.rates && fxIsFresh(cached, Date.now(), maxAgeMs)) {
     return { ...cached, source: 'cache', stale: false }
   }
 
-  // Single canonical URL (deduped — no duplicate er-api entries).
-  const urls = [FX_API_URL]
+  const urls = [...new Set(FX_API_FALLBACKS)]
   let lastError
   for (const url of urls) {
     try {
       const res = await fetch(url, { cache: 'no-store' })
       if (!res.ok) throw new Error(`FX HTTP ${res.status}`)
       const data = await res.json()
-      if (!data?.rates) throw new Error('FX payload missing rates')
+      const normalized = normalizeFxPayload(data, url)
+      if (!normalized) throw new Error('FX payload missing rates')
       if (typeof localStorage !== 'undefined') {
-        const entry = writeFxCache(data)
-        return { ...entry, source: 'network', stale: false }
+        const entry = writeFxCache({
+          base_code: 'USD',
+          rates: normalized.rates,
+        })
+        return {
+          ...entry,
+          fetchedAt: normalized.fetchedAt,
+          source: 'network',
+          stale: false,
+          sourceUrl: url,
+        }
       }
-      return {
-        dateKey: utcDateKey(),
-        fetchedAt: Date.now(),
-        base: data.base_code || 'USD',
-        rates: data.rates,
-        source: 'network',
-        stale: false,
-      }
+      return { ...normalized, source: 'network', stale: false }
     } catch (err) {
       lastError = err
     }
@@ -741,8 +1026,18 @@ export function pricePerKgFromOz(pricePerOz, exchangeRate = 1) {
   return (Number(pricePerOz) / kgPerOz) * Number(exchangeRate || 1)
 }
 
-export function pricePerLitre(currentPrice, exchangeRate, gallonFactor = GAL_L_US) {
-  return (Number(currentPrice) / gallonFactor) * exchangeRate
+export function pricePerLitre(currentPrice, exchangeRate, litreFactor = GAL_L_US) {
+  return (Number(currentPrice) / litreFactor) * Number(exchangeRate || 1)
+}
+
+/** Resolve litres-per-unit for price_per_volume. */
+export function volumeLitresFactor(unit, srcConfig = 'US') {
+  const u = String(unit || '').toLowerCase()
+  if (u === 'gal') return gallonLitres(srcConfig)
+  if (u === 'pint' || u === 'pt') return pintLitres(srcConfig)
+  if (u === 'quart' || u === 'qt') return quartLitres(srcConfig)
+  if (u === 'fl_oz' || u === 'floz') return flOzMl(srcConfig) / 1000
+  return null
 }
 
 /**
@@ -778,12 +1073,14 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
     return dressLabel(strings, dress.cn, dress.band)
   }
 
+  const srcCfg = options.srcConfig || options.sourceCurrency || 'US'
   const galFactor =
-    options.gallonLitres != null
-      ? options.gallonLitres
-      : gallonLitres(options.srcConfig || options.sourceCurrency || 'US')
+    options.gallonLitres != null ? options.gallonLitres : gallonLitres(srcCfg)
   const metricValue = convertUnit(rawValue, unit === 'height_in' ? 'height_in' : unit, {
     gallonLitres: galFactor,
+    srcConfig: srcCfg,
+    pintLitres: options.pintLitres,
+    quartLitres: options.quartLitres,
   })
   let resultText = `${metricValue.toFixed(2)} ${metricValue.unit}`
 
@@ -826,10 +1123,14 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
  * Explicit $ / £ / USD / GBP in the hit override srcConfig region FX base.
  */
 export function fxBaseFromHit(hit, fallbackSource = 'USD') {
-  if (hit?.sourceHint === 'GBP' || hit?.sourceHint === 'USD') return hit.sourceHint
-  if (hit?.unit === 'GBP' || hit?.unit === 'USD') return hit.unit
+  const hint = hit?.sourceHint || hit?.unit
+  if (hint && CURRENCY_SYMBOLS[hint] != null && hint !== 'OFF') return hint
   const raw = String(hit?.raw || '')
+  if (/CA\$|CAD/i.test(raw)) return 'CAD'
+  if (/A\$|AUD/i.test(raw)) return 'AUD'
   if (/£|GBP/i.test(raw)) return 'GBP'
+  if (/€|EUR/i.test(raw)) return 'EUR'
+  if (/¥|JPY|円/.test(raw)) return 'JPY'
   if (/\$|USD|US\$/i.test(raw)) return 'USD'
   return fallbackSource || 'USD'
 }
@@ -885,15 +1186,23 @@ export function enrichHit(hit, options = {}) {
     }
   }
 
-  if (hit.kind === 'price_per_volume' && hit.unit === 'gal') {
-    const rate = resolveHitRate(hit, options)
-    if (targetCurrency === 'OFF' || rate == null) {
-      const label = `${formatNumber(galFactor)} L/gal`
-      return { ...hit, unitResolved: 'gal', label, metricLabel: label }
+  if (hit.kind === 'price_per_volume') {
+    const srcCfg = options.srcConfig || options.sourceCurrency || 'US'
+    const litres =
+      volumeLitresFactor(hit.unit, srcCfg) ||
+      (hit.unit === 'gal' ? galFactor : null)
+    if (litres != null) {
+      const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD')
+      const rate = resolveHitRate(hit, options)
+      if (targetCurrency === 'OFF' || rate == null) {
+        const ppl = pricePerLitre(hit.value, 1, litres)
+        const label = `${getCurrencySymbol(src)}${ppl.toFixed(2)}/${litreLabel(strings)}`
+        return { ...hit, unitResolved: hit.unit, label, metricLabel: label }
+      }
+      const ppl = pricePerLitre(hit.value, rate, litres)
+      const label = `${sym}${ppl.toFixed(2)}/${litreLabel(strings)}`
+      return { ...hit, unitResolved: hit.unit, label, metricLabel: label }
     }
-    const ppl = pricePerLitre(hit.value, rate, galFactor)
-    const label = `${sym}${ppl.toFixed(2)}/${litreLabel(strings)}`
-    return { ...hit, unitResolved: 'gal', label, metricLabel: label }
   }
 
   // Only currency symbol/code amounts get FX — never mph/speed/etc.
@@ -949,13 +1258,97 @@ export function enrichHit(hit, options = {}) {
   }
 }
 
+/**
+ * Infer unit price from nearby pack price + size (e.g. "$5.99 16 oz").
+ */
+export function synthesizePackUnitPrices(hits, text = '') {
+  const out = []
+  const currencies = hits.filter((h) => h.kind === 'currency')
+  const sizes = hits.filter(
+    (h) =>
+      h.kind === 'unit' &&
+      ['lb', 'oz', 'gal', 'pint', 'quart', 'fl_oz'].includes(h.unit),
+  )
+  for (const size of sizes) {
+    const money = currencies.find(
+      (c) => Math.abs((c.start || 0) - (size.start || 0)) < 40,
+    )
+    if (!money) continue
+    // Skip if an explicit price_per_* already covers this span
+    if (
+      hits.some(
+        (h) =>
+          (h.kind === 'price_per_weight' || h.kind === 'price_per_volume') &&
+          overlap(h.start, h.end, Math.min(money.start, size.start), Math.max(money.end, size.end)),
+      )
+    ) {
+      continue
+    }
+    const perUnit = money.value / size.value
+    const isVol = ['gal', 'pint', 'quart', 'fl_oz'].includes(size.unit)
+    out.push({
+      start: Math.min(money.start, size.start),
+      end: Math.max(money.end, size.end),
+      raw: `${money.raw} / ${size.raw}`.replace(/\s+/g, ' '),
+      value: perUnit,
+      unit: size.unit,
+      kind: isVol ? 'price_per_volume' : 'price_per_weight',
+      sourceHint: money.sourceHint || money.unit || null,
+      fromPack: true,
+    })
+  }
+  return out
+}
+
 export function analyzeText(text, options = {}) {
-  const hits = detectUnits(text)
+  const base = detectUnits(text)
+  const packed = synthesizePackUnitPrices(base, text)
+  const hits = [...base, ...packed].sort((a, b) => a.start - b.start)
   const industryMode = options.industryMode || 'auto'
   return hits
     .filter((h) => h.kind !== 'currency' || options.includeCurrencyHits)
     .filter((h) => hitAllowedByIndustry(h, industryMode))
     .map((hit) => enrichHit(hit, { ...options, text }))
+}
+
+/** Pure bubble layout: nudge by measured pixel boxes until no overlap. */
+export function resolveBubbleLayout(items, host = { width: 390, height: 500 }) {
+  const placed = []
+  const hostH = Math.max(1, host.height || 500)
+  const hostW = Math.max(1, host.width || 390)
+  for (const it of items) {
+    let leftPct = it.leftPct ?? 50
+    let topPct = it.topPct ?? 20
+    const w = it.widthPx ?? 80
+    const h = it.heightPx ?? 28
+    for (let guard = 0; guard < 16; guard++) {
+      const left = (leftPct / 100) * hostW
+      const top = (topPct / 100) * hostH
+      const rect = { left, top, right: left + w, bottom: top + h }
+      const clash = placed.some((p) => rectsOverlapPure(rect, p))
+      if (!clash) {
+        placed.push(rect)
+        break
+      }
+      topPct += Math.max(3, (h / hostH) * 100 + 1)
+      if (topPct > 86) {
+        topPct = Math.min(88, topPct)
+        leftPct = Math.max(4, leftPct - 12)
+      }
+    }
+    it.leftPct = leftPct
+    it.topPct = Math.min(88, topPct)
+  }
+  return items
+}
+
+function rectsOverlapPure(a, b, pad = 4) {
+  return !(
+    a.right + pad <= b.left ||
+    a.left - pad >= b.right ||
+    a.bottom + pad <= b.top ||
+    a.top - pad >= b.bottom
+  )
 }
 
 /**
@@ -1034,10 +1427,20 @@ if (typeof window !== 'undefined') {
     convertUkShoe,
     convertUsDress,
     gallonLitres,
+    pintLitres,
+    quartLitres,
+    flOzMl,
+    regionPreset,
+    REGION_PRESETS,
     hitAllowedByIndustry,
     INDUSTRY_POOLS,
     synthesizeBoxesFromHits,
+    synthesizePackUnitPrices,
+    resolveBubbleLayout,
     fxBaseFromHit,
+    fxIsFresh,
+    FX_STALE_MS,
+    FX_API_FALLBACKS,
     objectContainRect,
     mapContentBoxToElement,
     litreLabel,

@@ -48,6 +48,16 @@ body {
   pointer-events: none;
 }
 
+/* Keep camera stage readable after snap (A3) */
+#viewport > .relative.flex-1 {
+  min-height: 40vh;
+}
+
+#resultsPanel.has-results {
+  display: block;
+  max-height: 20vh;
+}
+
 /* 320px: lang fully visible top-right; src wraps full-width with full option text */
 @media (max-width: 400px) {
   header {
@@ -78,33 +88,17 @@ body {
     top: auto;
     left: auto;
   }
-  footer #shutterBtn {
-    width: 3.25rem;
-    height: 3.25rem;
+  #viewport > .relative.flex-1 {
+    min-height: 42vh;
   }
-  footer #shutterBtn > span {
-    width: 2rem;
-    height: 2rem;
-  }
-  /* Closed select may ellipsize; native <option> text stays complete */
-  footer .justify-self-end {
-    min-width: 0;
-    width: 100%;
-    max-width: 100%;
-  }
-  #currencyConfig {
-    max-width: 100%;
-    font-size: 9px;
+  #resultsPanel.has-results {
+    max-height: 18vh;
   }
 }
 
 #manualPanel[open] > div {
   max-height: 40vh;
   overflow: auto;
-}
-
-#resultsPanel.has-results {
-  display: block;
 }
 
 /* Prefer large tap targets on phones */
