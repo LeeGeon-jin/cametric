@@ -218,6 +218,7 @@ test('r8-10: npm build stamps SW REV from content hash; CSS rebuild path', () =>
     'index.html',
     'js/app.js',
     'js/app-engine-options.js',
+    'js/fx-status.js',
     'js/engine.js',
     'js/currencies.js',
     'js/currency-guards.js',

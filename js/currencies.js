@@ -25,7 +25,8 @@ export const LANG_REGION_CURRENCIES = {
       'BWP', 'NAD', 'LSL', 'SZL', 'LRD', 'SLE', 'GMD', 'XAF', 'SSP', 'MUR',
       'SCR', 'FJD', 'PGK', 'SBD', 'VUV', 'WST', 'TOP', 'JMD', 'TTD', 'BBD',
       'BSD', 'BZD', 'GYD', 'XCD', 'BMD', 'KYD', 'FKP', 'GIP', 'SHP', 'XCG',
-      'SDG', 'ERN', 'NOK', 'ILS', 'LKR', 'NPR',
+      // R13: drop SDG/ERN to keep TARGET_FX at 116 while adding MMK/LAK
+      'NOK', 'ILS', 'LKR', 'NPR',
     ],
   },
   bg: { countries: ['Bulgaria'], currencies: ['EUR', 'BGN'] },
@@ -97,7 +98,7 @@ export const LANG_REGION_CURRENCIES = {
   },
   th: { countries: ['Thailand'], currencies: ['THB'] },
   vi: { countries: ['Vietnam'], currencies: ['VND'] },
-  km: { countries: ['Cambodia'], currencies: ['KHR'] },
+  km: { countries: ['Cambodia', 'Laos', 'Myanmar'], currencies: ['KHR', 'LAK', 'MMK'] },
   ms: {
     countries: ['Malaysia', 'Brunei', 'Singapore'],
     currencies: ['MYR', 'BND', 'SGD'],
@@ -168,12 +169,14 @@ export const CURRENCY_META = {
   KRW: { symbol: '₩', name: 'South Korean Won' },
   KYD: { symbol: 'CI$', name: 'Cayman Islands Dollar' },
   KZT: { symbol: '₸', name: 'Kazakhstani Tenge' },
+  LAK: { symbol: '₭', name: 'Lao Kip' },
   LKR: { symbol: 'Rs', name: 'Sri Lankan Rupee' },
   LRD: { symbol: 'L$', name: 'Liberian Dollar' },
   NPR: { symbol: 'Rs', name: 'Nepalese Rupee' },
   LSL: { symbol: 'L', name: 'Lesotho Loti' },
   MDL: { symbol: 'L', name: 'Moldovan Leu' },
   MGA: { symbol: 'Ar', name: 'Malagasy Ariary' },
+  MMK: { symbol: 'Ks', name: 'Myanmar Kyat' },
   MOP: { symbol: 'MOP$', name: 'Macanese Pataca' },
   MUR: { symbol: '₨', name: 'Mauritian Rupee' },
   MWK: { symbol: 'MK', name: 'Malawian Kwacha' },
@@ -237,6 +240,9 @@ export const TARGET_FX_CURRENCIES = (() => {
   }
   set.add('TRY')
   set.add('UAH')
+  set.add('MMK')
+  set.add('LAK')
+  set.add('KHR')
   return [...set].sort()
 })()
 
@@ -394,9 +400,9 @@ export function disambiguateCurrencySymbol(rawSymbol, options = {}) {
  * Build currency OCR rules: prefix codes/symbols + suffix local forms.
  */
 export function buildCurrencyDetectionRules() {
-  // Include space / narrow-space thousands (hu 1 990) and EU 1.299,00
+  // Include space / narrow-space thousands (hu 1 990), EU 1.299,00, Indian 1,25,000
   const num =
-    '(\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+(?:[.,]\\d+)?|\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:[.,]\\d+)?)'
+    '(\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+(?:[.,]\\d+)?|\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d{1,3}(?:,\\d{2})+,\\d{3}(?:\\.\\d+)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:[.,]\\d+)?)'
   const rules = []
   const push = (unit, sourceHint, body, flags = 'gi') => {
     rules.push({
@@ -427,17 +433,19 @@ export function buildCurrencyDetectionRules() {
     ['ZWG', 'ZWG', `(?:Z\\$\\s*|ZWG\\s*|ZWL\\s*)${num}`],
     ['JMD', 'JMD', `(?:J\\$\\s*|JMD\\s*)${num}`],
     ['SGD', 'SGD', `(?:(?<![A-Z])S\\$\\s*|SGD\\s*)${num}`],
-    ['NAD', 'NAD', `(?:N\\$\\s*|NAD\\s*)${num}`],
-    ['LRD', 'LRD', `(?:L\\$\\s*|LRD\\s*)${num}`],
-    ['BND', 'BND', `(?:B\\$\\s*|BND\\s*)${num}`],
+    // MXN$ before N$ so "MXN$ 99" is not stolen by NAD
+    ['MXN', 'MXN', `(?:MXN\\$\\s*|MX\\$\\s*|MXN\\s*)${num}`],
+    ['NAD', 'NAD', `(?:(?<![A-Za-z])N\\$\\s*|NAD\\s*)${num}`],
+    ['LRD', 'LRD', `(?:(?<![A-Za-z])L\\$\\s*|LRD\\s*)${num}`],
+    ['BND', 'BND', `(?:(?<![A-Za-z])B\\$\\s*|BND\\s*)${num}`],
     ['PEN', 'PEN', `(?:S\\/\\s*|PEN\\s*)${num}`],
     ['NIO', 'NIO', `(?:NIO\\s*)${num}`],
-    ['CAD', 'CAD', `(?:C\\$\\s*)${num}`],
-    ['MXN', 'MXN', `(?:MX\\$\\s*|MXN\\s*)${num}`],
+    ['CAD', 'CAD', `(?:(?<![A-Za-z])C\\$\\s*)${num}`],
     ['CLP', 'CLP', `(?:CLP\\$\\s*|CLP\\s*)${num}`],
     ['COP', 'COP', `(?:COP\\$\\s*|COP\\s*)${num}`],
     ['ARS', 'ARS', `(?:ARS\\$\\s*|ARS\\s*)${num}`],
     ['MOP', 'MOP', `(?:MOP\\$\\s*|MOP\\s*)${num}`],
+    // ₹/INR for India; bare Rs/₨ stay on PKR first — place-name / lock remaps to INR
     ['INR', 'INR', `(?:₹\\s*|INR\\s*)${num}`],
     ['PKR', 'PKR', `(?:PKR\\s*|Rs\\.?\\s*|₨\\s*)${num}`],
     ['KRW', 'KRW', `(?:₩\\s*|KRW\\s*)${num}`],
@@ -569,14 +577,19 @@ export function buildCurrencyDetectionRules() {
   push('KMF', 'KMF', `(?:KMF\\s*|KM\\s*)${num}\\b`)
   push('ETB', 'ETB', `(?:ETB\\s*|Br\\s*)${num}\\b`)
   push('ZMW', 'ZMW', `(?:ZMW\\s*|ZK\\s*)${num}\\b`)
+  // R13 #9: ZMW short K (gated by currencyHitAllowed when ZMW locked)
+  push('ZMW', 'ZMW', `(?:(?<![A-Za-z])K\\s+)${num}\\b`)
   // Suffix / fullwidth dollars (R12 #5): `99 $` / `99 ＄`
   // `$` is non-word — do not use `\b` after it (fails at EOS).
   push('USD', 'USD', `${num}\\s*(?:\\$|＄)(?![A-Za-z0-9])`)
   push('USD', 'USD', `(?:＄\\s*)${num}\\b`)
+  push('MXN', 'MXN', `(?:MXN\\$\\s*)${num}\\b`)
 
+  // ISO prefix + ISO suffix for every target FX code (R13 #9).
+  // Case-sensitive so "1 cup" is never Cuban CUP, "10 ton" never Tongan TOP, etc.
   for (const code of TARGET_FX_CURRENCIES) {
-    if (['USD', 'EUR', 'GBP', 'JPY', 'CNY'].includes(code)) continue
-    push(code, code, `(?:${code}\\s*)${num}\\b`)
+    push(code, code, `(?:${code}\\s*)${num}\\b`, 'g')
+    push(code, code, `${num}\\s*${code}\\b`, 'g')
   }
 
   // Bare $ — do not steal metric unit prices ($1.65/L, $/kg, $/100g)
