@@ -17,8 +17,8 @@
   "error": "Error",
   "camera_error": "Cámara bloqueada — usa HTTPS y permite el acceso",
   "camera_ready": "Alinea la etiqueta y dispara",
-  "fx_ok": "Tipos de cambio listos",
-  "fx_stale": "Usando tipos en caché",
+  "fx_ok": "FX {d} · {s}",
+  "fx_stale": "Using cached FX {d} · {s}",
   "fx_fail": "Sin FX — solo unidades",
   "currency_set": "Divisa actualizada",
   "net_online": "En línea",
@@ -50,6 +50,10 @@
   "net_label": "Red",
   "frozen_alt": "Captura congelada",
   "src_ca": "🇨🇦 CA (líquido US / CAD)",
-  "fx_time_ok": "FX {t}",
-  "fx_time_stale": "FX {t} (stale)"
+  "fx_time_ok": "FX {d} · {s}",
+  "fx_time_stale": "FX {d} · {s} (stale)",
+  "src_auto": "🌐 Región auto",
+  "industry_weather": "Clima",
+  "industry_gas": "Combustible",
+  "fx_unavailable": "{code} no disponible"
 }

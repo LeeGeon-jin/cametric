@@ -17,8 +17,8 @@
   "error": "错误",
   "camera_error": "无法打开相机 — 请使用 HTTPS 并允许权限",
   "camera_ready": "将标签对准框内后拍照",
-  "fx_ok": "汇率已就绪",
-  "fx_stale": "使用缓存汇率",
+  "fx_ok": "汇率 {d} · {s}",
+  "fx_stale": "使用缓存汇率 {d} · {s}",
   "fx_fail": "汇率不可用 — 仅单位换算",
   "currency_set": "货币设置已更新",
   "net_online": "在线",
@@ -50,6 +50,10 @@
   "net_label": "网络",
   "frozen_alt": "冻结画面",
   "src_ca": "🇨🇦 所在地：加拿大（美制液体/CAD）",
-  "fx_time_ok": "汇率 {t}",
-  "fx_time_stale": "汇率 {t}（缓存）"
+  "fx_time_ok": "汇率 {d} · {s}",
+  "fx_time_stale": "汇率 {d} · {s}（缓存）",
+  "src_auto": "🌐 自动地区",
+  "industry_weather": "天气",
+  "industry_gas": "加油 / 燃油",
+  "fx_unavailable": "{code} 不可用"
 }
