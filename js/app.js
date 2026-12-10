@@ -10,6 +10,8 @@ import {
   fxRateAvailable,
   fxSourceName,
   FX_STALE_MS,
+  TARGET_FX_CURRENCIES,
+  currencyOptionLabel,
   getCrossRate,
   inferRegionPreset,
   resolveBubbleLayout,
@@ -43,6 +45,28 @@ function industryFromSrc() {
   const industryEl = $('industryMode')
   if (industryEl && industryEl.value) return industryEl.value
   return 'auto'
+}
+
+/** Fill Currency FX select with every language-table ISO code (R6 #16). */
+function populateCurrencySelect(selected) {
+  const sel = $('currencyConfig')
+  if (!sel) return
+  const keep = selected || sel.value || 'OFF'
+  const offLabel = t('currency_off', 'OFF ❌ Off (units only)')
+  sel.innerHTML = ''
+  const off = document.createElement('option')
+  off.value = 'OFF'
+  off.setAttribute('data-i18n', 'currency_off')
+  off.textContent = offLabel
+  sel.appendChild(off)
+  for (const code of TARGET_FX_CURRENCIES) {
+    const opt = document.createElement('option')
+    opt.value = code
+    opt.textContent = currencyOptionLabel(code)
+    sel.appendChild(opt)
+  }
+  if ([...sel.options].some((o) => o.value === keep)) sel.value = keep
+  else sel.value = 'OFF'
 }
 
 async function loadI18n(lang) {
@@ -91,6 +115,7 @@ function applyI18n() {
   const langSelect = $('langSelect')
   if (langSelect) langSelect.value = state.lang
   // Keep selected <option> values; refresh option labels via data-i18n above.
+  populateCurrencySelect($('currencyConfig')?.value || 'OFF')
   showInstallHint()
   setNetworkStatus(navigator.onLine, !!state.fx?.stale)
   refreshDynamicUiAfterLang()
@@ -522,7 +547,7 @@ function bindPrefs() {
   const lang = resolveStartupLang()
 
   if ($('srcConfig')) $('srcConfig').value = prefs.srcConfig || 'AUTO'
-  if ($('currencyConfig')) $('currencyConfig').value = prefs.currencyConfig || 'OFF'
+  populateCurrencySelect(prefs.currencyConfig || 'OFF')
   if ($('industryMode')) $('industryMode').value = prefs.industryMode || 'auto'
   if ($('langSelect')) $('langSelect').value = lang
 
