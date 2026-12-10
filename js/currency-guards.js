@@ -245,6 +245,7 @@ export function currencyHitAllowed(hit, options = {}, text = '') {
   if (/\bL\s+\d+(?:[.,]\d+)?\s*ml\b/i.test(window)) return false
 
   const unit = String(hit.unit || hit.sourceHint || '').toUpperCase()
+  const isoHint = String(hit.sourceHint || '').toUpperCase()
 
   const gating =
     auto ||
@@ -261,7 +262,9 @@ export function currencyHitAllowed(hit, options = {}, text = '') {
     // US/CA/UK auto: $ family + £/p/¢ + ISO + explicit foreign (€/R$/…)
     if (isUkPenceRaw(raw)) return true
     if (AUTO_REGION_SYMBOL_RE.test(raw) || EXPLICIT_FOREIGN_RE.test(raw)) return true
-    if (unit.length === 3 && raw.toUpperCase().includes(unit)) return true
+    // Explicit ISO in raw (990 HUF/kg → sourceHint HUF even when unit is kg)
+    if (isoHint.length === 3 && raw.toUpperCase().includes(isoHint)) return true
+    if (unit.length === 3 && /^[A-Z]{3}$/.test(unit) && raw.toUpperCase().includes(unit)) return true
     // Place-name Rs / ₨ (Karachi → PKR, Mauritius → MUR, …) kept under auto
     if (
       /Rs\.?|₨/i.test(raw) &&
@@ -272,8 +275,8 @@ export function currencyHitAllowed(hit, options = {}, text = '') {
       return true
     }
     // includeCurrencyHits OFF-target still needs a recognizable money mark
-    if (options.includeCurrencyHits === true && (unit.length === 3 || /Rs\.?|₨/i.test(raw))) {
-      // Distinctive Rs without place still OK when caller explicitly includes currency hits
+    if (options.includeCurrencyHits === true && (isoHint.length === 3 || /Rs\.?|₨/i.test(raw))) {
+      if (isoHint.length === 3 && raw.toUpperCase().includes(isoHint)) return true
       if (/Rs\.?|₨/i.test(raw)) return true
     }
     return false

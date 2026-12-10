@@ -1,0 +1,83 @@
+<!doctype html>
+<html><head><meta charset="utf-8"/><title>r14 ocr</title></head>
+<body>
+<pre id="out">pending</pre>
+<script src="/vendor/tesseract/tesseract.min.js"></script>
+<script type="module">
+import { recognizeImage, terminateOcr } from '/js/ocr-worker.js'
+import { analyzeText } from '/js/engine.js'
+import { appEngineOptions } from '/js/app-engine-options.js'
+
+function paintText(text, { blur = 0, fontSize = 64, w = 640, h = 240 } = {}) {
+  const c = document.createElement('canvas')
+  c.width = w; c.height = h
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, w, h)
+  if (blur) ctx.filter = 'blur(' + blur + 'px)'
+  ctx.fillStyle = '#000000'
+  ctx.font = 'bold ' + fontSize + 'px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, w / 2, h / 2)
+  ctx.filter = 'none'
+  return c
+}
+
+async function report(payload) {
+  document.getElementById('out').textContent = JSON.stringify(payload)
+  try {
+    await fetch('/__result', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+  } catch (e) { /* ignore */ }
+}
+
+async function runCase(label, text, opts, expect) {
+  const canvas = paintText(text, opts)
+  // Fake camera shutter crop = painted canvas frame
+  const ocr = await recognizeImage(canvas)
+  const engineOpts = appEngineOptions({
+    srcConfig: expect.region || 'US',
+    sourceCurrencyConfig: 'OFF',
+    currencyConfig: 'OFF',
+    text: ocr.text,
+  })
+  const hits = analyzeText(ocr.text, {
+    ...engineOpts,
+    includeCurrencyHits: true,
+    autoCurrencyRegion: true,
+    targetCurrency: 'OFF',
+    srcConfig: expect.region || 'US',
+  })
+  return {
+    label,
+    ocrText: ocr.text,
+    rejected: !!ocr.rejected,
+    labels: hits.map((h) => h.label),
+    units: hits.map((h) => h.unit),
+    expect,
+  }
+}
+
+try {
+  const cases = []
+  cases.push(await runCase('clean-speed', 'Speed limit 30', { fontSize: 56 }, { region: 'US', label: '50 km/h' }))
+  cases.push(await runCase('clean-lb', '5 lb', { fontSize: 72 }, { region: 'US', unit: 'lb' }))
+  cases.push(await runCase('clean-miles', '2 miles', { fontSize: 64 }, { region: 'US', label: '3.2 km' }))
+  cases.push(await runCase('degraded-noise', '~~~~', { fontSize: 40, blur: 6 }, { region: 'US', allowEmpty: true }))
+  await terminateOcr()
+  const scored = cases.map((c) => {
+    if (c.expect.allowEmpty) {
+      const badSpeed = (c.labels || []).some((l) => /km\/h/.test(l))
+      const badMoney = (c.labels || []).some((l) => /^[£$€]/.test(l))
+      return { ...c, pass: c.rejected || c.labels.length === 0 || (!badSpeed && !badMoney) }
+    }
+    if (c.expect.label) return { ...c, pass: (c.labels || []).includes(c.expect.label) }
+    if (c.expect.unit) return { ...c, pass: (c.units || []).includes(c.expect.unit) }
+    return { ...c, pass: false }
+  })
+  await report({ ok: scored.every((x) => x.pass), cases: scored })
+} catch (err) {
+  await report({ ok: false, error: String(err && err.stack || err) })
+}
+</script>
+</body></html>

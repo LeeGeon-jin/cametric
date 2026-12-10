@@ -15,6 +15,7 @@ import {
   buildCurrencyDetectionRules,
 } from './currencies.js'
 import { currencyHitAllowed } from './currency-guards.js'
+import { normalizeOcrText } from './ocr-normalize.js'
 import {
   REGION_OCCASION_MATRIX,
   OCCASIONS,
@@ -49,6 +50,7 @@ export {
   resolveOccasionDefaults,
   matrixStats,
 }
+export { normalizeOcrText } from './ocr-normalize.js'
 
 export const LB_KG = 0.45359237
 export const OZ_G = 28.349523125
@@ -283,7 +285,7 @@ const UNICODE_FRAC = {
 
 /** Capture group for quantities (ranges first; EU dot-thousands before bare decimals). */
 export const NUMBER_CAPTURE =
-  '(-?(?:\\d+(?:\\.\\d+)?\\s*[-–—]\\s*\\d+(?:\\.\\d+)?|\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d{1,3}(?:\\.\\d{3})+|\\d{1,3}(?:,\\d{2})+,\\d{3}(?:\\.\\d+)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?(?:\\s+\\d+/\\d+)?|\\d+/\\d+|[\\u00bc-\\u00be\\u2150-\\u215e]))'
+  '(-?(?:\\d+(?:\\.\\d+)?\\s*[-–—]\\s*\\d+(?:\\.\\d+)?|\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d{1,3}(?:\\.\\d{3})+|\\d{1,3}(?:,\\d{2})+,\\d{3}(?:\\.\\d+)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+(?:[.,]\\d+)?|\\d+[\\u00bc-\\u00be\\u2150-\\u215e]|\\d+(?:[.,]\\d+)?(?:\\s+\\d+/\\d+)?|\\d+/\\d+|[\\u00bc-\\u00be\\u2150-\\u215e]))'
 
 /** Parse decimals, thousands separators, unicode/ascii fractions, mixed numbers, EU decimals.
  * Ranges return the midpoint for numeric callers; use parseQuantity for span metadata.
@@ -311,14 +313,23 @@ export function parseQuantity(raw, options = {}) {
   if (raw == null) return null
   let s = String(raw).trim()
   if (!s) return null
+
+  const done = (n, isRange = false, min = n, max = n) =>
+    Number.isFinite(n) ? { value: n, min, max, isRange } : null
+
+  // Glued mixed unicode: 1½ / 2½ before splitting fractions into spaces
+  {
+    const glued = s.match(new RegExp(`^(-?\\d+)([${Object.keys(UNICODE_FRAC).join('')}])$`))
+    if (glued && UNICODE_FRAC[glued[2]] != null) {
+      const n = Number(glued[1]) + UNICODE_FRAC[glued[2]]
+      return done(n)
+    }
+  }
   for (const [ch, val] of Object.entries(UNICODE_FRAC)) {
     if (s === ch) return { value: val, min: val, max: val, isRange: false }
     s = s.replace(new RegExp(ch, 'g'), ` ${val} `)
   }
   s = s.replace(/\s+/g, ' ').trim()
-
-  const done = (n, isRange = false, min = n, max = n) =>
-    Number.isFinite(n) ? { value: n, min, max, isRange } : null
 
   const locale = options.numberLocale || options.locale || options.lang || options.srcConfig || ''
   const dotThousands = options.dotThousands != null
@@ -808,6 +819,21 @@ export function convertUnit(rawValue, unitType, options = {}) {
       if (Math.abs(value) >= 1) return make(value, 'L', { category: 'volume', liters: value, metric: true })
       return make(value * 1000, 'ml', { category: 'volume', liters: value, metric: true })
     }
+    case 'ml':
+    case 'millilitre':
+    case 'milliliter': {
+      // Already metric — identity (do not confuse with mi)
+      if (Math.abs(value) >= 1000) {
+        return make(value / 1000, 'L', { category: 'volume', ml: value, metric: true })
+      }
+      return make(value, 'ml', { category: 'volume', ml: value, metric: true })
+    }
+    case 'm':
+    case 'metre':
+    case 'meter': {
+      if (Math.abs(value) < 1) return make(value * 100, 'cm', { category: 'length', meters: value, metric: true })
+      return make(value, 'm', { category: 'length', meters: value, metric: true })
+    }
     case 'gas_mark': {
       const key = Number(value)
       const exact = GAS_MARK_C[key]
@@ -898,11 +924,12 @@ export const DETECTION_RULES = [
     regex: /(\d+)['\u2019\u2032]\s*(\d+(?:\.\d+)?)["\u201D\u2033]?/g,
     multi: true,
   },
-  // Bare inches: 12"
+  // Bare inches: 12" / 2½" / ½"
   {
     kind: 'unit',
     unit: 'in',
-    regex: /(?<![\d'\u2019\u2032])(\d+(?:\.\d+)?)["\u201D\u2033](?!\d)/g,
+    regex:
+      /(?<![\d'\u2019\u2032])(\d+[½¼¾⅓⅔⅛⅜⅝⅞]|\d+(?:\.\d+)?|[½¼¾⅓⅔⅛⅜⅝⅞])["\u201D\u2033](?!\d)/g,
   },
   // Range grocery first: $2-$3/lb · £2-£3/kg → span (not negative) — tight dash, optional repeat symbol
   {
@@ -912,6 +939,15 @@ export const DETECTION_RULES = [
     regex:
       /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:\.\d+)?)\s*[-–—]\s*(?:(?:USD|US\$)\s*|\$\s*)?(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
     rangePair: true,
+  },
+  // Bare $ ranges (no /lb): $5-10 · $5–$10
+  {
+    kind: 'currency',
+    unit: 'USD',
+    sourceHint: 'USD',
+    rangePair: true,
+    regex:
+      /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:\.\d+)?)\s*[-–—]\s*(?:(?:USD|US\$)\s*|\$\s*)?(\d+(?:\.\d+)?)(?!\s*(?:\/|\bper\b))/gi,
   },
   {
     kind: 'price_per_weight',
@@ -969,6 +1005,15 @@ export const DETECTION_RULES = [
     regex:
       /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?|\d+\/\d+)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
   },
+  // fr-CA / EU: 2,99 $/lb · 2,99$/lb (suffix $ before /lb)
+  {
+    kind: 'price_per_weight',
+    unit: 'lb',
+    sourceHint: 'CAD',
+    numberLocale: 'fr-CA',
+    regex:
+      /(\d{1,3}(?:\s\d{3})*,\d+|\d+,\d+)\s*\$\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
+  },
   {
     kind: 'price_per_weight',
     unit: 'lb',
@@ -982,6 +1027,22 @@ export const DETECTION_RULES = [
     sourceHint: 'CAD',
     regex:
       /(?:CAD\s*|CA\$\s*|C\$\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
+  },
+  // US/CA cents per lb: 79¢/lb
+  {
+    kind: 'price_per_weight',
+    unit: 'lb',
+    sourceHint: 'USD',
+    scale: 0.01,
+    regex: /(\d+(?:[.,]\d+)?)\s*(?:¢|cents?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
+  },
+  // Bare cents: 99¢ (¢ is non-word — avoid \\b after it)
+  {
+    kind: 'currency',
+    unit: 'USD',
+    sourceHint: 'USD',
+    scale: 0.01,
+    regex: /(\d+(?:[.,]\d+)?)\s*(?:¢|cents?(?![A-Za-z]))(?!\s*(?:\/|\bper\b))/gi,
   },
   {
     kind: 'price_per_weight',
@@ -1121,6 +1182,14 @@ export const DETECTION_RULES = [
     scale: 0.01,
     regex: /(\d+(?:[.,]\d+)?)(?:\s*)(?:p|pence)(?:\s*)(?:\/|\bper\b)(?:\s*)kg\b/gi,
   },
+  // UK pence per 100g: 99p/100g — keep /100g suffix in label path
+  {
+    kind: 'price_per_metric',
+    unit: '100g',
+    sourceHint: 'GBP',
+    scale: 0.01,
+    regex: /(\d+(?:[.,]\d+)?)(?:\s*)(?:p|pence)(?:\s*)(?:\/|\bper\b)(?:\s*)100\s*g\b/gi,
+  },
   // Bare UK pence: 99p / 10p / 5p each / 145.9p — not 1080p/720p / not "p. 5"
   {
     kind: 'currency',
@@ -1162,6 +1231,13 @@ export const DETECTION_RULES = [
     sourceHint: 'HUF',
     regex: /(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+(?:[.,]\d+)?)\s*Ft\s*(?:\/|\bper\b)\s*kg\b/g,
   },
+  // ISO HUF/kg: 990 HUF/kg
+  {
+    kind: 'price_per_metric',
+    unit: 'kg',
+    sourceHint: 'HUF',
+    regex: /(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+(?:[.,]\d+)?)\s*HUF\s*(?:\/|\bper\b)\s*kg\b/gi,
+  },
   ...buildCurrencyDetectionRules(),
   // Explicit °C / °F BEFORE bare oven temps (R9 #1). Ranges first via NUMBER_CAPTURE.
   // Also `Oven 220C` / `180C` without degree mark (word-boundary so Cups/Calorie safe).
@@ -1197,23 +1273,39 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'mph',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:mph|mi\/h|miles?\s*per\s*hours?)\b/gi,
+    // Ranges first via NUMBER_CAPTURE so 0-60 mph is not "-60 mph"
+    regex: new RegExp(
+      `${NUMBER_CAPTURE}\\s*(?:mph|mi\\/h|miles?\\s*per\\s*hours?)\\b`,
+      'gi',
+    ),
   },
-  // Speed-limit OCR shapes (mph optional) — table conversion in convertUnit('speed_limit')
+  // Metric tonne BEFORE loose Max/Limit speed shapes (R14: Max 7.5T)
+  {
+    kind: 'unit',
+    unit: 'tonne',
+    regex: /(-?\d+(?:\.\d+)?)\s*[Tt](?![A-Za-z])\b/g,
+  },
+  {
+    kind: 'unit',
+    unit: 'tonne',
+    regex: /(-?\d+(?:\.\d+)?)\s*(?:tonnes?|metric\s*tons?)\b/gi,
+  },
+  // Speed-limit OCR shapes — Max/Limit only with SPEED or mph (not Max 7.5T / Limit 500 g)
   {
     kind: 'unit',
     unit: 'speed_limit',
-    regex: /\bSpeed\s*limits?\s*:?\s*(-?\d+(?:\.\d+)?)\b/gi,
+    regex: /\bSpeed\s*limits?\s*:?\s*(-?\d+(?:\.\d+)?)(?!\s*(?:[Tt]\b|kg\b|g\b|lb\b|oz\b|ton))/gi,
   },
   {
     kind: 'unit',
     unit: 'speed_limit',
-    regex: /\bMAX(?:IMUM)?\s*(?:SPEED\s*)?:?\s*(-?\d+(?:\.\d+)?)\b/gi,
+    regex: /\bMAX(?:IMUM)?\s+SPEED\s*:?\s*(-?\d+(?:\.\d+)?)(?!\s*(?:[Tt]\b|kg\b|g\b|lb\b|oz\b|ton))/gi,
   },
   {
     kind: 'unit',
     unit: 'speed_limit',
-    regex: /\b(?:posted\s+)?(?:speed\s*)?limits?\s*:?\s*(-?\d+(?:\.\d+)?)\s*(?:mph)?\b/gi,
+    regex:
+      /\b(?:posted\s+)?speed\s*limits?\s*:?\s*(-?\d+(?:\.\d+)?)\s*(?:mph)?(?!\s*(?:[Tt]\b|kg\b|g\b|lb\b|oz\b|ton))\b/gi,
   },
   {
     kind: 'unit',
@@ -1290,17 +1382,6 @@ export const DETECTION_RULES = [
   },
   {
     kind: 'unit',
-    unit: 'tonne',
-    // UK road limit "7.5T" / "7.5 t" = metric tonne (already SI)
-    regex: /(-?\d+(?:\.\d+)?)\s*[Tt](?![A-Za-z])\b/g,
-  },
-  {
-    kind: 'unit',
-    unit: 'tonne',
-    regex: /(-?\d+(?:\.\d+)?)\s*(?:tonnes?|metric\s*tons?)\b/gi,
-  },
-  {
-    kind: 'unit',
     unit: 'long_ton',
     regex: /(-?\d+(?:\.\d+)?)\s*(?:long\s*tons?|UK\s*tons?|imperial\s*tons?)\b/gi,
   },
@@ -1345,17 +1426,35 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'tbsp',
-    regex: /(-?\d+(?:\.\d+)?|\d+\/\d+|[\u00bc-\u00be])\s*(?:tbsps?\.?|tablespoons?)\b/gi,
+    regex: new RegExp(
+      `${NUMBER_CAPTURE}\\s*(?:tbsps?\\.?|tablespoons?)\\b`,
+      'gi',
+    ),
   },
   {
     kind: 'unit',
     unit: 'tsp',
-    regex: /(-?\d+(?:\.\d+)?|\d+\/\d+|[\u00bc-\u00be])\s*(?:tsps?\.?|teaspoons?)\b/gi,
+    regex: new RegExp(
+      `${NUMBER_CAPTURE}\\s*(?:tsps?\\.?|teaspoons?)\\b`,
+      'gi',
+    ),
   },
   {
     kind: 'unit',
     unit: 'lb',
     regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:lbs?\\.?|pounds?)\\b`, 'gi'),
+  },
+  // Metric millilitres (distinct from mi)
+  {
+    kind: 'unit',
+    unit: 'ml',
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:mL|ml|millilitres?|milliliters?)\\b`, 'g'),
+  },
+  // Metric metres: ¼ m / 0.5 m
+  {
+    kind: 'unit',
+    unit: 'm',
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:metres?|meters?|(?<![A-Za-z])m)\\b`, 'gi'),
   },
   {
     kind: 'unit',
@@ -1646,6 +1745,7 @@ export function combineLbOzHits(hits) {
 
 export function detectUnits(text, options = {}) {
   if (!text || !String(text).trim()) return []
+  text = normalizeOcrText(text)
   const hits = []
   // Empty locale → OCR price-tag thousands dots; English/US/UK/CA passed explicitly stay decimal
   const numberLocale = options.numberLocale || options.lang || options.srcConfig || ''
@@ -2453,6 +2553,7 @@ export function enrichHit(hit, options = {}) {
  */
 export function synthesizePackUnitPrices(hits, text = '') {
   const out = []
+  const rawText = String(text || '')
   const currencies = hits.filter((h) => h.kind === 'currency')
   const sizes = hits.filter(
     (h) =>
@@ -2460,9 +2561,16 @@ export function synthesizePackUnitPrices(hits, text = '') {
       ['lb', 'oz', 'gal', 'pint', 'quart', 'fl_oz'].includes(h.unit),
   )
   for (const size of sizes) {
-    const money = currencies.find(
-      (c) => Math.abs((c.start || 0) - (size.start || 0)) < 40,
-    )
+    const money = currencies.find((c) => {
+      if (Math.abs((c.start || 0) - (size.start || 0)) >= 40) return false
+      // R14: never stitch price + size across a newline (OCR line noise)
+      const lo = Math.min(c.end || 0, size.end || 0)
+      const hi = Math.max(c.start || 0, size.start || 0)
+      if (lo < hi && /\n/.test(rawText.slice(lo, hi))) return false
+      // Also skip when money already looks like a unit price ($3.99/lb)
+      if (/\/\s*(?:lbs?|lb|oz|kg|g)\b/i.test(c.raw || '')) return false
+      return true
+    })
     if (!money) continue
     // Skip if an explicit price_per_* already covers this span
     if (
@@ -2490,14 +2598,18 @@ export function synthesizePackUnitPrices(hits, text = '') {
   return out
 }
 
-/** True when mph OCR is a posted limit (not wind). */
+/** True when mph OCR is a posted limit (not wind / performance). */
 export function isSpeedLimitMphContext(text, hit) {
   const rawText = String(text || '')
   const win = rawText.slice(Math.max(0, (hit?.start || 0) - 48), (hit?.end || 0) + 48)
   if (/\bwind\b/i.test(win) || /\bwind\b/i.test(rawText)) return false
+  if (/\b(?:0\s*[-–—]\s*60|accel|performance|top\s*speed|gusts?)\b/i.test(win + ' ' + rawText)) {
+    return false
+  }
   return (
     /\b(?:speed\s*limits?|max(?:imum)?\s*speed|posted|\bzones?\b)\b/i.test(win) ||
-    /\b(?:Limit|Posted|MAX)\b/.test(win) ||
+    /\b(?:Limit|Posted)\s+\d+\s*mph\b/i.test(win) ||
+    /\bMAX(?:IMUM)?\s+SPEED\b/i.test(win) ||
     /\bmph\s*(?:speed\s*)?limits?\b/i.test(win) ||
     /\bmph\s*zones?\b/i.test(win) ||
     /\b(?:(?:red\s*)?circles?|squares?|speed\s*signs?|road\s*signs?)\b/i.test(win)
@@ -2505,8 +2617,8 @@ export function isSpeedLimitMphContext(text, hit) {
 }
 
 /**
- * R13: US/UK mph uses the integer limit table unless wind/weather.
- * Bare OCR of a posted sign (only digits) also uses the table.
+ * R13/R14: US/UK mph uses the integer limit table unless wind/weather/performance.
+ * Bare OCR digits only with clear sign layout (or typical table mph excluding banned).
  */
 export function shouldUseSpeedLimitTable(text, hit, options = {}) {
   const region = String(options.srcConfig || options.sourceCurrency || '').toUpperCase()
@@ -2515,46 +2627,63 @@ export function shouldUseSpeedLimitTable(text, hit, options = {}) {
   if (industryMode === 'weather') return false
   const rawText = String(text || '')
   if (/\bwind\b/i.test(rawText)) return false
+  if (/\b(?:0\s*[-–—]\s*60|accel|performance|top\s*speed)\b/i.test(rawText)) return false
+  if (hit?.isRange) return false
   if (hit?.unit === 'speed_limit') return true
   if (hit?.unit === 'mph') {
-    // US/UK: any non-wind mph is treated as posted limit (R13 #1 + supplement)
+    // Explicit limit phrasing → table; else US/UK single mph still table (R13) unless perf/wind
+    if (isSpeedLimitMphContext(rawText, hit)) return true
     return region === 'US' || region === 'UK' || region === 'GB' || !region
   }
   return false
 }
 
+/** Bare OCR digits eligible as a posted US/UK limit (R14 #B2). */
+export function bareSpeedLimitEligible(rawDigits, options = {}) {
+  const region = String(options.srcConfig || '').toUpperCase()
+  if (!(region === 'US' || region === 'UK' || region === 'GB')) return false
+  const s = String(rawDigits || '').trim()
+  if (!/^\d{1,3}$/.test(s)) return false
+  if (/^0\d/.test(s)) return false // 007-style padding
+  const n = Number(s)
+  if (!Number.isFinite(n)) return false
+  if (n === 100 || n === 500) return false
+  if (n % 5 !== 0) return false
+  if (!Object.prototype.hasOwnProperty.call(SPEED_LIMIT_MPH_KMH, n)) return false
+  return true
+}
+
 export function analyzeText(text, options = {}) {
-  const base = detectUnits(text, options)
+  text = normalizeOcrText(text)
+  const base = detectUnits(text, { ...options, text })
   const packed = synthesizePackUnitPrices(base, text)
   const industryMode = options.industryMode || 'auto'
   const srcCfg = options.srcConfig || options.sourceCurrency || 'US'
   const region = String(srcCfg).toUpperCase()
   let combined = [...base, ...packed]
-  // UK red-circle / US square: OCR often returns only the digits (R13 supplement)
+  // UK red-circle / US square: OCR often returns only the digits (R13/R14)
   const trimmed = String(text || '').trim()
   const bare = trimmed.match(/^(\d{1,3})$/)
   if (
     bare &&
-    (region === 'US' || region === 'UK' || region === 'GB') &&
+    bareSpeedLimitEligible(bare[1], { srcConfig: region }) &&
     industryMode !== 'weather' &&
     !combined.some((h) => h.kind === 'unit' && (h.unit === 'speed_limit' || h.unit === 'mph'))
   ) {
     const mph = Number(bare[1])
-    if (Number.isFinite(mph)) {
-      combined.push({
-        start: 0,
-        end: trimmed.length,
-        raw: trimmed,
-        value: mph,
-        valueMin: mph,
-        valueMax: mph,
-        isRange: false,
-        unit: 'speed_limit',
-        kind: 'unit',
-        sourceHint: null,
-        bareSign: true,
-      })
-    }
+    combined.push({
+      start: 0,
+      end: trimmed.length,
+      raw: trimmed,
+      value: mph,
+      valueMin: mph,
+      valueMax: mph,
+      isRange: false,
+      unit: 'speed_limit',
+      kind: 'unit',
+      sourceHint: null,
+      bareSign: true,
+    })
   }
   // Remap US/UK mph → speed_limit table path (R13 #1); wind/weather stay precise
   const remapped = combined.map((h) => {
@@ -2645,8 +2774,8 @@ export function analyzeText(text, options = {}) {
       }
       return true
     })
-    // R12: metric litres are already SI — no same-value conversion bubbles
-    .filter((h) => h.unit !== 'litre' && h.unit !== 'liter')
+    // R12/R14: metric litres/ml already SI — no same-value conversion bubbles
+    .filter((h) => h.unit !== 'litre' && h.unit !== 'liter' && h.unit !== 'ml')
     .map((hit) =>
       enrichHit(hit, {
         ...options,
@@ -2859,6 +2988,10 @@ if (typeof window !== 'undefined') {
     INDUSTRY_POOLS,
     synthesizeBoxesFromHits,
     synthesizePackUnitPrices,
+    shouldUseSpeedLimitTable,
+    isSpeedLimitMphContext,
+    bareSpeedLimitEligible,
+    normalizeOcrText,
     resolveBubbleLayout,
     fxBaseFromHit,
     fxIsFresh,

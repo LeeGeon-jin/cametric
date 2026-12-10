@@ -125,8 +125,25 @@ body {
   #viewport > .relative.flex-1 {
     min-height: 36vh;
   }
+  /* R14: keep viewfinder fully visible; results fit ≥3 lines */
+  #focalBox {
+    max-width: calc(100% - 1.25rem);
+    width: min(16rem, calc(100% - 1.25rem));
+    height: 8.75rem;
+  }
   #resultsPanel.has-results {
-    max-height: 12vh;
+    max-height: none;
+    min-height: 3.6rem; /* ≥3 compact result rows */
+  }
+  #resultsPanel.has-results ul {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  #resultsPanel.has-results li {
+    line-height: 1.15;
+    font-size: 11px;
+    min-height: 1.1rem;
   }
   #installHint {
     padding-top: 0.35rem;
