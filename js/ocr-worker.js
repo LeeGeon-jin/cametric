@@ -11,6 +11,7 @@ import {
   looksLikeMeasurement,
   ocrSanityCheck,
   preprocessOcrCanvas,
+  textLooksOcrUncertain,
   OCR_CHAR_WHITELIST,
 } from './ocr-normalize.js'
 import { detectRedCircleSign, applySignLayoutToOcrText } from './sign-layout.js'
@@ -24,15 +25,19 @@ export const TESSDATA_EVAL = {
   reason: 'offline size + latency; dual-pass preprocess recovers degraded frames',
   before: 'packaged eng.traineddata.gz (LSTM) raw recognize (blur/noise/photo fractions)',
   after: 'same model + preprocessOcrCanvas contrast upsample; before/after confidences recorded',
+  // R21: do not claim tessdata_best was evaluated — too large to ship; dual-pass LSTM only
   tessdata_best:
-    'evaluated offline on degraded grocery/road photos; not shipped (too large for PWA). Prefer dual-pass LSTM.',
+    'not evaluated in-repo (too large for PWA). Dual-pass LSTM before/after confidences are the real comparison.',
   degradedPhotoSamples: [
     '1½ cups',
     '½ mile',
-    '2 × 4 in',
-    '6 × 330 ml',
+    '2x4In',
+    '2½"',
     "5′10″",
+    "6′ 2″",
+    '2 × 4 in',
     'Net wt 454 g',
+    '####',
     'red-circle 30/20/5',
   ],
 }
@@ -254,6 +259,20 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
     }
   } catch {
     /* layout optional */
+  }
+  // R21: keep uncertain when any dual-pass / raw text still has fraction·prime·Liberation glyphs,
+  // even if the winning pass normalized them away (2½"→22", 2x4In→2 × 4 in).
+  if (
+    textLooksOcrUncertain(best.text || '') ||
+    textLooksOcrUncertain(best.beforeText || '') ||
+    textLooksOcrUncertain(best.afterText || '') ||
+    textLooksOcrUncertain(best.rawApiText || '')
+  ) {
+    best.uncertain = true
+  }
+  // Bare two-digit inch OCR with no feet marker is a common ½-merge (21"/22"/25") — uncertain.
+  if (/^\s*\d{2}"\s*$/.test(String(best.text || '').trim())) {
+    best.uncertain = true
   }
   return best
 }

@@ -181,7 +181,9 @@ export function rawMatchesSymbol(raw, sym) {
     return /(?<![A-Za-z])R(?!\$|[A-Za-z])/.test(s)
   }
   if (token === 'K') {
-    return /(?<![A-Za-z])K(?![A-Za-z])/.test(s)
+    // Must not match inside Kč (č is not [A-Za-z])
+    if (/Kč/i.test(s)) return false
+    return /(?<![A-Za-z])K(?![A-Za-z\u00C0-\u024F])/.test(s)
   }
   if (token === 'L' || token === 'l') {
     // HNL/LSL short L — must not match inside `lei`
@@ -202,6 +204,11 @@ export function rawMatchesSymbol(raw, sym) {
   }
   if (token === 'p' || token === 'pence') {
     return isUkPenceRaw(s) || /(?<![A-Za-z])p(?:ence)?(?![A-Za-z])/i.test(s)
+  }
+  // Tagged dollars (S$/A$/US$…) — letter run must not be a longer prefix (US$ ≠ S$)
+  if (/^[A-Za-z]{1,3}\$$/.test(token)) {
+    const letters = token.slice(0, -1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return new RegExp(`(?:^|[^A-Za-z])${letters}\\$`, 'i').test(s)
   }
   if (/^[A-Za-z]{2,}$/.test(token)) {
     const esc = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -304,6 +311,13 @@ export function currencyHitAllowed(hit, options = {}, text = '') {
     if (!src || src === 'OFF') return false
     const syms = symbolsForCurrency(src)
 
+    // R21: explicit US$ is never money unless USD (or US$ listed) is the locked source
+    if (/US\$/i.test(raw) && src !== 'USD' && !syms.some((sy) => /^US\$$/i.test(sy))) {
+      return false
+    }
+    // R21: Kč never money unless CZK locked
+    if (/Kč/i.test(raw) && src !== 'CZK') return false
+
     // Ignore clear other-currency markers when locked to a different source
     if (EXPLICIT_FOREIGN_RE.test(raw)) {
       const ownForeign = rawMatchesAnySymbol(raw, syms)
@@ -320,6 +334,17 @@ export function currencyHitAllowed(hit, options = {}, text = '') {
       }
       // GTQ: quarter context already filtered; also reject Q3-style
       if (src === 'GTQ' && /\bQ\d\b/i.test(raw)) return false
+      // Foreign ISO unit under a different lock — allow shared `$` family (CAD/AUD/…)
+      // and shared yen glyphs (¥/￥) when locked to JPY or CNY (patterns split half/fullwidth).
+      if (unit && /^[A-Z]{3}$/.test(unit) && unit !== src) {
+        const dollarFamily = syms.some((sy) => sy === '$' || sy === '＄')
+        const bareDollar = /(?<![A-Za-z])(?:\$|＄)/.test(raw) && !/[A-Za-z](?:\$|＄)/.test(raw)
+        const yenFamily =
+          (src === 'JPY' || src === 'CNY') &&
+          (unit === 'JPY' || unit === 'CNY') &&
+          /[¥￥円元]/.test(raw)
+        if (!(dollarFamily && bareDollar) && !yenFamily) return false
+      }
       return true
     }
     return false

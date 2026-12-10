@@ -1,7 +1,8 @@
 /**
- * Round 19/20 region: GPS → free IP → language/timezone.
- * Offline packed simplified US/CA/UK boundaries; free IP country only (no paid APIs).
+ * Round 19–21 region: GPS → free IP → language/timezone.
+ * R21: real offline US/CA/UK polygons (no city patch boxes); free IP country only.
  */
+import { regionFromPolygons } from './region-polygons.js'
 
 /** Free IP country endpoints (CORS, no API key). First success wins. */
 export const FREE_IP_COUNTRY_ENDPOINTS = [
@@ -38,157 +39,11 @@ export function mapCountryToRegion(country) {
   return 'OTHER'
 }
 
-/** Named city / border overrides (R20) — checked before coarse boxes. */
-const REGION_POINT_BOXES = [
-  // US (must not fall into CA / Mexico boxes)
-  { id: 'detroit', lat: [42.2, 42.5], lng: [-83.35, -82.85], region: 'US' },
-  { id: 'bellingham', lat: [48.65, 48.9], lng: [-122.6, -122.25], region: 'US' },
-  { id: 'niagara-falls-ny', lat: [43.05, 43.15], lng: [-79.08, -78.95], region: 'US' },
-  { id: 'erie-pa', lat: [41.95, 42.25], lng: [-80.25, -79.9], region: 'US' },
-  // CA cities south of 49
-  { id: 'montreal', lat: [45.35, 45.7], lng: [-74.05, -73.4], region: 'CA' },
-  { id: 'ottawa', lat: [45.25, 45.55], lng: [-76.05, -75.45], region: 'CA' },
-  { id: 'quebec-city', lat: [46.7, 46.95], lng: [-71.45, -71.1], region: 'CA' },
-  // Outside (Ireland / FR / MX / Bahamas) — must not be UK/US
-  { id: 'dublin', lat: [53.2, 53.5], lng: [-6.5, -6.0], region: 'OTHER' },
-  { id: 'cork', lat: [51.8, 52.05], lng: [-8.65, -8.3], region: 'OTHER' },
-  { id: 'calais', lat: [50.9, 51.05], lng: [1.7, 2.05], region: 'OTHER' },
-  { id: 'monterrey', lat: [25.5, 25.9], lng: [-100.55, -100.1], region: 'OTHER' },
-  { id: 'tijuana', lat: [32.4, 32.6], lng: [-117.2, -116.85], region: 'OTHER' },
-  { id: 'nassau', lat: [24.95, 25.15], lng: [-77.5, -77.2], region: 'OTHER' },
-]
-
-function inBox(la, lo, box) {
-  return la >= box.lat[0] && la <= box.lat[1] && lo >= box.lng[0] && lo <= box.lng[1]
-}
-
-function regionFromPointBoxes(la, lo) {
-  for (const box of REGION_POINT_BOXES) {
-    if (inBox(la, lo, box)) return box.region
-  }
-  return null
-}
-
-/** Republic of Ireland (excl. NI). */
-function inRepublicOfIreland(la, lo) {
-  if (la < 51.2 || la > 55.45 || lo < -10.7 || lo > -5.85) return false
-  // Northern Ireland stays UK
-  if (la >= 54.0 && la <= 55.35 && lo >= -8.25 && lo <= -5.4) return false
-  return true
-}
-
-/** Northern France / Channel ports (Calais…) — not UK. */
-function inChannelFrance(la, lo) {
-  return la >= 50.6 && la <= 51.15 && lo >= 1.55 && lo <= 2.6
-}
-
-/** Mexico + Baja (excl. US border towns already overridden). */
-function inMexico(la, lo) {
-  // Baja California
-  if (la >= 22.5 && la < 32.72 && lo >= -117.4 && lo <= -109.0) return true
-  // Mainland MX north (Monterrey etc.) — keep south Texas out via point overrides / lat
-  if (la >= 14.5 && la < 32.0 && lo >= -109.0 && lo <= -86.7) {
-    // Rough US south Texas keep-out
-    if (la >= 25.8 && lo >= -106.6 && lo <= -93.4) return false
-    return true
-  }
-  // Tijuana fringe already handled by point box; catch rest south of San Diego
-  if (la >= 32.0 && la < 32.72 && lo >= -117.4 && lo <= -116.5) return true
-  return false
-}
-
-/** Bahamas / Caribbean fringe inside loose US box. */
-function inBahamas(la, lo) {
-  return la >= 20.5 && la <= 27.5 && lo >= -80.5 && lo <= -72.5
-}
-
 /**
- * Offline packed simplified boundaries (coarse boxes + border overrides).
- * R20: city-accurate for Detroit/Bellingham/Niagara NY/Erie, Montreal/Ottawa/Quebec,
- * Dublin/Cork/Calais/Monterrey/Tijuana/Nassau.
+ * Offline real polygons (R21) — replaces R20 city patch boxes + coarse boxes.
  */
 export function countryFromLatLng(lat, lng) {
-  const la = Number(lat)
-  const lo = Number(lng)
-  if (!Number.isFinite(la) || !Number.isFinite(lo)) return 'OTHER'
-
-  const pinned = regionFromPointBoxes(la, lo)
-  if (pinned) return pinned
-
-  if (inRepublicOfIreland(la, lo)) return 'OTHER'
-  if (inChannelFrance(la, lo)) return 'OTHER'
-  if (inMexico(la, lo)) return 'OTHER'
-  if (inBahamas(la, lo)) return 'OTHER'
-
-  // United Kingdom: Great Britain + NI (+ crown deps). Ireland/Calais already excluded.
-  if (inGreatBritain(la, lo) || inNorthernIreland(la, lo)) return 'UK'
-  if (la >= 49.1 && la <= 49.55 && lo >= -2.7 && lo <= -1.9) return 'UK' // Jersey
-  if (la >= 49.35 && la <= 49.55 && lo >= -2.65 && lo <= -2.45) return 'UK' // Guernsey-ish
-  if (la >= 54.0 && la <= 54.5 && lo >= -4.9 && lo <= -4.2) return 'UK' // Isle of Man
-
-  // Hawaii
-  if (la >= 18.85 && la <= 22.35 && lo >= -160.35 && lo <= -154.7) return 'US'
-  // Alaska
-  if (la >= 51.0 && la <= 71.5 && lo >= -179.5 && lo <= -129.0) return 'US'
-  if (la >= 51.0 && la <= 55.5 && lo >= 170.0 && lo <= 180.0) return 'US'
-
-  // Southern Canada bites (exclude US cities via point boxes above)
-  if (inCanadaSouthernBite(la, lo)) return 'CA'
-
-  // North of ~49th parallel → Canada (Alaska already returned US)
-  if (la >= 49.0 && la <= 83.2 && lo >= -141.1 && lo <= -52.0) return 'CA'
-
-  // Eastern Canada south of 49 (QC/ON/Atlantic) — US Great Lakes south shore excluded
-  if (la >= 41.7 && la < 49.0 && lo >= -84.5 && lo <= -52.0) {
-    if (inUsGreatLakesSouthShore(la, lo)) {
-      /* fall through to US */
-    } else {
-      return 'CA'
-    }
-  }
-
-  // Contiguous US
-  if (la >= 24.4 && la < 49.0 && lo >= -124.85 && lo <= -66.9) return 'US'
-
-  // Broader Canada leftovers
-  if (la >= 41.6 && la <= 83.2 && lo >= -141.1 && lo <= -52.0) return 'CA'
-
-  return 'OTHER'
-}
-
-function inGreatBritain(la, lo) {
-  // Mainland GB (excl. Ireland longitudes for southern band)
-  if (la >= 49.85 && la <= 58.7 && lo >= -6.5 && lo <= 1.8) return true
-  // Northern Scotland / Orkney-ish
-  if (la > 58.7 && la <= 60.9 && lo >= -7.6 && lo <= -0.5) return true
-  return false
-}
-
-function inNorthernIreland(la, lo) {
-  return la >= 54.0 && la <= 55.35 && lo >= -8.25 && lo <= -5.4
-}
-
-function inCanadaSouthernBite(la, lo) {
-  // Vancouver / Lower Mainland / Island south of 49 (Bellingham excluded via point box)
-  if (la >= 48.2 && la < 49.05 && lo >= -125.5 && lo <= -122.2) return true
-  // Windsor ON only (east of Detroit river) — Detroit pinned US
-  if (la >= 42.25 && la <= 42.4 && lo >= -83.05 && lo <= -82.85) return true
-  // Niagara Falls ON (west of NY) — NY pinned US
-  if (la >= 43.05 && la <= 43.2 && lo >= -79.2 && lo < -79.07) return true
-  // Toronto / GTA
-  if (la >= 43.4 && la <= 44.0 && lo >= -79.8 && lo <= -78.9) return true
-  return false
-}
-
-/** US cities on the south shore of the Great Lakes (Detroit–Buffalo band). */
-function inUsGreatLakesSouthShore(la, lo) {
-  // MI / OH / PA / NY lake shore — exclude Toronto which is north of lake
-  if (la >= 41.3 && la <= 43.2 && lo >= -84.5 && lo <= -78.7) {
-    // Keep southern Ontario north of the lake out (handled by CA bites / eastern CA)
-    if (la >= 42.9 && lo >= -82.5 && lo <= -79.2) return false // Sarnia–Niagara ON fringe
-    return true
-  }
-  return false
+  return regionFromPolygons(lat, lng)
 }
 
 /**
@@ -387,8 +242,9 @@ export function effectiveLocationRegion(options = {}) {
   return null
 }
 
-/** Permanent city fixtures for R20 regressions. */
+/** Permanent named city fixtures (R20 + R21 border corrections). */
 export const REGION_CITY_FIXTURES = [
+  // R20
   { id: 'detroit', lat: 42.3314, lng: -83.0458, expect: 'US' },
   { id: 'bellingham', lat: 48.7498, lng: -122.4787, expect: 'US' },
   { id: 'niagara-falls-ny', lat: 43.0962, lng: -79.0377, expect: 'US' },
@@ -402,4 +258,59 @@ export const REGION_CITY_FIXTURES = [
   { id: 'monterrey', lat: 25.6866, lng: -100.3161, expect: 'OTHER' },
   { id: 'tijuana', lat: 32.5149, lng: -117.0382, expect: 'OTHER' },
   { id: 'nassau', lat: 25.0443, lng: -77.3503, expect: 'OTHER' },
+  // R21 — R20 city-box breakages
+  { id: 'windsor-on', lat: 42.3149, lng: -83.0364, expect: 'CA' },
+  { id: 'boston', lat: 42.3601, lng: -71.0589, expect: 'US' },
+  { id: 'albany', lat: 42.6526, lng: -73.7562, expect: 'US' },
+  { id: 'hartford', lat: 41.7658, lng: -72.6734, expect: 'US' },
+  { id: 'providence', lat: 41.824, lng: -71.4128, expect: 'US' },
+  { id: 'portland-me', lat: 43.6591, lng: -70.2568, expect: 'US' },
+  { id: 'burlington-vt', lat: 44.4759, lng: -73.2121, expect: 'US' },
+  { id: 'syracuse', lat: 43.0481, lng: -76.1474, expect: 'US' },
+  { id: 'rochester', lat: 43.1566, lng: -77.6088, expect: 'US' },
+  { id: 'bangor', lat: 44.8016, lng: -68.7712, expect: 'US' },
+  { id: 'massena-ny', lat: 44.9281, lng: -74.8919, expect: 'US' },
+  { id: 'sault-ste-marie-mi', lat: 46.4953, lng: -84.3453, expect: 'US' },
+  { id: 'miami', lat: 25.7617, lng: -80.1918, expect: 'US' },
+  { id: 'tucson', lat: 32.2226, lng: -110.9747, expect: 'US' },
+  { id: 'yuma', lat: 32.6927, lng: -114.6277, expect: 'US' },
+  { id: 'nogales-az', lat: 31.3404, lng: -110.9342, expect: 'US' },
+  { id: 'juarez', lat: 31.6904, lng: -106.4245, expect: 'OTHER' },
+  { id: 'matamoros', lat: 25.869, lng: -97.5027, expect: 'OTHER' },
+  { id: 'reynosa', lat: 26.0508, lng: -98.2979, expect: 'OTHER' },
+  { id: 'nuevo-laredo', lat: 27.4864, lng: -99.5075, expect: 'OTHER' },
+  { id: 'chihuahua', lat: 28.6353, lng: -106.0889, expect: 'OTHER' },
+  { id: 'letterkenny', lat: 54.9539, lng: -7.7348, expect: 'OTHER' },
+  { id: 'dundalk-ie', lat: 54.0, lng: -6.4167, expect: 'OTHER' },
+  { id: 'point-roberts', lat: 48.99, lng: -123.065, expect: 'US' },
+  { id: 'blaine-wa', lat: 48.9937, lng: -122.7471, expect: 'US' },
+  // Hawaii (state) still US — overseas territories deferred (no territories→OTHER policy yet)
+  { id: 'honolulu', lat: 21.3069, lng: -157.8583, expect: 'US' },
+]
+
+/**
+ * Dense border-grid probes vs real polygons (R21).
+ * Each point is a [lat, lng, expect] sample along US–CA / US–MX / UK–IE corridors.
+ */
+export const REGION_BORDER_GRID = [
+  // 49th parallel mainland (avoid Strait of Georgia / VI longitudes)
+  ...Array.from({ length: 24 }, (_, i) => {
+    const lng = -122.8 + i * 0.2
+    return [
+      { id: `p49-s-${i}`, lat: 48.95, lng, expect: 'US' },
+      { id: `p49-n-${i}`, lat: 49.05, lng, expect: 'CA' },
+    ]
+  }).flat(),
+  // Detroit River samples
+  { id: 'grid-detroit', lat: 42.33, lng: -83.05, expect: 'US' },
+  { id: 'grid-windsor', lat: 42.31, lng: -83.03, expect: 'CA' },
+  // US–MX samples
+  { id: 'grid-elpaso', lat: 31.8, lng: -106.4, expect: 'US' },
+  { id: 'grid-juarez', lat: 31.69, lng: -106.42, expect: 'OTHER' },
+  { id: 'grid-laredo', lat: 27.53, lng: -99.48, expect: 'US' },
+  { id: 'grid-nuevo-laredo', lat: 27.49, lng: -99.51, expect: 'OTHER' },
+  // IE vs NI
+  { id: 'grid-belfast', lat: 54.6, lng: -5.93, expect: 'UK' },
+  { id: 'grid-letterkenny', lat: 54.95, lng: -7.73, expect: 'OTHER' },
+  { id: 'grid-dundalk', lat: 54.0, lng: -6.42, expect: 'OTHER' },
 ]

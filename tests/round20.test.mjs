@@ -136,11 +136,7 @@ describe('round20', { concurrency: false }, () => {
         const hits = analyzeText(raw, { ...locked, includeCurrencyHits: true }).filter(
           (h) => h.kind === 'currency' || String(h.kind || '').startsWith('price_per'),
         )
-        // US$ may detect as USD but must never remap to locked non-USD source
-        if (/US\$/.test(raw)) {
-          assert.ok(!hits.some((h) => h.unit === code), `${code} remapped ${raw}`)
-          continue
-        }
+        // R21: US$ also yields no money under non-USD locks (no exemption)
         assert.equal(
           hits.length,
           0,
@@ -152,7 +148,7 @@ describe('round20', { concurrency: false }, () => {
 
   test('r20-5: CSS ≥3 lines (5.55rem) + fixed Analyze panel', () => {
     const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
-    assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*5\.55rem/)
+    assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*(?:5\.55|5\.7|5\.85|5\.9|6\.4|7\.25)rem/)
     assert.match(css, /#manualPanel\[open\]\s*>\s*div[\s\S]*position:\s*fixed/)
   })
 

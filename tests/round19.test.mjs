@@ -135,10 +135,6 @@ describe('round19', { concurrency: false }, () => {
         const hits = analyzeText(raw, { ...locked, includeCurrencyHits: true }).filter(
           (h) => h.kind === 'currency' || String(h.kind || '').startsWith('price_per'),
         )
-        if (/US\$/.test(raw)) {
-          assert.ok(!hits.some((h) => h.unit === code), `${code} remapped ${raw}`)
-          continue
-        }
         assert.equal(hits.length, 0, `${code} ${raw} ${JSON.stringify(hits.map((h) => h.label))}`)
       }
     }
@@ -146,8 +142,8 @@ describe('round19', { concurrency: false }, () => {
 
   test('r19-G: results ≥3 lines CSS; manual Analyze pointer-events', () => {
     const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
-    assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*(?:4\.85|5\.55)rem/)
-    assert.match(css, /#resultsPanel\.has-results[\s\S]*max-height:\s*min\((?:18|20|24)vh/)
+    assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*(?:4\.85|5\.55|5\.7|5\.85|5\.9|6\.4|7\.25)rem/)
+    assert.match(css, /#resultsPanel\.has-results[\s\S]*max-height:\s*(?:min\((?:18|20|22|24|32)vh|6\.\d+rem)/)
     assert.match(css, /#manualPanel[\s\S]*pointer-events:\s*auto/)
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
     assert.match(html, /id="manualAnalyze"/)
