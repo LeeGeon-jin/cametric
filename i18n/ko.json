@@ -38,10 +38,16 @@
   "currency_jpy": "JPY 🇯🇵 켬 ➔ 엔 (¥)",
   "currency_eur": "EUR 🇪🇺 켬 ➔ 유로 (€)",
   "currency_twd": "TWD 🇹🇼 켬 ➔ 대만 달러 ($)",
-  "src_us": "🇺🇸 미국 (야드파운드/USD)",
-  "src_uk": "🇬🇧 영국 (야드파운드/GBP)",
+  "src_us": "🇺🇸 미국/USD",
+  "src_uk": "🇬🇧 영국/GBP",
   "manual_label": "수동 OCR 텍스트",
   "analyze": "분석",
   "snap": "촬영",
-  "install_dismiss": "닫기"
+  "install_dismiss": "닫기",
+  "unit_jin": "근(斤)",
+  "unit_sheng": "리터(升)",
+  "apparel_eu_cn": "EU/CN",
+  "apparel_cn": "CN",
+  "net_label": "네트워크",
+  "frozen_alt": "고정 캡처"
 }

@@ -43,5 +43,11 @@
   "manual_label": "Testo OCR manuale",
   "analyze": "Analizza",
   "snap": "Scatta",
-  "install_dismiss": "Chiudi"
+  "install_dismiss": "Chiudi",
+  "unit_jin": "斤",
+  "unit_sheng": "升",
+  "apparel_eu_cn": "EU/CN",
+  "apparel_cn": "CN",
+  "net_label": "Rete",
+  "frozen_alt": "Frozen capture"
 }

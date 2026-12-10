@@ -38,10 +38,16 @@
   "currency_jpy": "JPY 🇯🇵 開啟 ➔ 日圓 (¥)",
   "currency_eur": "EUR 🇪🇺 開啟 ➔ 歐元 (€)",
   "currency_twd": "TWD 🇹🇼 開啟 ➔ 新台幣 ($)",
-  "src_us": "🇺🇸 所在地：美國（英制/USD）",
-  "src_uk": "🇬🇧 所在地：英國（英制/GBP）",
+  "src_us": "🇺🇸 美國/USD",
+  "src_uk": "🇬🇧 英國/GBP",
   "manual_label": "手動 OCR 文字",
   "analyze": "分析",
   "snap": "拍照",
-  "install_dismiss": "關閉"
+  "install_dismiss": "關閉",
+  "unit_jin": "斤",
+  "unit_sheng": "升",
+  "apparel_eu_cn": "歐/國",
+  "apparel_cn": "國標",
+  "net_label": "網路",
+  "frozen_alt": "凍結畫面"
 }

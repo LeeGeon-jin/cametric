@@ -39,9 +39,15 @@
   "currency_eur": "EUR 🇪🇺 เปิด ➔ ยูโร (€)",
   "currency_twd": "TWD 🇹🇼 เปิด ➔ ดอลลาร์ไต้หวัน ($)",
   "src_us": "🇺🇸 สหรัฐ (อิมพีเรียล/USD)",
-  "src_uk": "🇬🇧 สหราชอาณาจักร (อิมพีเรียล/GBP)",
+  "src_uk": "🇬🇧 UK / GBP",
   "manual_label": "ข้อความ OCR ด้วยตนเอง",
   "analyze": "วิเคราะห์",
   "snap": "ถ่าย",
-  "install_dismiss": "ปิด"
+  "install_dismiss": "ปิด",
+  "unit_jin": "斤",
+  "unit_sheng": "升",
+  "apparel_eu_cn": "EU/CN",
+  "apparel_cn": "CN",
+  "net_label": "เครือข่าย",
+  "frozen_alt": "Frozen capture"
 }

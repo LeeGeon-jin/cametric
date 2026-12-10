@@ -38,10 +38,16 @@
   "currency_jpy": "JPY 🇯🇵 Вкл. ➔ иена (¥)",
   "currency_eur": "EUR 🇪🇺 Вкл. ➔ евро (€)",
   "currency_twd": "TWD 🇹🇼 Вкл. ➔ NT$ ($)",
-  "src_us": "🇺🇸 США (имперские/USD)",
-  "src_uk": "🇬🇧 Великобритания (имперские/GBP)",
+  "src_us": "🇺🇸 США/USD",
+  "src_uk": "🇬🇧 UK/GBP",
   "manual_label": "Ручной OCR-текст",
   "analyze": "Анализ",
   "snap": "Снимок",
-  "install_dismiss": "Закрыть"
+  "install_dismiss": "Закрыть",
+  "unit_jin": "цзинь",
+  "unit_sheng": "шэн",
+  "apparel_eu_cn": "EU/CN",
+  "apparel_cn": "CN",
+  "net_label": "Сеть",
+  "frozen_alt": "Замороженный кадр"
 }

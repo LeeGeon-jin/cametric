@@ -115,11 +115,30 @@ export async function clearHistory() {
 export function defaultPrefs() {
   return {
     lang: null, // null = no manual choice; rematch navigator each visit
+    langManual: false,
+    langMigratedV2: false,
     currencyConfig: 'OFF',
     srcConfig: 'US',
     industryMode: 'auto',
     installDismissed: false,
   }
+}
+
+/**
+ * One-time: old builds persisted auto-matched lang as if manual.
+ * Clear lang unless langManual===true so navigator rematches.
+ */
+export function migrateLangPrefs(prefs = null) {
+  const cur = prefs || readPrefs()
+  if (cur.langMigratedV2) return cur
+  if (cur.langManual === true) {
+    return writePrefs({ langMigratedV2: true })
+  }
+  return writePrefs({
+    lang: null,
+    langManual: false,
+    langMigratedV2: true,
+  })
 }
 
 export function readPrefs() {
@@ -221,6 +240,7 @@ if (typeof window !== 'undefined') {
     clearHistory,
     readPrefs,
     writePrefs,
+    migrateLangPrefs,
     mapNavigatorLanguage,
     mapNavigatorLanguages,
     mapOneNavigatorLanguage,
