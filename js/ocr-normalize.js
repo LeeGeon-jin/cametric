@@ -1,5 +1,5 @@
 /**
- * Round 14–15: OCR post-process — unit confusions, confidence filter, sanity reject.
+ * Round 14–16: OCR post-process — unit confusions, confidence filter, sanity reject.
  * Prefer dropping garbage over silent wrong conversions.
  */
 
@@ -11,6 +11,17 @@ export const OCR_CHAR_WHITELIST =
   "$£€¢°./\\-#'\"%() ,:" +
   '½¼¾⅓⅔⅛⅜⅝⅞–—×′″…' +
   '+='
+
+/** English locales where `2.500 lb` is an ambiguous EU-thousands lookalike (R16). */
+export function isEnglishOcrLocale(localeOrRegion = '') {
+  const x = String(localeOrRegion || '').toLowerCase()
+  // Empty / unknown → conservative English OCR (reject lookalike); de/fr keep 2.500
+  if (!x) return true
+  if (/^(de|fr|nl|es|it|pt|vi|id|pl|cs|sk|hu|ro|tr|da|sv|nb|nn|fi|hr|sl|lt|lv|et|bg)([-_]|$)/.test(x)) {
+    return false
+  }
+  return /^(en|en-us|en-gb|en-ca|en-au|en-nz|us|uk|gb|au|nz)\b/.test(x)
+}
 
 /** Common Tesseract confusions on imperial grocery / road text. */
 export function normalizeOcrText(raw) {
@@ -36,10 +47,13 @@ export function normalizeOcrText(raw) {
   s = s.replace(/\b(\d+(?:[.,]\d+)?)c\/(?=lbs?|lb\b|kg\b)/g, '$1¢/')
 
   // Drop standalone × / x before distance — never eat the "x" inside Max/next
+  // R16: do NOT strip × before ml (×330ml must stay millilitres, not miles)
   s = s.replace(/(?<![A-Za-z])[×xX][ \t]+(?=\d+(?:[.,]\d+)?[ \t]*(?:mi|miles?|mph)\b)/g, '')
-  s = s.replace(/×[ \t]*(?=\d)/g, '')
+  // Strip multiplication glyph glued to non-volume numbers only (leave ×330ml alone)
+  s = s.replace(/×[ \t]*(?=\d+(?:[.,]\d+)?(?!\s*(?:ml|mL|millilitres?|milliliters?)\b))/g, '')
 
   // mi ↔ ml: only flip obvious volume / distance mistakes
+  // R16: never treat ×N ml / pack sizes as miles
   s = s.replace(
     /\b(\d+(?:[.,]\d+)?)\s*ml\b(?=[^\n]{0,24}\b(?:exit|junction|ahead|mile|miles|road|hwy|highway)\b)/gi,
     '$1 mi',
@@ -47,6 +61,10 @@ export function normalizeOcrText(raw) {
   s = s.replace(
     /\b(\d+(?:[.,]\d+)?)\s*mi\b(?=[^\n]{0,24}\b(?:dose|syringe|dropper|spoon|medicine|bottle|vial)\b)/gi,
     '$1 ml',
+  )
+  // Guard: ×330ml / x330ml stay ml even if a road word appears far away
+  s = s.replace(/(?:^|[^\w])[×xX]\s*(\d+(?:[.,]\d+)?)\s*mi\b/gi, (full, n) =>
+    full.replace(/mi\b/i, 'ml'),
   )
 
   // Collapse odd OCR spaces inside mixed fractions: 1 ½ → 1½ (engine accepts both)
@@ -75,6 +93,7 @@ export function filterOcrWords(words = [], options = {}) {
   const kept = []
   let confSum = 0
   let confN = 0
+  let minKept = Infinity
   for (const w of words) {
     const t = String(w?.text || '').trim()
     if (!t) continue
@@ -84,6 +103,7 @@ export function filterOcrWords(words = [], options = {}) {
       confSum += c
       if (c < minWord && t.length <= 2 && !/[£$€¢%°\d'"]/.test(t)) continue
       if (c < minWord * 0.55 && !/\d/.test(t)) continue
+      if (c < minKept) minKept = c
     }
     kept.push(w)
   }
@@ -95,7 +115,14 @@ export function filterOcrWords(words = [], options = {}) {
       .join(' '),
   )
   if (mean != null && mean < minMean && kept.length <= 2 && !looksLikeMeasurement(text)) {
-    return { text: '', boxes: [], rejected: true, meanConfidence: mean, uncertain: true }
+    return {
+      text: '',
+      boxes: [],
+      rejected: true,
+      meanConfidence: mean,
+      minWordConfidence: Number.isFinite(minKept) ? minKept : null,
+      uncertain: true,
+    }
   }
   return {
     text,
@@ -103,22 +130,54 @@ export function filterOcrWords(words = [], options = {}) {
     rejected: false,
     uncertain: false,
     meanConfidence: mean,
+    minWordConfidence: Number.isFinite(minKept) ? minKept : null,
   }
 }
 
 /**
- * R15: reject silent-wrong readings (EU-thousands lookalikes, absurd inches, × mi junk).
- * Returns { reject:boolean, reason?:string }.
+ * R15/R16: reject silent-wrong readings.
+ * EU-thousands lookalike only in English locales; de/fr keep 2.500 → 2500.
+ * Word confidence (when provided) can force uncertain reject of junk.
+ * Returns { reject:boolean, reason?:string, uncertain?:boolean }.
  */
-export function ocrSanityCheck(text, hit = null) {
+export function ocrSanityCheck(text, hit = null, options = {}) {
   const rawText = String(text || '')
   const raw = String(hit?.raw || rawText)
   const unit = String(hit?.unit || '')
   const value = Number(hit?.value)
+  const locale =
+    options.numberLocale || options.lang || options.locale || options.srcConfig || ''
+  const wordConf =
+    options.wordConfidence != null
+      ? Number(options.wordConfidence)
+      : options.minWordConfidence != null
+        ? Number(options.minWordConfidence)
+        : null
+  const meanConf =
+    options.meanConfidence != null ? Number(options.meanConfidence) : null
 
-  // Ambiguous single-dot triple decimal: 2.500 lb (EU thousands vs 2.5) — reject.
-  // Real EU thousands with multiple dots (2.500.000 oz) must still parse.
+  // R16: very low word confidence on non-measurement junk → reject
   if (
+    Number.isFinite(wordConf) &&
+    wordConf < 28 &&
+    !looksLikeMeasurement(raw) &&
+    !looksLikeMeasurement(rawText)
+  ) {
+    return { reject: true, reason: 'low_word_confidence', uncertain: true }
+  }
+  if (
+    Number.isFinite(meanConf) &&
+    meanConf < 35 &&
+    !looksLikeMeasurement(rawText) &&
+    (!hit || !looksLikeMeasurement(raw))
+  ) {
+    return { reject: true, reason: 'low_mean_confidence', uncertain: true }
+  }
+
+  // Ambiguous single-dot triple decimal: 2.500 lb — reject ONLY in English locales (R16).
+  // de/fr parse 2.500 as 2500 → 1134 kg; Real multi-dot EU (2.500.000 oz) still parses.
+  if (
+    isEnglishOcrLocale(locale) &&
     /\b\d{1,3}\.\d{3}\s*(?:lbs?|pounds?|kg|ozs?|ounces?)\b/i.test(raw) &&
     !/\d{1,3}(?:\.\d{3}){2,}/.test(raw)
   ) {
@@ -136,15 +195,24 @@ export function ocrSanityCheck(text, hit = null) {
     return { reject: true, reason: 'absurd_inches', uncertain: true }
   }
 
-  // Multiplication glyph left glued to distance
-  if (/[×xX]\s*\d+(?:[.,]\d+)?\s*(?:mi|miles?|mph)\b/i.test(raw) || /[×xX]\s*\d/.test(raw)) {
+  // Multiplication glyph left glued to distance (not ×330ml)
+  if (
+    (/[×xX]\s*\d+(?:[.,]\d+)?\s*(?:mi|miles?|mph)\b/i.test(raw) || /[×xX]\s*\d/.test(raw)) &&
+    !/[×xX]\s*\d+(?:[.,]\d+)?\s*ml\b/i.test(raw)
+  ) {
     if (/[×]/.test(raw) || /\bx\s+\d/i.test(raw)) {
       return { reject: true, reason: 'times_distance', uncertain: true }
     }
   }
 
   // Fractions / primes must not become wild integers (½ → 12 style)
-  if (hit && /[½¼¾⅓⅔⅛′″]/.test(raw) && Number.isFinite(value) && value >= 50 && unit !== 'speed_limit') {
+  if (
+    hit &&
+    /[½¼¾⅓⅔⅛′″]/.test(raw) &&
+    Number.isFinite(value) &&
+    value >= 50 &&
+    unit !== 'speed_limit'
+  ) {
     return { reject: true, reason: 'fraction_misread', uncertain: true }
   }
 
@@ -199,6 +267,7 @@ if (typeof window !== 'undefined') {
     ocrSanityCheck,
     preprocessOcrCanvas,
     looksLikeMeasurement,
+    isEnglishOcrLocale,
     OCR_CHAR_WHITELIST,
   }
 }

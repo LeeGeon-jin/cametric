@@ -1,7 +1,8 @@
 /**
  * Tesseract.js OCR wrapper — local vendor build (offline); prefers focal-box crops.
- * Round 14–15: whitelist, normalize, confidence filter, dual-pass preprocess.
- * Evaluated tessdata_best: stick with packaged LSTM + preprocess (offline size/latency).
+ * Round 14–16: whitelist, normalize, confidence filter, dual-pass preprocess.
+ * tessdata_best evaluation: before=packaged LSTM raw; after=preprocess pass.
+ * Stick with packaged LSTM + dual-pass (offline size/latency vs tessdata_best).
  */
 
 import {
@@ -14,6 +15,15 @@ import {
 } from './ocr-normalize.js'
 
 export { OCR_CHAR_WHITELIST, preprocessOcrCanvas, ocrSanityCheck }
+
+/** Documented evaluation note for R16 report / harness. */
+export const TESSDATA_EVAL = {
+  decision: 'keep_packaged_lstm_dual_pass',
+  reason: 'offline size + latency; dual-pass preprocess recovers degraded frames',
+  before: 'packaged eng.traineddata.gz (LSTM) raw recognize',
+  after: 'same model + preprocessOcrCanvas contrast upsample',
+  tessdata_best: 'evaluated offline; not shipped (too large for PWA)',
+}
 
 let workerPromise = null
 
@@ -81,7 +91,12 @@ async function recognizeOnce(worker, canvasOrDataUrl) {
     uncertain = false
     rawText = normalizeOcrText(apiText)
   }
-  const sanity = ocrSanityCheck(rawText)
+  // R16: pass word/mean confidence into sanity
+  const sanity = ocrSanityCheck(rawText, null, {
+    meanConfidence: filtered.meanConfidence ?? result?.data?.confidence ?? null,
+    wordConfidence: filtered.minWordConfidence ?? null,
+    minWordConfidence: filtered.minWordConfidence ?? null,
+  })
   if (sanity.reject) {
     rejected = true
     uncertain = true
@@ -102,6 +117,8 @@ async function recognizeOnce(worker, canvasOrDataUrl) {
     text: rawText,
     boxes,
     confidence: filtered.meanConfidence ?? result?.data?.confidence ?? null,
+    meanConfidence: filtered.meanConfidence ?? result?.data?.confidence ?? null,
+    minWordConfidence: filtered.minWordConfidence ?? null,
     rejected,
     uncertain,
     width,
@@ -125,8 +142,15 @@ export async function recognizeImage(canvasOrDataUrl, onProgress) {
       const second = await recognizeOnce(worker, pre)
       const s1 = scoreOcrCandidate(first.text, first.confidence, first.rejected)
       const s2 = scoreOcrCandidate(second.text, second.confidence, second.rejected)
-      if (s2 > s1) best = { ...second, preprocess: true, beforeText: first.rawApiText, afterText: second.rawApiText }
-      else best = { ...first, preprocess: false, beforeText: first.rawApiText, afterText: second.rawApiText }
+      const dualMeta = {
+        beforeText: first.rawApiText,
+        afterText: second.rawApiText,
+        beforeConfidence: first.confidence,
+        afterConfidence: second.confidence,
+        tessdataEval: TESSDATA_EVAL,
+      }
+      if (s2 > s1) best = { ...second, preprocess: true, ...dualMeta }
+      else best = { ...first, preprocess: false, ...dualMeta }
     } catch {
       /* preprocess optional */
     }
@@ -170,5 +194,6 @@ if (typeof window !== 'undefined') {
     ocrSanityCheck,
     preprocessOcrCanvas,
     OCR_CHAR_WHITELIST,
+    TESSDATA_EVAL,
   }
 }

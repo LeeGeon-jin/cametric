@@ -3,7 +3,12 @@
  * Pure: no DOM. app.js wraps this with live prefs/select values.
  */
 
-import { resolveFxSourceOptions, getCrossRate } from './engine.js'
+import {
+  resolveFxSourceOptions,
+  getCrossRate,
+  resolveIndustryAndOccasion,
+  isUscaukContext,
+} from './engine.js'
 
 /**
  * @param {object} input
@@ -22,17 +27,26 @@ export function appEngineOptions({
   fxCache = null,
   strings = null,
 } = {}) {
-  const fxSrc = resolveFxSourceOptions({
+  const gateOpts = {
     srcConfig,
     manualSrc,
     lang,
     languages: languages || [lang],
     timeZone,
+  }
+  const fxSrc = resolveFxSourceOptions({
+    ...gateOpts,
     manualSourceCurrency: sourceCurrencyConfig,
     sourceCurrencyConfig,
   })
   const fxEnabled = currencyConfig !== 'OFF' && fxSrc.source !== 'OFF'
   const rate = fxEnabled ? getCrossRate(fxSrc.source, currencyConfig, fxCache) : null
+  // R16: outside US/CA/UK ignore industry prefs entirely
+  const occ = resolveIndustryAndOccasion({
+    ...gateOpts,
+    industryMode: isUscaukContext(gateOpts) ? industryMode : 'off',
+    text,
+  })
   return {
     text,
     targetCurrency: fxEnabled ? currencyConfig : 'OFF',
@@ -42,7 +56,10 @@ export function appEngineOptions({
     lockSourceCurrency: Boolean(fxSrc.lock && fxSrc.source !== 'OFF'),
     autoCurrencyRegion: fxSrc.auto,
     srcConfig,
-    industryMode,
+    manualSrc,
+    industryMode: occ.industryMode,
+    occasion: occ.occasion,
+    hideIndustryUi: !!occ.hideIndustryUi,
     fxCache,
     exchangeRate: rate,
     includeCurrencyHits: fxEnabled,

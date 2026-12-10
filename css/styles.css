@@ -56,6 +56,8 @@ body {
 #resultsPanel.has-results {
   display: block;
   max-height: 20vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Install hint sits in document flow above the dock — never overlays results. */
@@ -131,9 +133,12 @@ body {
     width: min(16rem, calc(100% - 1.25rem));
     height: 8.75rem;
   }
+  /* R16: cap height + inner scroll so results never cover shutter / currency row */
   #resultsPanel.has-results {
-    max-height: none;
+    max-height: 22vh;
     min-height: 3.6rem; /* ≥3 compact result rows */
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
   #resultsPanel.has-results ul {
     display: flex;
@@ -159,6 +164,9 @@ body {
     min-height: 152px;
   }
   footer {
+    position: relative;
+    z-index: 30;
+    background: #020617;
     padding-top: 0.35rem;
   }
   footer .grid {

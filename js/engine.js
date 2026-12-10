@@ -302,10 +302,23 @@ export function usesDotThousands(localeOrRegion = '') {
   if (!x) return true
   // English US/UK/CA/AU/NZ — '.' is always a decimal point
   if (/^(en|en-us|en-gb|en-ca|en-au|en-nz|us|uk|gb|ca|au|nz)\b/.test(x)) return false
-  if (/^(de|nl|es|it|pt|pt-br|vi|id|id-id|pl|cs|sk|hu|ro|tr|da|sv|nb|nn|fi|hr|sl|lt|lv|et|bg)\b/.test(x))
+  // R16: bare `fr` / `de` (and other decimal-comma locales) treat 2.500 as thousands
+  if (
+    /^(de|fr|nl|es|it|pt|pt-br|vi|id|id-id|pl|cs|sk|hu|ro|tr|da|sv|nb|nn|fi|hr|sl|lt|lv|et|bg)\b/.test(
+      x,
+    )
+  ) {
     return true
+  }
   if (/^(de|fr|es|pt|vi|id|nl)-/.test(x)) return true
   return false
+}
+
+/** True when '.' is an ambiguous decimal vs EU-thousands lookalike (English OCR). */
+export function isEnglishNumberLocale(localeOrRegion = '') {
+  const x = String(localeOrRegion || '').toLowerCase()
+  if (!x) return false
+  return /^(en|en-us|en-gb|en-ca|en-au|en-nz|us|uk|gb|au|nz)\b/.test(x)
 }
 
 /** @returns {{ value:number, min:number, max:number, isRange:boolean } | null} */
@@ -460,6 +473,155 @@ export function shouldAutoSourceCurrency(srcConfig, options = {}) {
   // Explicit resolved region only when caller marked autoCurrencyRegion / USCAUK context
   if (options.forceRegionAuto && ['US', 'UK', 'CA', 'GB'].includes(region)) return true
   return false
+}
+
+/**
+ * R16: occasion / industry AUTO uses the same US/CA/UK region gate as currency.
+ * Elsewhere: manual industry only (no AUTO, no text inferOccasion until picked).
+ */
+export function shouldAutoOccasion(srcConfig, options = {}) {
+  return shouldAutoSourceCurrency(srcConfig, options)
+}
+
+/** True when unit/occasion AUTO + bare-imperial inference are allowed (US/CA/UK context). */
+export function isUscaukContext(options = {}) {
+  const manual = options.manualSrc ?? options.manualRegion
+  const region = String(options.srcConfig || options.region || '').toUpperCase()
+  // Legacy/test callers pass only srcConfig:'US'|'UK'|'CA' (manualSrc omitted) — treat as USCAUK.
+  // App always passes manualSrc ('AUTO' or picked); AUTO alone does not unlock (needs lang/tz).
+  if (
+    manual == null &&
+    (region === 'US' || region === 'UK' || region === 'CA' || region === 'GB')
+  ) {
+    return true
+  }
+  return shouldAutoOccasion(options.srcConfig || options.region, options)
+}
+
+/**
+ * Resolve industryMode + occasion under the R16 region gate.
+ * - US/CA/UK: industry `auto` + text inferOccasion allowed (UI shows industry)
+ * - elsewhere (fix16 no-occasion): force `off`, ignore prefs/manual industry, no occasion
+ */
+export function resolveIndustryAndOccasion(options = {}) {
+  const autoOk = isUscaukContext(options)
+  if (!autoOk) {
+    return {
+      industryMode: 'off',
+      occasion: null,
+      auto: false,
+      autoAllowed: false,
+      hideIndustryUi: true,
+    }
+  }
+  const rawMode = String(options.industryMode ?? 'auto').toLowerCase().trim()
+  const mode = !rawMode || rawMode === 'none' ? 'auto' : rawMode === 'off' ? 'auto' : rawMode
+  let occasion = options.occasion || null
+  if (!occasion) {
+    occasion = mode === 'auto' ? inferOccasion(options.text || '', 'auto') : inferOccasion('', mode)
+  }
+  return {
+    industryMode: mode,
+    occasion,
+    auto: mode === 'auto',
+    autoAllowed: true,
+    hideIndustryUi: false,
+  }
+}
+
+/**
+ * Outside US/CA/UK: gal/cup/pint defaults are US customary (explicit imperial only path).
+ */
+export function liquidDefaultsForContext(options = {}) {
+  if (isUscaukContext(options)) {
+    const region = String(options.srcConfig || 'US').toUpperCase()
+    return regionPreset(region)
+  }
+  return REGION_PRESETS.US
+}
+
+/** Units that are already metric — never "convert" outside USCAUK (identity / drop bubbles). */
+const METRIC_PASS_UNITS = new Set([
+  'km_h',
+  'kmh',
+  'kph',
+  'ml',
+  'litre',
+  'liter',
+  'm',
+  'metre',
+  'meter',
+  'celsius',
+  'tonne',
+  'metric_ton',
+  'metric_tonne',
+])
+
+/**
+ * Explicit imperial tokens allowed outside US/CA/UK (R16 supplement 2).
+ * Bare °F / bare speed / sign digits / place+number are NOT explicit.
+ */
+const EXPLICIT_IMPERIAL_UNITS = new Set([
+  'lb',
+  'oz',
+  'fl_oz',
+  'ft',
+  'in',
+  'height_in',
+  'mi',
+  'mile',
+  'miles',
+  'mph',
+  'fahrenheit',
+  'gal',
+  'pint',
+  'quart',
+  'cup',
+  'tsp',
+  'tbsp',
+  'yd',
+  'yard',
+  'stone',
+  'short_ton',
+  'long_ton',
+  'ton',
+  'mpg',
+  'psi',
+  'kn',
+  'gas_mark',
+])
+
+/**
+ * Outside US/CA/UK: keep only hits with an explicit imperial token (or non-unit money).
+ * Drops bare temp/speed/sign inference; metric units stay filtered elsewhere.
+ */
+export function isExplicitImperialHit(hit, text = '') {
+  if (!hit) return false
+  if (
+    hit.kind === 'currency' ||
+    hit.kind === 'price_per_weight' ||
+    hit.kind === 'price_per_volume' ||
+    hit.kind === 'price_per_metric' ||
+    hit.kind === 'apparel'
+  ) {
+    return true
+  }
+  const unit = String(hit.unit || '')
+  if (METRIC_PASS_UNITS.has(unit)) return false
+  if (unit === 'temp_bare' || unit === 'oven_temp_bare' || unit === 'speed_limit') return false
+  if (hit.placeDistance) return false
+  if (EXPLICIT_IMPERIAL_UNITS.has(unit)) return true
+  // Raw text must show a clear imperial token for ambiguous leftovers
+  const raw = String(hit.raw || '')
+  return /(?:lbs?|oz|fl\.?\s*oz|ft|feet|foot|in(?:ch(?:es)?)?|mi(?:les?)?|mph|°\s*F\b|Fahrenheit|\bgals?|cups?|tsps?|tbsps?|yards?|psi|mpg)\b/i.test(
+    raw,
+  )
+}
+
+/** Filter analyzeText hits for non-USCAUK: explicit imperial only. */
+export function filterHitsForRegionPolicy(hits, text, options = {}) {
+  if (isUscaukContext(options)) return hits
+  return hits.filter((h) => isExplicitImperialHit(h, text))
 }
 
 /**
@@ -842,6 +1004,12 @@ export function convertUnit(rawValue, unitType, options = {}) {
       const c = GAS_MARK_C[rounded]
       if (c == null) return make(value, 'gas mark', { category: 'temperature' })
       return make(c, '°C', { category: 'temperature', gasMark: rounded })
+    }
+    case 'km_h':
+    case 'kmh':
+    case 'kph': {
+      // Already metric — identity (R16: never re-convert km/h as mph)
+      return make(value, 'km/h', { category: 'speed', metric: true })
     }
     case 'speed_limit': {
       // CA road signs are already km/h; US/UK use posted mph→km/h integer table (R12)
@@ -1279,6 +1447,12 @@ export const DETECTION_RULES = [
       'gi',
     ),
   },
+  // Already metric speeds — identity path (R16: do not re-convert)
+  {
+    kind: 'unit',
+    unit: 'km_h',
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:km\\/h|kmh|kph)\\b`, 'gi'),
+  },
   // Metric tonne BEFORE loose Max/Limit speed shapes (R14: Max 7.5T)
   {
     kind: 'unit',
@@ -1312,28 +1486,37 @@ export const DETECTION_RULES = [
     unit: 'speed_limit',
     regex: /\b(-?\d+(?:\.\d+)?)\s*mph\s*zones?\b/gi,
   },
+  // Vehicle / car top speed FIRST — precise mph (R16: not the posted-limit table)
+  {
+    kind: 'unit',
+    unit: 'mph',
+    regex:
+      /\b(?:Cars?|Vehicles?|Auto(?:motive)?)\s+Max(?:imum)?(?:\s+speeds?)?\s*:?\s*(-?\d+(?:\.\d+)?)\s*(?:mph|mi\/h)?\b/gi,
+  },
   {
     kind: 'unit',
     unit: 'speed_limit',
-    regex: /\bMax(?:imum)?\s+(-?\d+(?:\.\d+)?)\s*mph\b/gi,
+    regex: /\b(?<!(?:Car|Cars|Vehicle|Vehicles|Automotive)\s)Max(?:imum)?\s+(-?\d+(?:\.\d+)?)\s*mph\b/gi,
   },
   {
     kind: 'unit',
     unit: 'speed_limit',
     regex: /\b(?:Limit|Posted)\s+(-?\d+(?:\.\d+)?)\s*mph\b/gi,
   },
-  // Bare Max/Limit/MAXIMUM N → table (R15); skip when a mass/volume unit follows
+  // Bare Max/Limit/MAXIMUM N → table (R15/R16); skip mass/volume OR purchase caps
+  // (per/each/items/pack/customer/household) — those are not posted speed limits.
   {
     kind: 'unit',
     unit: 'speed_limit',
     regex:
-      /\b(?:MAX(?:IMUM)?|Max(?:imum)?|Limit|Posted)\s*:?\s*(-?\d+(?:\.\d+)?)(?!\d)(?!\s*(?:[Tt]\b|kg\b|g\b|lbs?\b|oz\b|tons?|tonnes?|ml\b|L\b|mph\b|SPEED\b))/g,
+      /\b(?<!(?:Car|Cars|Vehicle|Vehicles|Automotive)\s)(?:MAX(?:IMUM)?|Max(?:imum)?|Limit|Posted)\s*:?\s*(-?\d+(?:\.\d+)?)(?!\d)(?!\s*(?:[Tt]\b|kg\b|g\b|lbs?\b|oz\b|tons?|tonnes?|ml\b|L\b|mph\b|SPEED\b|per\b|each\b|items?\b|packs?\b|customers?\b|households?\b))/g,
   },
-  // Vehicle "Max speed" / winds — precise mph (NOT the limit table)
+  // Road-sign MAX SPEED / MAXIMUM SPEED → limit table (R16)
   {
     kind: 'unit',
-    unit: 'mph',
-    regex: /\bMax(?:imum)?\s+speeds?\s*:?\s*(-?\d+(?:\.\d+)?)\b/gi,
+    unit: 'speed_limit',
+    regex:
+      /\b(?<!(?:Car|Cars|Vehicle|Vehicles|Automotive)\s)MAX(?:IMUM)?\s+SPEEDS?\s*:?\s*(-?\d+(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'unit',
@@ -1341,7 +1524,7 @@ export const DETECTION_RULES = [
     regex:
       /\b(?:Winds?|Gusts?|Walk|Hurricane|Storm|Gale|Breezes?)\s*:?\s*(-?\d+(?:\.\d+)?)\s*(?:mph|mi\/h)?\b/gi,
   },
-  // US square / UK red-circle OCR cues (R13 supplement)
+  // US square / UK red-circle OCR cues (R13/R16) — digits; trailing " junk ignored via inch suppress
   {
     kind: 'unit',
     unit: 'speed_limit',
@@ -1769,7 +1952,21 @@ export function detectUnits(text, options = {}) {
     while ((match = re.exec(text)) !== null) {
       const start = match.index
       const end = start + match[0].length
-      if (hits.some((h) => overlap(h.start, h.end, start, end))) continue
+      // R16: posted-sign digits beat bare inches (OCR often adds " junk on red circles)
+      const overlapping = hits.filter((h) => overlap(h.start, h.end, start, end))
+      if (overlapping.length) {
+        if (
+          rule.unit === 'speed_limit' &&
+          overlapping.every((h) => h.unit === 'in' || h.unit === 'height_in')
+        ) {
+          for (const h of overlapping) {
+            const idx = hits.indexOf(h)
+            if (idx >= 0) hits.splice(idx, 1)
+          }
+        } else {
+          continue
+        }
+      }
 
       if (rule.unit === 'height_ft_in' || rule.multi) {
         const feet = parseNumber(match[1])
@@ -2465,9 +2662,14 @@ export function enrichHit(hit, options = {}) {
   }
 
   const srcCfg = options.srcConfig || options.sourceCurrency || 'US'
-  const occasion =
-    options.occasion ||
-    inferOccasion(options.text || window, industryMode)
+  const resolvedOcc = resolveIndustryAndOccasion({
+    ...options,
+    srcConfig: srcCfg,
+    industryMode,
+    text: options.text || window,
+  })
+  const occasion = resolvedOcc.occasion
+  const industryResolved = resolvedOcc.industryMode
   const occasionDefaults =
     options.occasionDefaults ||
     resolveOccasionDefaults(srcCfg, occasion, { text: options.text || window })
@@ -2475,7 +2677,7 @@ export function enrichHit(hit, options = {}) {
   let unitResolved =
     hit.unit === 'height_in'
       ? 'height_in'
-      : resolveOzUnit(hit.unit, window, industryMode, occasion)
+      : resolveOzUnit(hit.unit, window, industryResolved, occasion)
 
   if (unitResolved === 'oven_temp_bare' || hit.unit === 'oven_temp_bare') {
     // UK bare oven → °C; CA ≤260→°C, ≥275→°F; US → °F
@@ -2517,10 +2719,13 @@ export function enrichHit(hit, options = {}) {
     unitResolved = bareTonUnit(srcCfg)
   }
 
+  // Outside USCAUK: gal/cup/fl oz use US customary (fix16c). Inside: existing rules.
+  const outsideUscauk = !isUscaukContext({ ...options, srcConfig: srcCfg })
   // Beverage cans labeled "16 oz" use US fl oz (473 ml) even in UK/CA regions.
   const forceUsFlOz =
     unitResolved === 'fl_oz' &&
-    (occasion === 'bar_beer' ||
+    (outsideUscauk ||
+      occasion === 'bar_beer' ||
       occasion === 'grocery_beverage' ||
       /\b(?:beer|soda|coffee|cola|can|bottle)\b/i.test(window))
 
@@ -2534,17 +2739,20 @@ export function enrichHit(hit, options = {}) {
   const label = getConversionResult(hit.value, unitResolved, null, {
     ...options,
     textContext: window,
-    industryMode,
+    industryMode: industryResolved,
     occasion,
     attachPrice: false,
-    gallonLitres: paintGal
-      ? paintGallonLitres(srcCfg)
-      : options.gallonLitres != null
-        ? options.gallonLitres
-        : gallonLitres(srcCfg),
-    flOzMl: forceUsFlOz ? FL_OZ_ML : undefined,
-    cupLitres:
-      options.cupLitres != null
+    gallonLitres: outsideUscauk
+      ? gallonLitres('US')
+      : paintGal
+        ? paintGallonLitres(srcCfg)
+        : options.gallonLitres != null
+          ? options.gallonLitres
+          : gallonLitres(srcCfg),
+    flOzMl: forceUsFlOz || outsideUscauk ? FL_OZ_ML : undefined,
+    cupLitres: outsideUscauk
+      ? cupLitres('US')
+      : options.cupLitres != null
         ? options.cupLitres
         : cupLitres(srcCfg, { text: window }),
     isRange: !!hit.isRange,
@@ -2612,12 +2820,12 @@ export function synthesizePackUnitPrices(hits, text = '') {
   return out
 }
 
-/** True when mph OCR is a posted limit sign (not wind / gust / walk / max speed). */
+/** True when mph OCR is a posted limit sign (not wind / gust / walk / car max). */
 export function isSpeedLimitMphContext(text, hit) {
   const rawText = String(text || '')
   const win = rawText.slice(Math.max(0, (hit?.start || 0) - 48), (hit?.end || 0) + 48)
   const blob = `${win} ${rawText}`
-  // Precise (non-table) weather / vehicle / walking contexts
+  // Precise (non-table) weather / vehicle / walking / accel contexts
   if (
     /\b(?:winds?|gusts?|walk|hurricane|storm|gale|breeze|0\s*[-–—]\s*60|accel|performance|top\s*speed)\b/i.test(
       blob,
@@ -2625,8 +2833,22 @@ export function isSpeedLimitMphContext(text, hit) {
   ) {
     return false
   }
-  // "Max speed 70" is vehicle rating — not a posted limit sign
-  if (/\bmax(?:imum)?\s+speeds?\b/i.test(blob)) return false
+  // Car / vehicle max (rating) — precise, not posted limit (R16)
+  if (/\b(?:cars?|vehicles?|auto(?:motive)?)\s+max(?:imum)?(?:\s+speeds?)?\b/i.test(blob)) {
+    return false
+  }
+  // Purchase-cap phrasing after Limit/Max
+  if (
+    /\b(?:max(?:imum)?|limit|posted)\s+\d+(?:\.\d+)?\s*(?:per|each|items?|packs?|customers?|households?)\b/i.test(
+      blob,
+    )
+  ) {
+    return false
+  }
+  // R16: road-sign MAX SPEED / MAXIMUM SPEED uses the table
+  if (/\bmax(?:imum)?\s+speeds?\b/i.test(blob)) return true
+  // R16: standalone `N MPH` / `N mph` plate → table
+  if (/^\s*-?\d+(?:\.\d+)?\s*(?:mph|mi\/h)\s*$/i.test(rawText.trim())) return true
   return (
     /\bspeed\s*limits?\b/i.test(win) ||
     /\b(?:posted\s+)?(?:speed\s*)?limits?\b/i.test(win) ||
@@ -2639,20 +2861,29 @@ export function isSpeedLimitMphContext(text, hit) {
 }
 
 /**
- * R15: integer limit table ONLY for posted-limit / sign contexts.
- * Wind, gusts, walk, hurricane, max speed, bare mph → precise km/h.
+ * R16: integer limit table for posted-limit / sign / standalone N MPH / MAX SPEED.
+ * Wind, gusts, walk, hurricane, car max → precise km/h.
+ * Outside US/CA/UK: never use the table (mph stays precise; bare signs dropped).
  */
 export function shouldUseSpeedLimitTable(text, hit, options = {}) {
   const region = String(options.srcConfig || options.sourceCurrency || '').toUpperCase()
   if (region === 'CA') return false
+  // R16 supplement 2: non-USCAUK mph is always precise
+  if (!isUscaukContext({ ...options, srcConfig: region })) return false
   const industryMode = options.industryMode || 'auto'
   if (industryMode === 'weather') return false
   const rawText = String(text || '')
   if (hit?.isRange) return false
   if (hit?.unit === 'speed_limit') {
-    // Double-check weather words didn't sneak into a speed_limit regex
+    // Weather / car-max must never use the posted table
+    if (/\b(?:winds?|gusts?|walk|hurricane|storm|gale|breeze)\b/i.test(rawText)) return false
+    if (/\b(?:cars?|vehicles?|auto(?:motive)?)\s+max(?:imum)?(?:\s+speeds?)?\b/i.test(rawText)) {
+      return false
+    }
     if (
-      /\b(?:winds?|gusts?|walk|hurricane|storm|gale|breeze|max(?:imum)?\s+speeds?)\b/i.test(rawText)
+      /\b(?:max(?:imum)?|limit|posted)\s+\d+(?:\.\d+)?\s*(?:per|each|items?|packs?|customers?|households?)\b/i.test(
+        rawText,
+      )
     ) {
       return false
     }
@@ -2673,12 +2904,17 @@ export function analyzeText(text, options = {}) {
   text = normalizeOcrText(text)
   const base = detectUnits(text, { ...options, text })
   const packed = synthesizePackUnitPrices(base, text)
-  const industryMode = options.industryMode || 'auto'
   const srcCfg = options.srcConfig || options.sourceCurrency || 'US'
   const region = String(srcCfg).toUpperCase()
+  const resolvedOcc = resolveIndustryAndOccasion({
+    ...options,
+    srcConfig: srcCfg,
+    text,
+  })
+  const industryMode = resolvedOcc.industryMode
+  const occasion = options.occasion || resolvedOcc.occasion
   let combined = [...base, ...packed]
-  // R15: bare digits alone are never speed limits (square/circle cues still match via rules)
-  // Remap mph ↔ speed_limit only for true posted-limit contexts
+  // R15/R16: remap mph ↔ speed_limit only for true posted-limit contexts (US/UK)
   const remapped = combined.map((h) => {
     if (h.kind !== 'unit') return h
     const useTable = shouldUseSpeedLimitTable(text, h, {
@@ -2688,22 +2924,49 @@ export function analyzeText(text, options = {}) {
     })
     if (h.unit === 'mph' && useTable) return { ...h, unit: 'speed_limit' }
     // CA posted limits are already km/h — keep speed_limit identity (do not treat as mph)
+    // Outside USCAUK: demote speed_limit → mph only when explicit mph token present; else drop later
     if (h.unit === 'speed_limit' && !useTable && region !== 'CA') {
+      if (/\bmph\b|\bmi\/h\b/i.test(h.raw || '') || /\bmph\b|\bmi\/h\b/i.test(text)) {
+        return { ...h, unit: 'mph' }
+      }
+      // Bare Max/Limit/sign digits outside USCAUK are not explicit — keep as speed_limit for filter drop
+      if (!isUscaukContext({ ...options, srcConfig: srcCfg })) return h
       return { ...h, unit: 'mph' }
     }
     return h
   })
-  const hits = remapped
+  // R16: red-circle / square digits are speed limits — never bare inches
+  const signSpeedSpans = remapped
+    .filter((h) => h.unit === 'speed_limit')
+    .map((h) => [h.start, h.end])
+  const withoutSignInches = remapped.filter((h) => {
+    if (h.unit !== 'in' && h.unit !== 'height_in') return true
+    if (!/\b(?:(?:red\s*)?circles?|squares?|speed\s*signs?|road\s*signs?)\b/i.test(text)) {
+      return true
+    }
+    // Drop inch hits that overlap a sign-digit span or sit next to circle/square cue
+    const overlaps = signSpeedSpans.some(([a, b]) => h.start < b && h.end > a)
+    if (overlaps) return false
+    const win = text.slice(Math.max(0, h.start - 24), h.end + 24)
+    if (/\b(?:(?:red\s*)?circles?|squares?)\b/i.test(win)) return false
+    return true
+  })
+  const hits = withoutSignInches
     .filter((h) => {
-      const sanity = ocrSanityCheck(text, h)
+      const sanity = ocrSanityCheck(text, h, {
+        numberLocale: options.numberLocale || options.lang || options.locale || srcCfg,
+        lang: options.lang,
+        locale: options.locale,
+        wordConfidence: options.wordConfidence ?? h.confidence ?? null,
+        meanConfidence: options.meanConfidence ?? null,
+      })
       if (sanity.reject) return false
       return true
     })
     .sort((a, b) => a.start - b.start)
-  const occasion =
-    options.occasion ||
-    inferOccasion(text, industryMode)
+  // occasion already resolved above for non-USCAUK (null); USCAUK may infer
   const occasionDefaults = resolveOccasionDefaults(srcCfg, occasion, { text })
+  const regionOpts = { ...options, srcConfig: srcCfg, manualSrc: options.manualSrc }
   // Remap short-token / Rs currency unit to locked manual source (K→ZMW, Rs→INR, …)
   const lockedSrc =
     options.lockSourceCurrency &&
@@ -2741,7 +3004,7 @@ export function analyzeText(text, options = {}) {
     return { ...h, unit: lockedSrc, sourceHint: lockedSrc }
   })
 
-  return withSourceRemap
+  return filterHitsForRegionPolicy(withSourceRemap, text, regionOpts)
     .filter((h) => {
       // R13 #5: place+number miles only for US/UK
       if (h.placeDistance && region === 'CA') return false
@@ -2780,8 +3043,16 @@ export function analyzeText(text, options = {}) {
       }
       return true
     })
-    // R12/R14: metric litres/ml already SI — no same-value conversion bubbles
-    .filter((h) => h.unit !== 'litre' && h.unit !== 'liter' && h.unit !== 'ml')
+    // R12/R14/R16: metric litres/ml/km/h already SI — no same-value conversion bubbles
+    .filter(
+      (h) =>
+        h.unit !== 'litre' &&
+        h.unit !== 'liter' &&
+        h.unit !== 'ml' &&
+        h.unit !== 'km_h' &&
+        h.unit !== 'kmh' &&
+        h.unit !== 'kph',
+    )
     .map((hit) =>
       enrichHit(hit, {
         ...options,

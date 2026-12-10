@@ -36,16 +36,20 @@ test('r15-2: speed table only for signs; weather/walk/max speed precise', () => 
   assert.ok(analyzeText('30 mph zone', { srcConfig: 'US' }).some((h) => h.label === '50 km/h'))
   assert.ok(analyzeText('red circle 5', { srcConfig: 'UK' }).some((h) => h.label === '8 km/h'))
 
-  for (const raw of ['Gusts 40 mph', 'Winds 25 mph', 'Walk 3 mph', 'Hurricane 120 mph', 'Max speed 70']) {
-    const hits = analyzeText(raw, { srcConfig: 'US' })
+  for (const raw of ['Gusts 40 mph', 'Winds 25 mph', 'Walk 3 mph', 'Hurricane 120 mph']) {
+    const hits = analyzeText(raw, { srcConfig: 'US', manualSrc: 'US' })
     assert.ok(
       hits.some((h) => h.unit === 'mph'),
       raw + ' should stay precise mph: ' + JSON.stringify(hits.map((h) => h.label)),
     )
     assert.ok(!hits.some((h) => h.unit === 'speed_limit'), raw)
   }
-  // Bare mph not table
-  assert.ok(analyzeText('30 mph', { srcConfig: 'US' }).some((h) => /48\.28|48,28/.test(h.label)))
+  // R16: Car max precise; road MAX SPEED + bare N mph use table
+  assert.ok(
+    analyzeText('Car Max 70 mph', { srcConfig: 'US', manualSrc: 'US' }).some((h) => h.unit === 'mph'),
+  )
+  assert.ok(analyzeText('MAX SPEED 70', { srcConfig: 'US', manualSrc: 'US' }).some((h) => h.label === '110 km/h'))
+  assert.ok(analyzeText('30 mph', { srcConfig: 'US', manualSrc: 'US' }).some((h) => h.label === '50 km/h'))
 })
 
 test('r15-3: restore bare Max/Limit; units after Max/Limit skipped', () => {
@@ -168,11 +172,19 @@ async function run(label, text, paintOpts, expect) {
   const canvas = paintText(text, paintOpts)
   const ocr = await recognizeImage(canvas)
   const hits = analyzeText(ocr.text, {
-    ...appEngineOptions({ srcConfig: expect.region || 'US', sourceCurrencyConfig: 'OFF', currencyConfig: 'OFF', text: ocr.text }),
+    ...appEngineOptions({
+      srcConfig: expect.region || 'US',
+      manualSrc: expect.region || 'US',
+      lang: 'en-US',
+      sourceCurrencyConfig: 'OFF',
+      currencyConfig: 'OFF',
+      text: ocr.text,
+    }),
     includeCurrencyHits: true,
     autoCurrencyRegion: true,
     targetCurrency: 'OFF',
     srcConfig: expect.region || 'US',
+    manualSrc: expect.region || 'US',
   })
   return {
     label,
