@@ -83,10 +83,10 @@ function assertCorpusSample(sample) {
 }
 
 describe('round17', { concurrency: false }, () => {
-  test('r17-A: Limit/Max + unit 必换; 外区英制', () => {
+  test('r17-A: Limit/Max + imperial; metric g/kg suppressed (R18)', () => {
     const us = usca('US')
-    assert.ok(analyzeText('Limit 500 g', us).some((h) => h.label === '0.5 kg'))
-    assert.ok(analyzeText('Max 2 kg', usca('UK')).some((h) => h.label === '2 kg'))
+    assert.deepEqual(analyzeText('Limit 500 g', us), [])
+    assert.deepEqual(analyzeText('Max 2 kg', usca('UK')), [])
     assert.ok(analyzeText('Limit 5 lb', us).some((h) => /2\.27/.test(h.label)))
     assert.ok(!analyzeText('Limit 500 g', us).some((h) => h.unit === 'speed_limit'))
     const de = outside('de')

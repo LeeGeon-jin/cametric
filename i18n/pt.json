@@ -12,6 +12,7 @@
   "no_hits": "Nenhuma unidade imperial detetada",
   "scanning": "A digitalizar…",
   "ocr_running": "OCR em execução…",
+  "ocr_uncertain": "OCR incerto — tire de novo ou use OCR manual",
   "done_hits": "Encontradas {n} conversões",
   "done_none": "Concluído — sem unidades",
   "error": "Erro",

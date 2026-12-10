@@ -12,6 +12,7 @@
   "no_hits": "ヤード・ポンド法の単位が見つかりません",
   "scanning": "スキャン中…",
   "ocr_running": "OCR 実行中…",
+  "ocr_uncertain": "OCR不確実 — 撮り直すか手動OCR",
   "done_hits": "{n} 件の換算を検出",
   "done_none": "完了 — 単位なし",
   "error": "エラー",

@@ -12,6 +12,7 @@
   "no_hits": "Không phát hiện đơn vị Anh–Mỹ",
   "scanning": "Đang quét…",
   "ocr_running": "Đang chạy OCR…",
+  "ocr_uncertain": "OCR không chắc — chụp lại hoặc OCR thủ công",
   "done_hits": "Tìm thấy {n} phép đổi",
   "done_none": "Quét xong — không có đơn vị",
   "error": "Lỗi",

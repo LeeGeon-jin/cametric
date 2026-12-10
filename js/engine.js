@@ -1559,14 +1559,14 @@ export const DETECTION_RULES = [
     // R17: LIMIT / Limit / Posted (any case) + mph
     regex: /\b(?:Limit|Posted)\s+(-?\d+(?:\.\d+)?)\s*mph\b/gi,
   },
-  // Bare Max/Limit/MAXIMUM/LIMIT N → table (R15–R17); skip mass/volume OR purchase caps
+  // Bare Max/Limit/MAXIMUM/LIMIT N → table (R15–R18); skip mass/volume/imperial OR purchase caps
   // (per/each/items/pack/customer/household) — those are not posted speed limits.
-  // R17: case-insensitive LIMIT/Limit/limit (LIMIT 25 → table).
+  // R17: case-insensitive LIMIT. R18: also skip gal/cups/psi/fl oz/qt/pint/…
   {
     kind: 'unit',
     unit: 'speed_limit',
     regex:
-      /\b(?<!(?:Car|Cars|Vehicle|Vehicles|Automotive)\s)(?:max(?:imum)?|limit|posted)\s*:?\s*(-?\d+(?:\.\d+)?)(?!\d)(?!\s*(?:[Tt]\b|kg\b|g\b|lbs?\b|oz\b|tons?|tonnes?|ml\b|L\b|mph\b|speeds?\b|per\b|each\b|items?\b|packs?\b|customers?\b|households?\b))/gi,
+      /\b(?<!(?:Car|Cars|Vehicle|Vehicles|Automotive)\s)(?:max(?:imum)?|limit|posted)\s*:?\s*(-?\d+(?:\.\d+)?)(?!\d)(?!\s*(?:[Tt]\b|kg\b|g\b|lbs?\b|oz\b|fl\.?\s*oz|tons?|tonnes?|ml\b|L\b|mph\b|speeds?\b|gals?|gallons?|cups?|psis?|qts?|quarts?|pints?|pts?\b|fts?|feet|foot|ins?\b|inches|yards?|yds?|mi\b|miles?|acres?|stone|st\b|hp\b|mpg\b|kn\b|knots?|per\b|each\b|items?\b|packs?\b|customers?\b|households?\b))/gi,
   },
   {
     kind: 'unit',
@@ -3092,16 +3092,32 @@ export function analyzeText(text, options = {}) {
       }
       return true
     })
-    // R12/R14/R16: metric litres/ml/km/h already SI — no same-value conversion bubbles
-    .filter(
-      (h) =>
-        h.unit !== 'litre' &&
-        h.unit !== 'liter' &&
-        h.unit !== 'ml' &&
-        h.unit !== 'km_h' &&
-        h.unit !== 'kmh' &&
-        h.unit !== 'kph',
-    )
+    // R12/R14/R16/R18: already-SI unit hits — no metric same-value / g↔kg bubbles.
+    // Keep price_per_metric (e.g. HUF/kg, ¢/kg) — only drop kind==='unit' mass.
+    .filter((h) => {
+      if (
+        h.unit === 'litre' ||
+        h.unit === 'liter' ||
+        h.unit === 'ml' ||
+        h.unit === 'km_h' ||
+        h.unit === 'kmh' ||
+        h.unit === 'kph'
+      ) {
+        return false
+      }
+      if (
+        h.kind === 'unit' &&
+        (h.unit === 'g' ||
+          h.unit === 'kg' ||
+          h.unit === 'gram' ||
+          h.unit === 'grams' ||
+          h.unit === 'kilogram' ||
+          h.unit === 'kilograms')
+      ) {
+        return false
+      }
+      return true
+    })
     .map((hit) =>
       enrichHit(hit, {
         ...options,

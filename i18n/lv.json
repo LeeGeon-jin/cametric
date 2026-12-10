@@ -12,6 +12,7 @@
   "no_hits": "Imperālās vienības nav atrastas",
   "scanning": "Skenē…",
   "ocr_running": "OCR notiek…",
+  "ocr_uncertain": "OCR nenoteikts — atkārtojiet vai manuāls OCR",
   "done_hits": "Atrastas {n} pārrēķināšanas",
   "done_none": "Gatavs — nav vienību",
   "error": "Kļūda",

@@ -12,6 +12,7 @@
   "no_hits": "Nie wykryto jednostek imperialnych",
   "scanning": "Skanowanie…",
   "ocr_running": "OCR w toku…",
+  "ocr_uncertain": "OCR niepewny — zrób ponownie lub ręczny OCR",
   "done_hits": "Znaleziono {n} przeliczeń",
   "done_none": "Skan zakończony — brak jednostek",
   "error": "Błąd",

@@ -12,6 +12,7 @@
   "no_hits": "Imperialseid ühikuid ei leitud",
   "scanning": "Skaneerimine…",
   "ocr_running": "OCR käib…",
+  "ocr_uncertain": "OCR ebakindel — tee uuesti või käsitsi OCR",
   "done_hits": "Leiti {n} teisendust",
   "done_none": "Valmis — ühikuid pole",
   "error": "Viga",

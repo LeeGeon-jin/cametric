@@ -12,6 +12,7 @@
   "no_hits": "Tidak ada satuan imperial terdeteksi",
   "scanning": "Memindai…",
   "ocr_running": "OCR berjalan…",
+  "ocr_uncertain": "OCR tidak pasti — ambil ulang atau OCR manual",
   "done_hits": "Ditemukan {n} konversi",
   "done_none": "Pemindaian selesai — tidak ada satuan",
   "error": "Kesalahan",

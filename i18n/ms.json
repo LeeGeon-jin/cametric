@@ -12,6 +12,7 @@
   "no_hits": "Tiada unit imperial dikesan",
   "scanning": "Mengimbas…",
   "ocr_running": "OCR berjalan…",
+  "ocr_uncertain": "OCR tidak pasti — ambil semula atau OCR manual",
   "done_hits": "Ditemui {n} penukaran",
   "done_none": "Imbasan selesai — tiada unit",
   "error": "Ralat",

@@ -65,9 +65,9 @@ export const REGRESSION_FIX13_16 = [
   { id: 'f14-frac-cup', raw: '1½ cups', opts: us, expect: { value: 1.5, unit: 'cup' } },
   { id: 'f14-fr-ca', raw: '2,99 $/lb', opts: { srcConfig: 'CA', numberLocale: 'fr-CA', includeCurrencyHits: true, autoCurrencyRegion: true, targetCurrency: 'OFF' }, expect: { value: 2.99, unit: 'lb' } },
   { id: 'f14-max-tonne', raw: 'Max 7.5T', opts: uk, expect: { value: 7.5, unit: 'tonne' } },
-  // R17 A: Limit/Max + unit 必换
-  { id: 'f14-limit-g', raw: 'Limit 500 g', opts: us, expect: { labels: ['0.5 kg'], units: ['g'] } },
-  { id: 'f14-max-kg', raw: 'Max 2 kg', opts: uk, expect: { labels: ['2 kg'], units: ['kg'] } },
+  // R18: 公制同值气泡禁 — Limit/Max + g/kg stay empty (not speed, not metric bubble)
+  { id: 'f14-limit-g', raw: 'Limit 500 g', opts: us, expect: { empty: true } },
+  { id: 'f14-max-kg', raw: 'Max 2 kg', opts: uk, expect: { empty: true } },
   { id: 'f14-bare-30', raw: '30', opts: us, expect: { empty: true } },
   { id: 'f14-bare-100', raw: '100', opts: us, expect: { empty: true } },
   { id: 'f14-0-60', raw: '0-60 mph', opts: us, expect: { units: ['mph'] } },

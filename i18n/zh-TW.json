@@ -12,6 +12,7 @@
   "no_hits": "未辨識到英制單位",
   "scanning": "正在掃描…",
   "ocr_running": "OCR 辨識中…",
+  "ocr_uncertain": "OCR不確定 — 請重拍或使用手動OCR",
   "done_hits": "找到 {n} 筆換算",
   "done_none": "掃描完成 — 未找到單位",
   "error": "錯誤",

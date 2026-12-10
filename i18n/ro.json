@@ -12,6 +12,7 @@
   "no_hits": "Nu s-au detectat unități imperiale",
   "scanning": "Se scanează…",
   "ocr_running": "OCR în curs…",
+  "ocr_uncertain": "OCR incert — refaceți sau OCR manual",
   "done_hits": "S-au găsit {n} conversii",
   "done_none": "Gata — fără unități",
   "error": "Eroare",

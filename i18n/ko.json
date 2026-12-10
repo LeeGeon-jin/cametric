@@ -12,6 +12,7 @@
   "no_hits": "야드파운드 단위를 찾지 못했습니다",
   "scanning": "스캔 중…",
   "ocr_running": "OCR 실행 중…",
+  "ocr_uncertain": "OCR 불확실 — 다시 촬영하거나 수동 OCR",
   "done_hits": "환산 {n}건 발견",
   "done_none": "스캔 완료 — 단위 없음",
   "error": "오류",

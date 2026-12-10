@@ -590,6 +590,12 @@ async function onShutter() {
     const results = analyzeText(ocr.text, opts)
     state.lastRawText = ocr.text
     state.lastBoxes = fullBoxes
+    state.lastOcrMeta = {
+      rejected: !!ocr.rejected,
+      uncertain: !!ocr.uncertain,
+      signLayout: ocr.signLayout || null,
+      meanConfidence: ocr.meanConfidence ?? null,
+    }
 
     // Canvas = rectangles only; DOM = single chip set (no duplicate labels)
     const rectBoxes = results
@@ -610,15 +616,23 @@ async function onShutter() {
       image: frozenUrl,
     })
 
-    setStatus(
-      results.length
-        ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
-            '{n}',
-            String(results.length),
-          )
-        : t('done_none', 'Scan complete — no units found'),
-      results.length ? 'done_hits' : 'done_none',
-    )
+    // R18 C: surface OCR reject / uncertain in the status strip
+    if (ocr.rejected || (ocr.uncertain && !results.length)) {
+      setStatus(
+        t('ocr_uncertain', 'OCR uncertain — retake or use Manual OCR'),
+        ocr.rejected ? 'ocr_rejected' : 'ocr_uncertain',
+      )
+    } else {
+      setStatus(
+        results.length
+          ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
+              '{n}',
+              String(results.length),
+            )
+          : t('done_none', 'Scan complete — no units found'),
+        results.length ? 'done_hits' : 'done_none',
+      )
+    }
   } catch (err) {
     console.error(err)
     setStatus(`${t('error', 'Error')}: ${err.message || err}`, 'error')

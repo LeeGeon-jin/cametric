@@ -44,8 +44,18 @@ export function normalizeOcrText(raw) {
   s = s.replace(/\b(\d+(?:[.,]\d+)?)[ \t]*OZs?\b/g, '$1 oz')
   s = s.replace(/\b(\d+(?:[.,]\d+)?)[ \t]*Oz\b/g, '$1 oz')
 
+  // R18 C: Net wt / weight — OCR "454c" is grams, never cents
+  s = s.replace(
+    /\b((?:net|gross|drained)?\s*wts?\.?|weight|nett?)\b([^\n]{0,32}?)(\d+(?:[.,]\d+)?)[ \t]*c\b/gi,
+    '$1$2$3 g',
+  )
   // Trailing price cents often OCR as plain "c" — never capital C (Celsius)
-  s = s.replace(/\b(\d+(?:[.,]\d+)?)\s*c(?=\s*(?:\/|\bper\b|\s*$|\n))/g, '$1¢')
+  // Skip when the line already has weight context (Net wt / g / kg / lb)
+  s = s.replace(/\b(\d+(?:[.,]\d+)?)\s*c(?=\s*(?:\/|\bper\b|\s*$|\n))/g, (full, n, offset, whole) => {
+    const win = String(whole).slice(Math.max(0, offset - 28), offset + full.length + 8)
+    if (/\b(?:net|gross|wts?\.?|weight|grams?|kg\b|lbs?\b)\b/i.test(win)) return `${n} g`
+    return `${n}¢`
+  })
   s = s.replace(/\b(\d+(?:[.,]\d+)?)c\/(?=lbs?|lb\b|kg\b)/g, '$1¢/')
 
   // Drop standalone × / x before distance — never eat the "x" inside Max/next

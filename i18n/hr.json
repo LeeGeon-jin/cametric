@@ -12,6 +12,7 @@
   "no_hits": "Nisu pronađene imperijalne jedinice",
   "scanning": "Skeniranje…",
   "ocr_running": "OCR u tijeku…",
+  "ocr_uncertain": "OCR nesiguran — ponovite ili ručni OCR",
   "done_hits": "Pronađeno {n} pretvorbi",
   "done_none": "Gotovo — nema jedinica",
   "error": "Pogreška",
