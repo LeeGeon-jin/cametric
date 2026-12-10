@@ -18,7 +18,7 @@ import {
   sourceCurrency,
   isUscaukContext,
 } from './engine.js'
-import { resolveAutoRegion } from './region-locate.js'
+import { resolveAutoRegion, regionFromLocaleTz } from './region-locate.js'
 import { appEngineOptions } from './app-engine-options.js'
 import { formatFxStatusMessage as formatFxStatusMessagePure } from './fx-status.js'
 import {
@@ -571,9 +571,43 @@ function engineOptions(text = '') {
   })
 }
 
+/** R20: locale/TZ immediately so shutter + Manual Analyze never wait on GPS/IP. */
+function seedLocationFromLocale() {
+  const prefs = readPrefs()
+  const manualSrc = $('srcConfig')?.value || prefs.srcConfig || 'AUTO'
+  const languages =
+    (typeof navigator !== 'undefined' && navigator.languages && [...navigator.languages]) ||
+    (typeof navigator !== 'undefined' && navigator.language ? [navigator.language] : [])
+  const timeZone =
+    (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || ''
+  const man = String(manualSrc || 'AUTO').toUpperCase()
+  if (man && man !== 'AUTO') {
+    let region = 'OTHER'
+    if (man === 'UK' || man === 'GB' || man === 'GBP') region = 'UK'
+    else if (man === 'CA' || man === 'CAD') region = 'CA'
+    else if (man === 'US' || man === 'USD') region = 'US'
+    state.location = { region, source: 'manual', country: region === 'OTHER' ? null : region }
+  } else {
+    const region = regionFromLocaleTz({
+      lang: state.lang || prefs.lang || '',
+      languages,
+      timeZone,
+    })
+    state.location = {
+      region,
+      source: 'locale',
+      country: region === 'OTHER' ? null : region,
+    }
+  }
+  if (typeof window !== 'undefined') window.__cametricLocation = state.location
+  syncIndustryVisibility()
+  return state.location
+}
+
 /**
- * R19: GPS → free IP → language/TZ. Manual src lock unchanged.
+ * R19/R20: GPS → free IP → language/TZ. Manual src lock unchanged.
  * Inject hooks via window.__cametricRegionHooks for permanent Playwright tests.
+ * Does not block shutter/manual — call after seedLocationFromLocale().
  */
 async function refreshLocationRegion() {
   const prefs = readPrefs()
@@ -621,7 +655,6 @@ async function refreshLocationRegion() {
       country: null,
       error: String(err?.message || err),
     }
-    // If locale defaulted US without USCAUK signals, treat as OTHER for gate
     if (
       fallback.region === 'US' &&
       !isUscaukContext({
@@ -639,6 +672,16 @@ async function refreshLocationRegion() {
     syncIndustryVisibility()
     return fallback
   }
+}
+
+/** Text patterns that often OCR wrong — surface uncertain even when some hits exist. */
+function textLooksOcrUncertain(text = '') {
+  const s = String(text || '')
+  return (
+    /[½¼¾⅓⅔⅛]|[′″]|\d+\s*[×xX]\s*\d+|[\u2018\u2019']\s*\d|2½\s*["\u201D\u2033]|5\s*[′']\s*10|6\s*[’']\s*2|\b[1-9]1\/2\b|\b[1-9]\s+1\/2\b/.test(
+      s,
+    )
+  )
 }
 
 async function onShutter() {
@@ -700,9 +743,10 @@ async function onShutter() {
       image: frozenUrl,
     })
 
-    // R18/R19 C: surface OCR reject / uncertain even when some hits exist
-    // (silent-wrong risk: fractions, primes, pack ×, Net wt OCR junk)
-    if (ocr.rejected || ocr.uncertain) {
+    // R18/R20 C: uncertain even with hits (fractions / primes / lumber × / Net wt OCR junk)
+    const uncertain =
+      !!ocr.rejected || !!ocr.uncertain || textLooksOcrUncertain(ocr.text || '')
+    if (uncertain) {
       const hitBit = results.length
         ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
             '{n}',
@@ -943,12 +987,13 @@ async function init() {
     setStatus(t('camera_ready', 'Align label in the box, then snap'), 'camera_ready')
   }
 
-  // R19 region: GPS → free IP → language/TZ (non-blocking for camera)
+  // R20: locale/TZ immediately; GPS/IP updates region later (never block shutter/manual)
   if (typeof window !== 'undefined') {
     window.__cametricRefreshLocation = refreshLocationRegion
     window.__cametricGetLocation = () => state.location
   }
-  await refreshLocationRegion()
+  seedLocationFromLocale()
+  void refreshLocationRegion()
 
   $('shutterBtn')?.addEventListener('click', onShutter)
   $('historyBtn')?.addEventListener('click', openHistory)
@@ -978,29 +1023,25 @@ async function init() {
     state.lastBoxes = []
     clearOverlayDom()
     renderResultsList(results)
-    // Reflect auto region when src=AUTO
-    if (($('srcConfig')?.value || 'AUTO') === 'AUTO') {
+    const uncertain = textLooksOcrUncertain(text)
+    const hitMsg = results.length
+      ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
+          '{n}',
+          String(results.length),
+        )
+      : t('done_none', 'Scan complete — no units found')
+    if (uncertain) {
+      setStatus(
+        results.length
+          ? `${hitMsg} · ${t('ocr_uncertain', 'OCR uncertain — retake or use Manual OCR')}`
+          : t('ocr_uncertain', 'OCR uncertain — retake or use Manual OCR'),
+        'ocr_uncertain',
+      )
+    } else if (($('srcConfig')?.value || 'AUTO') === 'AUTO') {
       const inferred = resolvedSrcConfig(text)
-      // Do not overwrite AUTO selection; status notes region
-      setStatus(
-        results.length
-          ? `${t('done_hits', `Found ${results.length} conversion(s)`).replace(
-              '{n}',
-              String(results.length),
-            )} · ${inferred}`
-          : t('done_none', 'Scan complete — no units found'),
-        results.length ? 'done_hits' : 'done_none',
-      )
+      setStatus(results.length ? `${hitMsg} · ${inferred}` : hitMsg, results.length ? 'done_hits' : 'done_none')
     } else {
-      setStatus(
-        results.length
-          ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
-              '{n}',
-              String(results.length),
-            )
-          : t('done_none', 'Scan complete — no units found'),
-        results.length ? 'done_hits' : 'done_none',
-      )
+      setStatus(hitMsg, results.length ? 'done_hits' : 'done_none')
     }
   })
 

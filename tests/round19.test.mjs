@@ -18,6 +18,7 @@ import { TESSDATA_EVAL } from '../js/ocr-worker.js'
 import { REVERSE_SOURCE_CORPUS, REVERSE_LOCK_SOURCES } from './regression-fix13-16.mjs'
 import { REGRESSION_FIX18S } from './regression-fix18s.mjs'
 import { MULTILINE_MPH_CORPUS, REGRESSION_FIX19, realAppOpts } from './regression-fix19.mjs'
+import { installTestLocation, DEFAULT_TEST_LOCATION } from './playwright-location.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -121,8 +122,7 @@ describe('round19', { concurrency: false }, () => {
         'OFF ' + raw,
       )
     }
-    // Short token → ISO only when that source is locked; unrelated locks stay silent.
-    const tokenHost = { Q: 'GTQ', MT: 'MZN', K: 'ZMW' }
+    // R20: no exemptions — locked GTQ/MZN/ZMW still yield no money for short tokens
     for (const code of REVERSE_LOCK_SOURCES) {
       const locked = appEngineOptions({
         sourceCurrencyConfig: code,
@@ -139,16 +139,6 @@ describe('round19', { concurrency: false }, () => {
           assert.ok(!hits.some((h) => h.unit === code), `${code} remapped ${raw}`)
           continue
         }
-        if (/Ft tall/i.test(raw) || /^kr\b/i.test(raw)) {
-          assert.equal(hits.length, 0, `${code} ${raw}`)
-          continue
-        }
-        const tok = (raw.match(/^([A-Za-z]+)/) || [])[1]
-        const host = tokenHost[tok]
-        if (host && host === code) {
-          // Legitimate locked short-token host (GTQ←Q, MZN←MT, ZMW←K)
-          continue
-        }
         assert.equal(hits.length, 0, `${code} ${raw} ${JSON.stringify(hits.map((h) => h.label))}`)
       }
     }
@@ -156,8 +146,8 @@ describe('round19', { concurrency: false }, () => {
 
   test('r19-G: results ≥3 lines CSS; manual Analyze pointer-events', () => {
     const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
-    assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*4\.85rem/)
-    assert.match(css, /#resultsPanel\.has-results[\s\S]*max-height:\s*min\(20vh/)
+    assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*(?:4\.85|5\.55)rem/)
+    assert.match(css, /#resultsPanel\.has-results[\s\S]*max-height:\s*min\((?:18|20|24)vh/)
     assert.match(css, /#manualPanel[\s\S]*pointer-events:\s*auto/)
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
     assert.match(html, /id="manualAnalyze"/)
@@ -298,19 +288,10 @@ describe('round19', { concurrency: false }, () => {
       try {
         for (const [w, h, lang] of [
           [320, 568, 'de'],
-          [390, 700, 'ja'],
+          [390, 844, 'ja'],
         ]) {
           const page = await browser.newPage({ viewport: { width: w, height: h } })
-          await page.addInitScript(() => {
-            navigator.mediaDevices = {
-              getUserMedia: async () => {
-                const c = document.createElement('canvas')
-                c.width = 640
-                c.height = 480
-                return c.captureStream(1)
-              },
-            }
-          })
+          await installTestLocation(page, DEFAULT_TEST_LOCATION)
           await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle', timeout: 60000 })
           await page.locator('#langSelect').selectOption(lang)
           await page.locator('#manualPanel > summary').click()

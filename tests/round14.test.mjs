@@ -167,7 +167,7 @@ test('r14-b6: $5-10 range; 99p/100g and 990 HUF/kg keep suffixes', () => {
 test('r14-b5: 320 layout — focal intact + results ≥3 lines + overlay ≥152 (Playwright)', { timeout: 120000 }, async () => {
   const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
   assert.match(css, /min-height:\s*152px/)
-  assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*(?:3\.6|4\.85)rem/)
+  assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*(?:3\.6|4\.85|5\.55)rem/)
   assert.match(css, /#focalBox[\s\S]*max-width:\s*calc\(100%/)
   let chromium
   try {

@@ -24,6 +24,7 @@ import {
   REVERSE_SOURCE_CORPUS,
 } from './regression-fix13-16.mjs'
 import { REGRESSION_FIX17 } from './regression-fix17.mjs'
+import { installTestLocation, DEFAULT_TEST_LOCATION } from './playwright-location.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -178,7 +179,7 @@ describe('round17', { concurrency: false }, () => {
     const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
     assert.match(css, /#manualPanel[\s\S]*visibility:\s*visible/)
     assert.match(css, /#resultsPanel\.has-results[\s\S]*max-height:\s*(?:min\(|(?:20|22|28)vh)/)
-    assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*(?:3\.6|4\.85)rem/)
+    assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*(?:3\.6|4\.85|5\.55)rem/)
   })
 
   test('r17 permanent corpus fix13–17 every sample', () => {
@@ -317,19 +318,8 @@ describe('round17', { concurrency: false }, () => {
       const browser = await chromium.launch({ headless: true })
       try {
         const page = await browser.newPage({ viewport: { width: 320, height: 568 } })
-        await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded', timeout: 60000 })
-        // Stub getUserMedia so app boots without camera permission
-        await page.addInitScript(() => {
-          navigator.mediaDevices = {
-            getUserMedia: async () => {
-              const c = document.createElement('canvas')
-              c.width = 640
-              c.height = 480
-              return c.captureStream(1)
-            },
-          }
-        })
-        await page.reload({ waitUntil: 'networkidle', timeout: 60000 })
+        await installTestLocation(page, DEFAULT_TEST_LOCATION)
+        await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle', timeout: 60000 })
 
         const manual = page.locator('#manualPanel')
         await assert.ok(await manual.count())

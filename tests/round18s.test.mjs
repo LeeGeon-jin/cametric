@@ -15,6 +15,7 @@ import {
   REGRESSION_FIX18S,
   realAppOpts,
 } from './regression-fix18s.mjs'
+import { installTestLocation, DEFAULT_TEST_LOCATION } from './playwright-location.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -122,17 +123,8 @@ describe('round18s', { concurrency: false }, () => {
       const { port } = server.address()
       const browser = await chromium.launch({ headless: true })
       try {
-        const page = await browser.newPage({ viewport: { width: 390, height: 700 } })
-        await page.addInitScript(() => {
-          navigator.mediaDevices = {
-            getUserMedia: async () => {
-              const c = document.createElement('canvas')
-              c.width = 640
-              c.height = 480
-              return c.captureStream(1)
-            },
-          }
-        })
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+        await installTestLocation(page, DEFAULT_TEST_LOCATION)
         await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle', timeout: 60000 })
         await page.locator('#manualPanel > summary').click()
         await page.locator('#manualInput').fill(MULTILINE_MPH_CORPUS)

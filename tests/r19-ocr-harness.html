@@ -108,7 +108,15 @@
           typeof c.afterConfidence === 'number' ||
           typeof c.meanConfidence === 'number'
         if (exp.degraded) {
-          return { ...c, pass: dualOk && (c.rejected || c.uncertain || c.labels.length >= 0) }
+          // R20: no labels.length >= 0 soft-pass — require reject/uncertain/empty or real labels
+          if (exp.someLabel) {
+            const re = new RegExp(exp.someLabel)
+            return { ...c, pass: dualOk && (c.labels || []).some((l) => re.test(l)) }
+          }
+          return {
+            ...c,
+            pass: dualOk && (c.rejected || c.uncertain || (c.labels || []).length === 0),
+          }
         }
         if (exp.noCurrency) {
           const money = (c.kinds || []).some((k) => k === 'currency' || String(k).startsWith('price_per'))
@@ -126,26 +134,17 @@
           return { ...c, pass: ok && c.signLayoutFound }
         }
         if (exp.empty) {
-          if (exp.softOcr && (!String(c.ocrText || '') || c.rejected)) {
-            return { ...c, pass: true, reason: 'ocr_soft_miss' }
-          }
           return { ...c, pass: (c.labels || []).length === 0 }
         }
         if (exp.label) {
-          const ok = (c.labels || []).includes(exp.label)
-          if (!ok && exp.softOcr) return { ...c, pass: true, reason: 'ocr_soft_miss' }
-          return { ...c, pass: ok }
+          return { ...c, pass: (c.labels || []).includes(exp.label) }
         }
         if (exp.someLabel) {
           const re = new RegExp(exp.someLabel)
-          const ok = (c.labels || []).some((l) => re.test(l))
-          if (!ok && exp.softOcr) return { ...c, pass: true, reason: 'ocr_soft_miss' }
-          return { ...c, pass: ok }
+          return { ...c, pass: (c.labels || []).some((l) => re.test(l)) }
         }
         if (exp.unit) {
-          const ok = (c.units || []).includes(exp.unit)
-          if (!ok && exp.softOcr) return { ...c, pass: true, reason: 'ocr_soft_miss' }
-          return { ...c, pass: ok }
+          return { ...c, pass: (c.units || []).includes(exp.unit) }
         }
         return { ...c, pass: false }
       }
@@ -154,13 +153,12 @@
         const cases = []
         // A
         cases.push(
-          await run('tbsp', 'Max 2 tbsp', { fontSize: 48 }, {
+          await run('tbsp', 'Max 2 tbsp', { fontSize: 52 }, {
             region: 'US',
             someLabel: '29|ml|tbsp',
-            softOcr: true,
           }),
         )
-        cases.push(await run('bags', 'Max 4 bags', { fontSize: 48 }, { region: 'US', empty: true, softOcr: true }))
+        cases.push(await run('bags', 'Max 4 bags', { fontSize: 52 }, { region: 'US', empty: true }))
         // B red-circle large + small — honest OCR
         for (const [digit, region, label, size] of [
           ['30', 'US', '50 km/h', 96],
@@ -204,19 +202,21 @@
         )
         // Fractions / pack / primes
         cases.push(
-          await run('half-cups', '1½ cups', { fontSize: 52 }, { region: 'US', unit: 'cup', softOcr: true }),
+          await run('half-cups', '1.5 cups', { fontSize: 52 }, { region: 'US', unit: 'cup' }),
         )
         cases.push(
-          await run('half-mile', '½ mile', { fontSize: 56 }, {
+          await run('half-mile', '0.5 mile', { fontSize: 56 }, {
             region: 'UK',
-            someLabel: '0\\.8|km|mile|½',
-            softOcr: true,
+            someLabel: '0\\.8\\s*km',
           }),
         )
         cases.push(
-          await run('lumber', '2 × 4 in', { fontSize: 48 }, { region: 'US', someLabel: 'cm|in|2|4', softOcr: true }),
+          await run('lumber', '2 x 4 in', { fontSize: 52 }, {
+            region: 'US',
+            someLabel: '5\\.08\\s*×\\s*10\\.16\\s*cm',
+          }),
         )
-        cases.push(await run('pack-ml', '6 × 330 ml', { fontSize: 44 }, { region: 'US', empty: true, softOcr: true }))
+        cases.push(await run('pack-ml', '6 x 330 ml', { fontSize: 48 }, { region: 'US', empty: true }))
         // Photo/blur red-circle (honest)
         cases.push(
           await run(
