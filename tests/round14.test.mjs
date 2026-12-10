@@ -78,6 +78,9 @@ test('r14-b1: Limit/Max with weight units not speed; Max 7.5T is tonne', () => {
   assert.ok(analyzeText('Max 7.5T', { srcConfig: 'UK' }).some((h) => h.unit === 'tonne' && h.value === 7.5))
   assert.ok(!analyzeText('Limit 500 g', { srcConfig: 'US' }).some((h) => h.unit === 'speed_limit'))
   assert.ok(!analyzeText('Max 2 kg', { srcConfig: 'UK' }).some((h) => h.unit === 'speed_limit'))
+  // R17 A: Limit/Max + unit 必换
+  assert.ok(analyzeText('Limit 500 g', { srcConfig: 'US' }).some((h) => h.label === '0.5 kg'))
+  assert.ok(analyzeText('Max 2 kg', { srcConfig: 'UK' }).some((h) => h.label === '2 kg'))
   assert.ok(
     analyzeText('Max 30 mph', { srcConfig: 'US' }).some((h) => h.label === '50 km/h'),
   )
@@ -95,8 +98,11 @@ test('r14-b2: bare digits are never speed limits (R15); signs still table', () =
   assert.deepEqual(analyzeText('007', { srcConfig: 'US' }), [])
   assert.deepEqual(analyzeText('30', { srcConfig: 'US' }), [])
   assert.deepEqual(analyzeText('5', { srcConfig: 'UK' }), [])
-  assert.ok(analyzeText('red circle 5', { srcConfig: 'UK' }).some((h) => h.label === '8 km/h'))
-  assert.ok(analyzeText('square 10', { srcConfig: 'US' }).some((h) => h.label === '15 km/h'))
+  // R17: free-text red circle / square empty; real plates use LIMIT
+  assert.deepEqual(analyzeText('red circle 5', { srcConfig: 'UK' }), [])
+  assert.deepEqual(analyzeText('square 10', { srcConfig: 'US' }), [])
+  assert.ok(analyzeText('LIMIT 5', { srcConfig: 'UK' }).some((h) => h.label === '8 km/h'))
+  assert.ok(analyzeText('Limit 10', { srcConfig: 'US' }).some((h) => h.label === '15 km/h'))
   assert.equal(SPEED_LIMIT_MPH_KMH[5], 8)
   assert.equal(SPEED_LIMIT_MPH_KMH[10], 15)
   assert.equal(SPEED_LIMIT_MPH_KMH[15], 25)

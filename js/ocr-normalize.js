@@ -9,7 +9,7 @@ const UNICODE_FRAC_CLASS = '\\u00bc-\\u00be\\u2150-\\u215e'
 export const OCR_CHAR_WHITELIST =
   '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ' +
   "$£€¢°./\\-#'\"%() ,:" +
-  '½¼¾⅓⅔⅛⅜⅝⅞–—×′″…' +
+  '½¼¾⅓⅔⅛⅜⅝⅞–—×′″…℉' +
   '+='
 
 /** English locales where `2.500 lb` is an ambiguous EU-thousands lookalike (R16). */
@@ -31,6 +31,8 @@ export function normalizeOcrText(raw) {
   // Normalize height primes / smart quotes before unit passes
   s = s.replace(/[\u2018\u2019\u2032]/g, "'")
   s = s.replace(/[\u201C\u201D\u2033]/g, '"')
+  // Unicode DEGREE FAHRENHEIT → °F (R17)
+  s = s.replace(/\u2109/g, '°F')
 
   // Ib / Ibs / 1b → lb (weight). Do not let \\s* swallow newlines between tokens.
   s = s.replace(/\b(\d+(?:[.,]\d+)?)[ \t]*[I1l][ \t]*[bB]s?\b/g, '$1 lb')

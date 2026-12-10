@@ -123,6 +123,15 @@ body {
     position: relative;
     top: auto;
     left: auto;
+    display: block;
+    visibility: visible;
+    opacity: 1;
+    z-index: 35;
+    flex-shrink: 0;
+  }
+  #manualPanel > summary {
+    display: list-item;
+    visibility: visible;
   }
   #viewport > .relative.flex-1 {
     min-height: 36vh;

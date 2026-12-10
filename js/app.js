@@ -572,14 +572,18 @@ async function onShutter() {
     const frozenUrl = camera.showFrozen(full || crop)
     setStatus(t('ocr_running', 'OCR running…'), 'ocr_running')
 
-    const ocr = await recognizeImage(crop, (m) => {
-      if (m?.status === 'recognizing text' && m.progress != null) {
-        setStatus(
-          `${t('ocr_running', 'OCR running…')} ${Math.round(m.progress * 100)}%`,
-          'ocr_running',
-        )
-      }
-    })
+    const ocr = await recognizeImage(
+      crop,
+      (m) => {
+        if (m?.status === 'recognizing text' && m.progress != null) {
+          setStatus(
+            `${t('ocr_running', 'OCR running…')} ${Math.round(m.progress * 100)}%`,
+            'ocr_running',
+          )
+        }
+      },
+      { lang: state.lang || prefs.lang || 'en' },
+    )
 
     const fullBoxes = mapBoxesToFullFrame(ocr.boxes, offset)
     const opts = engineOptions(ocr.text)
