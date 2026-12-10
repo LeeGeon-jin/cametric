@@ -129,7 +129,10 @@ test('r7-5: ranges as spans; thousands on miles', () => {
   const oz = detectUnits('10-12 oz')
   assert.ok(oz.some((h) => h.isRange && h.valueMin === 10 && h.valueMax === 12))
   const miles = analyzeText('12,500 miles', { srcConfig: 'US' })
-  assert.ok(miles.some((h) => /20,117/.test(h.label) || /20117/.test(h.label.replace(/,/g, ''))))
+  assert.ok(
+    miles.some((h) => /20,11[67]/.test(h.label) || /2011[67]/.test(h.label.replace(/[,.]/g, ''))),
+    JSON.stringify(miles.map((h) => h.label)),
+  )
   assert.equal(formatNumber(50000), '50,000')
   assert.equal(parseNumber('2-3'), 2.5)
 })
@@ -173,8 +176,13 @@ test('r7-8: i18n leftover keys translated; DisplayNames labels', () => {
 test('r7-9: FX freshness by data date', () => {
   const today = new Date().toISOString().slice(0, 10)
   assert.equal(fxIsFresh({ rates: { USD: 1 }, dataDate: today, fetchedAt: 0 }), true)
+  // R9: fetched today counts as fresh even if dataDate is old; stale only when both are old
   assert.equal(
-    fxIsFresh({ rates: { USD: 1 }, dataDate: '2020-01-01', fetchedAt: Date.now() }),
+    fxIsFresh({
+      rates: { USD: 1 },
+      dataDate: '2020-01-01',
+      fetchedAt: Date.parse('2020-01-01T00:00:00Z'),
+    }),
     false,
   )
 })

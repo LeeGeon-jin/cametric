@@ -382,10 +382,10 @@ export const REGION_OCCASION_MATRIX = {
       sources: [SRC.caWmActRoot],
     },
     oven_temp: {
-      defaultUnit: '°F for Bake/Preheat cues; else °C',
+      defaultUnit: 'Bare °: ≤260 → °C, ≥275 → °F; explicit °C/°F literal',
       system: 'mixed',
       convert: true,
-      standard: 'Bake at 350° → °F; thermostat heuristic value>45 → °F; weather stays °C',
+      standard: 'Bake at 180° → °C; Bake at 350°/275° → °F; Thermostat/Fever high values → °F',
       sources: [SRC.caWmActRoot, SRC.measurementCanada],
     },
     weather_temp: {
