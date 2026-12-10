@@ -33,7 +33,7 @@
   "industry_beverage": "Gėrimai",
   "industry_apparel": "Drabužiai",
   "industry_auto_repair": "Autoservisas",
-  "currency_off": "OFF ❌ Išjungta (tik vienetai)",
+  "currency_off": "OFF · tikslas",
   "currency_cny": "CNY 🇨🇳 Įjungta → juanis (￥)",
   "currency_jpy": "JPY 🇯🇵 Įjungta → jena (¥)",
   "currency_eur": "EUR 🇪🇺 Įjungta → euras (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Kuras",
   "fx_unavailable": "{code} nepasiekiama",
   "source_currency_label": "Šaltinio valiuta",
-  "source_currency_off": "OFF ❌ Pasirinkite šaltinį",
+  "source_currency_off": "OFF · šaltinis",
   "currency_from_to_hint": "Iš šaltinio → į tikslinę",
   "currency_to_arrow": "→"
 }

@@ -33,7 +33,7 @@
   "industry_beverage": "饮料",
   "industry_apparel": "服饰",
   "industry_auto_repair": "汽修",
-  "currency_off": "OFF ❌ 关闭（仅转单位）",
+  "currency_off": "OFF · 目标",
   "currency_cny": "CNY 🇨🇳 开启 ➔ 人民币 (￥)",
   "currency_jpy": "JPY 🇯🇵 开启 ➔ 日元 (¥)",
   "currency_eur": "EUR 🇪🇺 开启 ➔ 欧元 (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "加油/燃油",
   "fx_unavailable": "{code} 不可用",
   "source_currency_label": "源货币",
-  "source_currency_off": "OFF ❌ 请选择源货币",
+  "source_currency_off": "OFF · 源",
   "currency_from_to_hint": "从源货币换成目标货币",
   "currency_to_arrow": "→"
 }

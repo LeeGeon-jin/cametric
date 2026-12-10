@@ -1,19 +1,44 @@
 /**
- * Round 11: gate currency OCR — no short-symbol false money; align with manual source FX.
+ * Round 11/12: gate currency OCR — no short-symbol false money; align with manual source FX.
  */
 
-/** Never treat these lone / short tokens as money (vitamins, litres, grades, …). */
+/** Never treat these lone / short tokens as money unless that ISO is the locked source. */
 export const BANNED_SHORT_CURRENCY_TOKENS = new Set([
   'P', 'D', 'K', 'L', 'l', 'Q', 'R', 'E', 'Le', 'LE', 'Mt', 'MT', 'Sr', 'SR',
   'FG', 'KM', 'Br', 'BR', 'Nu', 'Rf', 'MK', 'ZK', 'VT', 'Ar',
 ])
 
-/** US/CA/UK auto-source may only keep these symbol families (+ ISO codes). */
+/** Short token → ISO when (and only when) that source is manually locked. */
+export const SHORT_TOKEN_SOURCE_MAP = {
+  P: 'BWP',
+  D: 'GMD',
+  K: 'PGK',
+  L: 'HNL', // LSL also uses L; litre rule wins for suffix L — short L prefix only
+  Q: 'GTQ',
+  R: 'ZAR',
+  Le: 'SLE',
+  LE: 'SLE',
+  MT: 'MZN',
+  Mt: 'MZN',
+  Sr: 'SRD',
+  SR: 'SRD',
+  FG: 'GNF',
+  KM: 'KMF',
+  Br: 'ETB',
+  BR: 'ETB',
+  ZK: 'ZMW',
+  MK: 'MWK',
+}
+
+/** US/CA/UK auto: $ family + £ + p/¢ + ISO; also explicit foreign € / R$ / … (R12 #7). */
 const AUTO_REGION_SYMBOL_RE =
-  /(?:US\$|CA\$|C\$|£|\$|¢|\bp(?:ence)?\b)/i
+  /(?:US\$|CA\$|C\$|£|\$|¢|(?<![A-Za-z])p(?:ence)?(?![A-Za-z])|€|R\$|¥|￥|₹|zł|Kč|₽|₩|₫|₱|₺|₴|฿|₦|₪|元|円)/i
+
+const EXPLICIT_FOREIGN_RE =
+  /(?:€|R\$|¥|￥|₹|zł|Kč|₽|₩|₫|₱|₺|₴|฿|₦|₪|元|円|FCFA|(?<![A-Za-z])CFA\b)/i
 
 const FALSE_MONEY_CONTEXT_RE =
-  /\b(?:vitamin|vitamins|page|pages|pg\.?|grade|grades|zip(?:\s*code)?|postal|quarter|quarters|room|apt|apartment|highway|hwy|route|rt\.?|model|size|chapter|ch\.?|section|sec\.?|version|ver\.?|level|lvl|class|type|group|team|gate|dock|bay|aisle|row|seat|table|flight|gate)\b/i
+  /\b(?:vitamin|vitamins|page|pages|pg\.?|grade|grades|zip(?:\s*code)?|postal|quarter|quarters|room|apt|apartment|highway|hwy|route|rt\.?|model|size|chapter|ch\.?|section|sec\.?|version|ver\.?|level|lvl|class|type|group|team|gate|dock|bay|aisle|row|seat|table|flight)\b/i
 
 /**
  * True when raw looks like a 3-letter ISO currency code adjacent to a number.
@@ -25,31 +50,31 @@ export function rawHasIsoCode(raw, code) {
 }
 
 /**
- * Distinctive multi-char symbols allowed with a locked manual source (not short singles).
+ * Distinctive symbols / local forms allowed with a locked manual source.
  */
 export function symbolsForCurrency(code) {
   const c = String(code || '').toUpperCase()
   const map = {
-    USD: ['$', 'US$', 'USD', '¢'],
-    CAD: ['$', 'CA$', 'C$', 'CAD', '¢'],
+    USD: ['$', 'US$', 'USD', '¢', '＄'],
+    CAD: ['$', 'CA$', 'C$', 'CAD', '¢', '＄'],
     GBP: ['£', 'GBP', 'p', 'pence'],
     EUR: ['€', 'EUR'],
     BRL: ['R$', 'BRL'],
-    JPY: ['¥', '円', 'JPY'],
+    JPY: ['¥', '￥', '円', 'JPY'],
     CNY: ['￥', '¥', '元', 'CNY', 'RMB'],
     HUF: ['Ft', 'HUF'],
     PLN: ['zł', 'PLN'],
     CZK: ['Kč', 'CZK'],
     RUB: ['₽', 'руб', 'RUB'],
-    INR: ['₹', 'INR'],
+    INR: ['₹', 'Rs', '₨', 'INR'],
     KRW: ['₩', 'KRW'],
     CHF: ['CHF', 'Fr'],
     XAF: ['FCFA', 'XAF'],
     XOF: ['CFA', 'XOF'],
     PKR: ['Rs', '₨', 'PKR'],
-    AUD: ['A$', 'AU$', 'AUD'],
-    NZD: ['NZ$', 'NZD'],
-    MXN: ['MX$', 'MXN'],
+    AUD: ['A$', 'AU$', 'AUD', '$'],
+    NZD: ['NZ$', 'NZD', '$'],
+    MXN: ['MX$', 'MXN', '$', '＄'],
     HKD: ['HK$', 'HKD'],
     TWD: ['NT$', 'TWD'],
     SGD: ['S$', 'SGD'],
@@ -63,34 +88,43 @@ export function symbolsForCurrency(code) {
     KES: ['KSh', 'KES'],
     ILS: ['₪', 'ILS'],
     SEK: ['kr', 'SEK'],
-    NOK: ['NOK'],
-    DKK: ['DKK'],
-    ZAR: ['ZAR'],
-    MZN: ['MZN'],
+    NOK: ['NOK', 'kr'],
+    DKK: ['DKK', 'kr'],
+    ZAR: ['ZAR', 'R'],
+    MZN: ['MZN', 'MT'],
     LSL: ['LSL'],
-    BWP: ['BWP'],
-    GMD: ['GMD'],
-    PGK: ['PGK'],
-    SLE: ['SLE'],
-    GNF: ['GNF'],
-    KMF: ['KMF'],
-    ETB: ['ETB'],
-    SRD: ['SRD'],
-    GTQ: ['GTQ'],
-    HNL: ['HNL'],
+    BWP: ['BWP', 'P'],
+    GMD: ['GMD', 'D'],
+    PGK: ['PGK', 'K'],
+    SLE: ['SLE', 'Le'],
+    GNF: ['GNF', 'FG'],
+    KMF: ['KMF', 'KM'],
+    ETB: ['ETB', 'Br'],
+    SRD: ['SRD', 'Sr'],
+    GTQ: ['GTQ', 'Q'],
+    HNL: ['HNL', 'L'],
+    ZMW: ['ZMW', 'ZK'],
+    MWK: ['MWK', 'MK'],
   }
   return map[c] || [c]
 }
 
-function rawUsesBannedShortToken(raw) {
+function extractShortToken(raw) {
   const s = String(raw || '').trim()
-  // e.g. "50 L", "P 50", "D 100", "Le 500", "MT 500"
   const m = s.match(
     /^(?:(\d+(?:[.,]\d+)?)\s*([A-Za-z]{1,3})|([A-Za-z]{1,3})\s*(\d+(?:[.,]\d+)?))$/,
   )
-  if (!m) return false
-  const tok = (m[2] || m[3] || '').trim()
+  if (!m) return null
+  return (m[2] || m[3] || '').trim() || null
+}
+
+function rawUsesBannedShortToken(raw, lockedSource) {
+  const tok = extractShortToken(raw)
   if (!tok) return false
+  const src = String(lockedSource || '').toUpperCase()
+  const mapped = SHORT_TOKEN_SOURCE_MAP[tok] || SHORT_TOKEN_SOURCE_MAP[tok.toUpperCase()]
+  // Allow short token only when it maps to the locked manual source
+  if (src && mapped && mapped === src) return false
   if (BANNED_SHORT_CURRENCY_TOKENS.has(tok)) return true
   if (BANNED_SHORT_CURRENCY_TOKENS.has(tok.toUpperCase())) return true
   return false
@@ -121,14 +155,20 @@ export function currencyHitAllowed(hit, options = {}, text = '') {
     String(options.sourceCurrency).toUpperCase() !== 'OFF'
   const manual =
     String(options.manualSourceCurrency || options.sourceCurrencyConfig || 'OFF').toUpperCase()
+  const lockedSrc = locked
+    ? String(options.sourceCurrency).toUpperCase()
+    : manual !== 'OFF'
+      ? manual
+      : ''
 
-  // Always drop banned short tokens + vitamin/page/grade/zip/quarter contexts
-  if (rawUsesBannedShortToken(raw)) return false
+  if (rawUsesBannedShortToken(raw, lockedSrc)) return false
   if (FALSE_MONEY_CONTEXT_RE.test(window)) return false
+
+  // Suffix L/l is always litre — never money (even if HNL/LSL locked)
+  if (/\d\s*[Ll]\b/.test(raw) && !/LSL|HNL/i.test(raw)) return false
 
   const unit = String(hit.unit || hit.sourceHint || '').toUpperCase()
 
-  // Tests / legacy callers with no auto/manual flags: keep distinctive hits, drop shorts
   const gating =
     auto ||
     locked ||
@@ -137,32 +177,45 @@ export function currencyHitAllowed(hit, options = {}, text = '') {
     options.lockSourceCurrency === false
 
   if (!gating) {
-    // No FX-region context → still reject shorts (already done); allow other symbols
     return true
   }
 
   if (auto && !locked) {
-    // US/CA/UK: only $/US$/C$/CA$/£/p/¢ + ISO
-    if (AUTO_REGION_SYMBOL_RE.test(raw)) return true
+    // US/CA/UK auto: $ family + £/p/¢ + ISO + explicit foreign (€/R$/…)
+    if (AUTO_REGION_SYMBOL_RE.test(raw) || EXPLICIT_FOREIGN_RE.test(raw)) return true
     if (unit.length === 3 && raw.toUpperCase().includes(unit)) return true
     return false
   }
 
   if (locked || manual !== 'OFF') {
-    const src = String(
-      locked ? options.sourceCurrency : manual || options.sourceCurrency,
-    ).toUpperCase()
+    const src = lockedSrc
     if (!src || src === 'OFF') return false
-    if (unit !== src && hit.kind === 'currency') return false
+    // Ignore clear other-currency markers when locked to a different source
+    if (EXPLICIT_FOREIGN_RE.test(raw)) {
+      const syms = symbolsForCurrency(src)
+      const ownForeign = syms.some((sy) => raw.includes(sy))
+      if (!ownForeign && unit !== src && hit.kind === 'currency') return false
+    }
+    if (unit !== src && hit.kind === 'currency') {
+      // Allow $ / ＄ / Rs when they are in the source's symbol list (MXN/INR/…)
+      const syms = symbolsForCurrency(src)
+      const ok = syms.some((sy) => {
+        const esc = sy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        return new RegExp(esc, 'i').test(raw)
+      })
+      if (!ok && !rawHasIsoCode(raw, src)) return false
+      // Remap bare $ under locked MXN etc. is handled by fxBaseFromHit lock
+    }
     const syms = symbolsForCurrency(src)
     return (
       syms.some((sy) => {
         const esc = sy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         return new RegExp(esc, 'i').test(raw)
-      }) || rawHasIsoCode(raw, src)
+      }) ||
+      rawHasIsoCode(raw, src) ||
+      unit === src
     )
   }
 
-  // Explicit non-auto + source OFF → no money recognition
   return false
 }

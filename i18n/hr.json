@@ -33,7 +33,7 @@
   "industry_beverage": "Pića",
   "industry_apparel": "Odjeća",
   "industry_auto_repair": "Autoservis",
-  "currency_off": "OFF ❌ Isključeno (samo jedinice)",
+  "currency_off": "OFF · cilj",
   "currency_cny": "CNY 🇨🇳 Uključeno → juan (￥)",
   "currency_jpy": "JPY 🇯🇵 Uključeno → jen (¥)",
   "currency_eur": "EUR 🇪🇺 Uključeno → euro (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Gorivo",
   "fx_unavailable": "{code} nedostupan",
   "source_currency_label": "Izvorna valuta",
-  "source_currency_off": "OFF ❌ Odaberite izvor",
+  "source_currency_off": "OFF · izvor",
   "currency_from_to_hint": "Iz izvora → u ciljnu",
   "currency_to_arrow": "→"
 }

@@ -69,9 +69,11 @@ body {
   text-overflow: unset;
 }
 
-/* Keep overlay chips clear of the in-viewport status strip + dual currency row */
+/* Keep overlay chips clear of the in-viewport status strip + dual currency row.
+   Overlay bottom must leave room so chips stay ≥ the focal/viewfinder area. */
 #overlayContainer {
-  bottom: 6.25rem;
+  bottom: 6.5rem;
+  top: 0;
 }
 
 #currencyPairRow {
@@ -82,10 +84,13 @@ body {
 #currencyPairRow select {
   max-width: 100%;
   min-width: 0;
-  text-overflow: ellipsis;
+  /* R12: OFF labels must not clip — allow wrap / smaller type instead of ellipsis cut */
+  text-overflow: clip;
+  white-space: normal;
+  line-height: 1.2;
 }
 
-/* 320px: lang fully visible top-right; src wraps full-width with full option text */
+/* 320px: lang fully visible; currency pair compact; OFF text uncut */
 @media (max-width: 400px) {
   header {
     flex-wrap: wrap;
@@ -129,18 +134,30 @@ body {
     font-size: 10px;
     line-height: 1.25;
   }
-  /* Dual source→target selects stay fully visible at 320/390 */
+  /* Dual selects: same row, compact type; overlay clears the dock */
   #overlayContainer {
-    bottom: 7.25rem;
+    bottom: 7.75rem;
   }
-  #currencyPairRow label,
+  #currencyPairRow {
+    gap: 0.35rem;
+  }
   #currencyPairRow [data-i18n='currency_from_to_hint'] {
+    display: none; /* fold hint on 320 — labels on selects remain */
+  }
+  #currencyPairRow label {
     font-size: 9px;
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
   }
   #currencyPairRow select {
-    font-size: 10px;
-    padding-left: 0.35rem;
-    padding-right: 0.35rem;
+    font-size: 9px;
+    padding: 0.35rem 0.3rem;
+    min-height: 1.85rem;
+  }
+  #currencyPairRow .currency-arrow {
+    font-size: 9px;
+    padding-bottom: 0.45rem;
   }
 }
 

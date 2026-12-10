@@ -70,9 +70,12 @@ test('mph / mi', () => {
   const mph = convertUnit(60, 'mph')
   assert.equal(mph.unit, 'km/h')
   assert.ok(Math.abs(mph.value - 60 * MI_KM) < 1e-9)
-  const mi = convertUnit(1, 'mi')
+  // R12: US/UK road-sign miles → 1 decimal; CA keeps full precision
+  const mi = convertUnit(1, 'mi', { srcConfig: 'US' })
   assert.equal(mi.unit, 'km')
-  assert.ok(Math.abs(mi.value - MI_KM) < 1e-9)
+  assert.equal(mi.value, 1.6)
+  const miCa = convertUnit(1, 'mi', { srcConfig: 'CA' })
+  assert.ok(Math.abs(miCa.value - MI_KM) < 1e-9)
 })
 
 test('detect fl oz before bare oz', () => {
@@ -238,7 +241,9 @@ test('8: apparel lookup tables — Size 4, UK 6, US 8 women; no US+33', () => {
 
 test('9: currencyConfig Q7 wording keys exist in en pack', () => {
   const en = JSON.parse(fs.readFileSync(path.join(root, 'i18n/en.json'), 'utf8'))
-  assert.match(en.currency_off, /units only/i)
+  // R12 #6: short OFF labels (no truncation on 320)
+  assert.match(en.currency_off, /OFF/i)
+  assert.ok(en.currency_off.length <= 20)
   assert.match(en.currency_cny, /Yuan|￥/)
   assert.match(en.currency_jpy, /Yen|¥/)
   assert.match(en.currency_eur, /Euro|€/)

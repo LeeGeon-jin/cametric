@@ -33,7 +33,7 @@
   "industry_beverage": "Minuman",
   "industry_apparel": "Pakaian",
   "industry_auto_repair": "Bengkel mobil",
-  "currency_off": "OFF ❌ Mati (hanya satuan)",
+  "currency_off": "OFF · tujuan",
   "currency_cny": "CNY 🇨🇳 Hidup → yuan (￥)",
   "currency_jpy": "JPY 🇯🇵 Hidup → yen (¥)",
   "currency_eur": "EUR 🇪🇺 Hidup → euro (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Bahan bakar",
   "fx_unavailable": "{code} tidak tersedia",
   "source_currency_label": "Mata uang sumber",
-  "source_currency_off": "OFF ❌ Pilih sumber",
+  "source_currency_off": "OFF · sumber",
   "currency_from_to_hint": "Dari sumber → tujuan",
   "currency_to_arrow": "→"
 }

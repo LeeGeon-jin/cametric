@@ -33,7 +33,7 @@
   "industry_beverage": "Dzērieni",
   "industry_apparel": "Apģērbs",
   "industry_auto_repair": "Autoserviss",
-  "currency_off": "OFF ❌ Izslēgts (tikai vienības)",
+  "currency_off": "OFF · mērķis",
   "currency_cny": "CNY 🇨🇳 Ieslēgts → juaņa (￥)",
   "currency_jpy": "JPY 🇯🇵 Ieslēgts → jena (¥)",
   "currency_eur": "EUR 🇪🇺 Ieslēgts → eiro (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Degviela",
   "fx_unavailable": "{code} nav pieejams",
   "source_currency_label": "Avota valūta",
-  "source_currency_off": "OFF ❌ Izvēlieties avotu",
+  "source_currency_off": "OFF · avots",
   "currency_from_to_hint": "No avota → uz mērķi",
   "currency_to_arrow": "→"
 }

@@ -52,8 +52,10 @@ const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
 const hashFiles = [
   'index.html',
   'js/app.js',
+  'js/app-engine-options.js',
   'js/engine.js',
   'js/currencies.js',
+  'js/currency-guards.js',
   'js/region-unit-matrix.js',
   'js/camera.js',
   'js/storage.js',

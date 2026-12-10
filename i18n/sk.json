@@ -33,7 +33,7 @@
   "industry_beverage": "Nápoje",
   "industry_apparel": "Odevy",
   "industry_auto_repair": "Autoservis",
-  "currency_off": "OFF ❌ Vypnuté (len jednotky)",
+  "currency_off": "OFF · cieľ",
   "currency_cny": "CNY 🇨🇳 Zapnuté → jüan (￥)",
   "currency_jpy": "JPY 🇯🇵 Zapnuté → jen (¥)",
   "currency_eur": "EUR 🇪🇺 Zapnuté → euro (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Palivo",
   "fx_unavailable": "{code} nedostupné",
   "source_currency_label": "Zdrojová mena",
-  "source_currency_off": "OFF ❌ Vyberte zdroj",
+  "source_currency_off": "OFF · zdroj",
   "currency_from_to_hint": "Zo zdroja → na cieľovú",
   "currency_to_arrow": "→"
 }

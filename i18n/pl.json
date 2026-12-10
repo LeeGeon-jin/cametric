@@ -33,7 +33,7 @@
   "industry_beverage": "Napoje",
   "industry_apparel": "Odzież",
   "industry_auto_repair": "Warsztat",
-  "currency_off": "OFF ❌ Wył. (tylko jednostki)",
+  "currency_off": "OFF · cel",
   "currency_cny": "CNY 🇨🇳 Wł. → juan (￥)",
   "currency_jpy": "JPY 🇯🇵 Wł. → jen (¥)",
   "currency_eur": "EUR 🇪🇺 Wł. → euro (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Paliwo",
   "fx_unavailable": "{code} niedostępne",
   "source_currency_label": "Waluta źródłowa",
-  "source_currency_off": "OFF ❌ Wybierz źródło",
+  "source_currency_off": "OFF · źródło",
   "currency_from_to_hint": "Ze źródła → na docelową",
   "currency_to_arrow": "→"
 }

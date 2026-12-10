@@ -33,7 +33,7 @@
   "industry_beverage": "Joogid",
   "industry_apparel": "Rõivad",
   "industry_auto_repair": "Autoremont",
-  "currency_off": "OFF ❌ Väljas (ainult ühikud)",
+  "currency_off": "OFF · siht",
   "currency_cny": "CNY 🇨🇳 Sees → jüaan (￥)",
   "currency_jpy": "JPY 🇯🇵 Sees → jeen (¥)",
   "currency_eur": "EUR 🇪🇺 Sees → euro (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Kütus",
   "fx_unavailable": "{code} pole saadaval",
   "source_currency_label": "Lähtevaluuta",
-  "source_currency_off": "OFF ❌ Vali allikas",
+  "source_currency_off": "OFF · allikas",
   "currency_from_to_hint": "Allikast → sihtvaluutasse",
   "currency_to_arrow": "→"
 }

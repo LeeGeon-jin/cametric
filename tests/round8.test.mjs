@@ -56,7 +56,7 @@ test('r8-2: English locales treat dot as decimal; de keeps thousands', () => {
 test('r8-3: CA oven Bake→°F; weather High→°C; ton=2000 lb', () => {
   assert.equal(REGION_PRESETS.CA.ton, 'short')
   const bake = analyzeText('Bake at 350°', { srcConfig: 'CA' })
-  assert.ok(bake.some((h) => /176\.67\s*°C/.test(h.label)), JSON.stringify(bake))
+  assert.ok(bake.some((h) => /176\.7\s*°C/.test(h.label)), JSON.stringify(bake))
   const weather = analyzeText('High 5°', { srcConfig: 'CA' })
   assert.ok(weather.some((h) => h.label === '5 °C' || /5\s*°C/.test(h.label)))
   const tons = analyzeText('10 tons', { srcConfig: 'CA' })
@@ -168,10 +168,12 @@ test('r8-8: local symbols FCFA/ISO/TSh/USh/J$/₡ (R11 drops bare MT/R)', () => 
       `${raw} → ${code}: ${JSON.stringify(hits)}`,
     )
   }
-  // R11 reverse: short tokens never money
+  // R11/R12 reverse: short tokens gated — no money bubbles without matching locked source
   for (const raw of ['MT 250', 'R99', '50 L', 'P 50']) {
     assert.ok(
-      !detectUnits(raw).some((h) => h.kind === 'currency'),
+      !analyzeText(raw, { includeCurrencyHits: true, targetCurrency: 'OFF', sourceCurrencyConfig: 'OFF' }).some(
+        (h) => h.kind === 'currency',
+      ),
       `no currency for ${raw}`,
     )
   }
@@ -215,8 +217,10 @@ test('r8-10: npm build stamps SW REV from content hash; CSS rebuild path', () =>
   const hashFiles = [
     'index.html',
     'js/app.js',
+    'js/app-engine-options.js',
     'js/engine.js',
     'js/currencies.js',
+    'js/currency-guards.js',
     'js/region-unit-matrix.js',
     'js/camera.js',
     'js/storage.js',

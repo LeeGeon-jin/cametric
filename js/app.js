@@ -12,12 +12,12 @@ import {
   FX_STALE_MS,
   TARGET_FX_CURRENCIES,
   currencyOptionLabel,
-  getCrossRate,
   inferRegionPreset,
   resolveBubbleLayout,
   resolveFxSourceOptions,
   sourceCurrency,
 } from './engine.js'
+import { appEngineOptions } from './app-engine-options.js'
 import {
   addHistoryEntry,
   listHistory,
@@ -28,6 +28,8 @@ import {
   mapNavigatorLanguages,
   SUPPORTED_LANGS,
 } from './storage.js'
+
+export { appEngineOptions } from './app-engine-options.js'
 
 const state = {
   fx: null,
@@ -80,7 +82,7 @@ function populateCurrencySelect(selected) {
     $('currencyConfig'),
     selected,
     'currency_off',
-    'OFF ❌ Off (units only)',
+    'OFF · target',
   )
 }
 
@@ -90,7 +92,7 @@ function populateSourceCurrencySelect(selected) {
     $('sourceCurrencyConfig'),
     selected,
     'source_currency_off',
-    'OFF ❌ Pick source',
+    'OFF · source',
   )
 }
 
@@ -147,6 +149,16 @@ function applyI18n() {
   refreshDynamicUiAfterLang()
 }
 
+/** Build FX status line from cached dataDate/source (never leave `{d}`/`{s}`). */
+function formatFxStatusMessage(fx, { stale = false } = {}) {
+  if (!fx) return t('fx_fail', 'FX unavailable — units only')
+  const { date, src } = formatFxStatus(fx)
+  const tpl = stale || fx.stale
+    ? t('fx_stale', 'Using cached FX {d} · {s}')
+    : t('fx_ok', 'FX {d} · {s}')
+  return tpl.replace(/\{d\}/g, date || '—').replace(/\{s\}/g, src || 'fx')
+}
+
 /** Re-apply status / results / overlay labels after a language pack load. */
 function refreshDynamicUiAfterLang() {
   if (state.statusKey === 'done_hits' && state.lastResults?.length) {
@@ -161,15 +173,19 @@ function refreshDynamicUiAfterLang() {
     setStatus(t('done_none', 'Scan complete — no units found'), 'done_none')
   } else if (state.statusKey === 'camera_ready') {
     setStatus(t('camera_ready', 'Align label in the box, then snap'), 'camera_ready')
-  } else if (state.statusKey === 'fx_ok') {
-    setStatus(t('fx_ok', 'FX rates ready'), 'fx_ok')
-  } else if (state.statusKey === 'fx_stale') {
-    setStatus(t('fx_stale', 'Using cached FX rates'), 'fx_stale')
+  } else if (state.statusKey === 'fx_ok' || state.statusKey === 'fx_stale') {
+    // R12 #1: re-paint with dataDate/source — never raw `{d}` / `{s}`
+    updateFxTimeLabel(state.fx)
+    const stale = state.statusKey === 'fx_stale' || !!state.fx?.stale
+    setStatus(formatFxStatusMessage(state.fx, { stale }), stale ? 'fx_stale' : 'fx_ok')
   } else if (state.statusKey === 'fx_fail') {
     setStatus(t('fx_fail', 'FX unavailable — units only'), 'fx_fail')
   } else if (state.statusKey === 'currency_set') {
     setStatus(t('currency_set', 'Currency updated'), 'currency_set')
   }
+
+  // Always refresh the dock FX chip on lang change
+  updateFxTimeLabel(state.fx)
 
   if (state.lastRawText) {
     const results = analyzeText(state.lastRawText, engineOptions(state.lastRawText))
@@ -386,8 +402,8 @@ function updateFxTimeLabel(fx) {
   const tpl = fx.stale
     ? t('fx_time_stale', 'FX {d} · {s} (stale)')
     : t('fx_time_ok', 'FX {d} · {s}')
-  el.textContent = tpl.replace('{d}', date || '—').replace('{s}', src)
-  el.title = `${date} ${src}`
+  el.textContent = tpl.replace(/\{d\}/g, date || '—').replace(/\{s\}/g, src || 'fx')
+  el.title = `${date || '—'} ${src || 'fx'}`
 }
 
 async function refreshFx({ force = false } = {}) {
@@ -396,18 +412,13 @@ async function refreshFx({ force = false } = {}) {
     state.fx = fx
     setNetworkStatus(navigator.onLine, !!fx.stale)
     updateFxTimeLabel(fx)
-    const { date, src } = formatFxStatus(fx)
     const cur = $('currencyConfig')?.value
     const twdNote =
       cur === 'TWD' && !fxRateAvailable('TWD', fx)
         ? ` — ${t('fx_unavailable', '{code} unavailable').replace('{code}', 'TWD')}`
         : ''
     setStatus(
-      fx.stale
-        ? t('fx_stale', 'Using cached FX {d} · {s}')
-            .replace('{d}', date)
-            .replace('{s}', src) + twdNote
-        : t('fx_ok', 'FX {d} · {s}').replace('{d}', date).replace('{s}', src) + twdNote,
+      formatFxStatusMessage(fx, { stale: !!fx.stale }) + twdNote,
       fx.stale ? 'fx_stale' : 'fx_ok',
     )
   } catch (err) {
@@ -455,36 +466,19 @@ function engineOptions(text = '') {
     (typeof navigator !== 'undefined' && navigator.language ? [navigator.language] : [])
   const timeZone =
     (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || ''
-  const fxSrc = resolveFxSourceOptions({
-    srcConfig,
-    manualSrc,
+  return appEngineOptions({
+    text: text || state.lastRawText || '',
     lang,
+    manualSrc,
+    srcConfig,
+    sourceCurrencyConfig,
+    currencyConfig,
+    industryMode: industryFromSrc(),
     languages,
     timeZone,
-    manualSourceCurrency: sourceCurrencyConfig,
-    sourceCurrencyConfig,
-  })
-  const fxEnabled = currencyConfig !== 'OFF' && fxSrc.source !== 'OFF'
-  const rate = fxEnabled ? getCrossRate(fxSrc.source, currencyConfig, state.fx) : null
-  return {
-    targetCurrency: fxEnabled ? currencyConfig : 'OFF',
-    sourceCurrency: fxSrc.source === 'OFF' ? 'USD' : fxSrc.source,
-    manualSourceCurrency: sourceCurrencyConfig,
-    sourceCurrencyConfig,
-    // Lock only when the user picked an explicit source (not OFF / not US·CA·UK auto).
-    lockSourceCurrency: Boolean(fxSrc.lock && fxSrc.source !== 'OFF'),
-    autoCurrencyRegion: fxSrc.auto,
-    srcConfig,
-    industryMode: industryFromSrc(),
     fxCache: state.fx,
-    exchangeRate: rate,
-    // R11: OFF (no target or no source) → no currency bubbles; unit prices still convert.
-    includeCurrencyHits: fxEnabled,
-    lang,
-    numberLocale: lang,
-    timeZone,
     strings: i18nStrings(),
-  }
+  })
 }
 
 async function onShutter() {

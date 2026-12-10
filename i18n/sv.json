@@ -33,7 +33,7 @@
   "industry_beverage": "Drycker",
   "industry_apparel": "Kläder",
   "industry_auto_repair": "Bilverkstad",
-  "currency_off": "OFF ❌ Av (endast enheter)",
+  "currency_off": "OFF · mål",
   "currency_cny": "CNY 🇨🇳 På → yuan (￥)",
   "currency_jpy": "JPY 🇯🇵 På → yen (¥)",
   "currency_eur": "EUR 🇪🇺 På → euro (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Bränsle",
   "fx_unavailable": "{code} otillgänglig",
   "source_currency_label": "Källvaluta",
-  "source_currency_off": "OFF ❌ Välj källa",
+  "source_currency_off": "OFF · källa",
   "currency_from_to_hint": "Från källa → mål",
   "currency_to_arrow": "→"
 }

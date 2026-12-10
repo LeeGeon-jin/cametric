@@ -33,7 +33,7 @@
   "industry_beverage": "เครื่องดื่ม",
   "industry_apparel": "เสื้อผ้า",
   "industry_auto_repair": "ซ่อมรถ",
-  "currency_off": "OFF ❌ ปิด (เฉพาะหน่วย)",
+  "currency_off": "OFF · ปลายทาง",
   "currency_cny": "CNY 🇨🇳 เปิด ➔ หยวน (￥)",
   "currency_jpy": "JPY 🇯🇵 เปิด ➔ เยน (¥)",
   "currency_eur": "EUR 🇪🇺 เปิด ➔ ยูโร (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "เชื้อเพลิง",
   "fx_unavailable": "{code} ไม่พร้อมใช้งาน",
   "source_currency_label": "สกุลเงินต้นทาง",
-  "source_currency_off": "OFF ❌ เลือกต้นทาง",
+  "source_currency_off": "OFF · ต้นทาง",
   "currency_from_to_hint": "จากต้นทาง → ปลายทาง",
   "currency_to_arrow": "→"
 }

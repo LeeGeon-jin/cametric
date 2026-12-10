@@ -219,7 +219,9 @@ test('cm-7: UI wires dual selects + 35-lang keys + README', () => {
   assert.match(app, /populateSourceCurrencySelect/)
   assert.match(app, /sourceCurrencyConfig/)
   assert.match(app, /resolveFxSourceOptions/)
-  assert.match(app, /lockSourceCurrency/)
+  assert.match(app, /app-engine-options\.js/)
+  const optsMod = fs.readFileSync(path.join(root, 'js/app-engine-options.js'), 'utf8')
+  assert.match(optsMod, /lockSourceCurrency/)
 
   const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
   assert.match(css, /#currencyPairRow/)

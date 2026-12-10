@@ -33,7 +33,7 @@
   "industry_beverage": "Drikkevarer",
   "industry_apparel": "Tøj",
   "industry_auto_repair": "Autoværksted",
-  "currency_off": "OFF ❌ Fra (kun enheder)",
+  "currency_off": "OFF · mål",
   "currency_cny": "CNY 🇨🇳 Til → yuan (￥)",
   "currency_jpy": "JPY 🇯🇵 Til → yen (¥)",
   "currency_eur": "EUR 🇪🇺 Til → euro (€)",
@@ -57,7 +57,7 @@
   "industry_gas": "Brændstof",
   "fx_unavailable": "{code} utilgængelig",
   "source_currency_label": "Kildevaluta",
-  "source_currency_off": "OFF ❌ Vælg kilde",
+  "source_currency_off": "OFF · kilde",
   "currency_from_to_hint": "Fra kilde → mål",
   "currency_to_arrow": "→"
 }
