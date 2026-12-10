@@ -49,7 +49,7 @@
   "apparel_cn": "CN",
   "net_label": "Network",
   "frozen_alt": "Frozen capture",
-  "src_ca": "🇨🇦 CA (US liquid / CAD)",
+  "src_ca": "🇨🇦 CA (Imperial liquid / CAD)",
   "fx_time_ok": "FX {d} · {s}",
   "fx_time_stale": "FX {d} · {s} (stale)",
   "src_auto": "🌐 Auto region",

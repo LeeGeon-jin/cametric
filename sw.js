@@ -7,7 +7,7 @@ workbox.core.clientsClaim()
 
 workbox.core.setCacheNameDetails({ prefix: 'cametric' })
 
-const REV = 'v2.1.0-aa9674b7'
+const REV = 'v2.2.0-r7-77157'
 
 // App shell + offline OCR model + local vendor libs
 workbox.precaching.precacheAndRoute([
@@ -54,6 +54,8 @@ workbox.precaching.precacheAndRoute([
   { url: './js/camera.js', revision: REV },
   { url: './js/ocr-worker.js', revision: REV },
   { url: './js/engine.js', revision: REV },
+  { url: './js/currencies.js', revision: REV },
+  { url: './js/region-unit-matrix.js', revision: REV },
   { url: './js/storage.js', revision: REV },
   { url: './assets/icons/icon-192x192.png', revision: REV },
   { url: './assets/icons/icon-512x512.png', revision: REV },

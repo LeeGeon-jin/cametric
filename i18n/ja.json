@@ -49,7 +49,7 @@
   "apparel_cn": "CN",
   "net_label": "ネットワーク",
   "frozen_alt": "凍結キャプチャ",
-  "src_ca": "🇨🇦 カナダ（米国液量/CAD）",
+  "src_ca": "🇨🇦 CA（英液量 / CAD）",
   "fx_time_ok": "FX {d} · {s}",
   "fx_time_stale": "FX {d} · {s}（失効）",
   "src_auto": "🌐 地域自動",

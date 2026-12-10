@@ -58,6 +58,22 @@ body {
   max-height: 20vh;
 }
 
+/* Install hint sits in document flow above the dock — never overlays results. */
+#installHint {
+  position: relative;
+  z-index: 20;
+}
+
+#fxTimeLabel {
+  overflow: visible;
+  text-overflow: unset;
+}
+
+/* Keep overlay chips clear of the in-viewport status strip */
+#overlayContainer {
+  bottom: 2.75rem;
+}
+
 /* 320px: lang fully visible top-right; src wraps full-width with full option text */
 @media (max-width: 400px) {
   header {
@@ -89,10 +105,18 @@ body {
     left: auto;
   }
   #viewport > .relative.flex-1 {
-    min-height: 42vh;
+    min-height: 36vh;
   }
   #resultsPanel.has-results {
-    max-height: 18vh;
+    max-height: 16vh;
+  }
+  #installHint {
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+  }
+  #installHintText {
+    font-size: 10px;
+    line-height: 1.25;
   }
 }
 

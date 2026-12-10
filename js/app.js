@@ -59,10 +59,12 @@ function populateCurrencySelect(selected) {
   off.setAttribute('data-i18n', 'currency_off')
   off.textContent = offLabel
   sel.appendChild(off)
+  const locale =
+    state.lang === 'zh' ? 'zh-CN' : state.lang === 'zh-TW' ? 'zh-TW' : state.lang || 'en'
   for (const code of TARGET_FX_CURRENCIES) {
     const opt = document.createElement('option')
     opt.value = code
-    opt.textContent = currencyOptionLabel(code)
+    opt.textContent = currencyOptionLabel(code, locale)
     sel.appendChild(opt)
   }
   if ([...sel.options].some((o) => o.value === keep)) sel.value = keep
@@ -195,6 +197,13 @@ function renderResultsList(results) {
   if (panel) {
     panel.classList.toggle('hidden', !(results && results.length))
     panel.classList.toggle('has-results', !!(results && results.length))
+  }
+  // Keep install hint from overlapping the results panel on short phones.
+  const install = $('installHint')
+  if (install && results?.length) {
+    install.classList.add('hidden')
+  } else if (install && !readPrefs().installDismissed) {
+    showInstallHint()
   }
   if (!results.length) {
     return
@@ -388,10 +397,20 @@ async function refreshFx({ force = false } = {}) {
 function resolvedSrcConfig(text = '') {
   const prefs = readPrefs()
   const manual = $('srcConfig')?.value || prefs.srcConfig || 'AUTO'
+  const languages =
+    typeof navigator !== 'undefined' && Array.isArray(navigator.languages)
+      ? [...navigator.languages]
+      : []
+  if (state.lang) languages.unshift(state.lang)
+  if (prefs.lang) languages.push(prefs.lang)
+  if (typeof navigator !== 'undefined' && navigator.language) {
+    languages.push(navigator.language)
+  }
   return inferRegionPreset({
     manualSrc: manual,
     text,
-    lang: state.lang || prefs.lang || navigator.language || '',
+    lang: state.lang || prefs.lang || (typeof navigator !== 'undefined' ? navigator.language : '') || '',
+    languages,
     timeZone:
       (typeof Intl !== 'undefined' &&
         Intl.DateTimeFormat().resolvedOptions().timeZone) ||
@@ -413,7 +432,8 @@ function engineOptions(text = '') {
     industryMode: industryFromSrc(),
     fxCache: state.fx,
     exchangeRate: rate,
-    includeCurrencyHits: currencyConfig !== 'OFF',
+    // Always surface recognized price OCR; OFF only disables FX conversion.
+    includeCurrencyHits: true,
     strings: i18nStrings(),
   }
 }
