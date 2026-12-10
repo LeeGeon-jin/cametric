@@ -1,0 +1,62 @@
+:root {
+  color-scheme: dark;
+  --bg: #0f172a;
+  --accent: #3b82f6;
+  --ok: #34d399;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+}
+
+#focalBox {
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+}
+
+#bboxCanvas {
+  touch-action: none;
+}
+
+@keyframes pulse-once {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.35;
+  }
+  40% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-pulse-once {
+  animation: pulse-once 0.7s ease-out 1;
+}
+
+#shutterBtn:disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Prefer large tap targets on phones */
+button,
+select {
+  min-height: 2rem;
+}
+
+@media (max-height: 700px) {
+  #focalBox {
+    height: 9.5rem;
+    width: 16rem;
+  }
+}
