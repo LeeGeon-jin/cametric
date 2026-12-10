@@ -4,7 +4,7 @@
   "align_label": "Izlīdziniet etiķeti šajā rāmī",
   "resume": "Tiešraide",
   "history": "Vēsture",
-  "currency_label": "Valūta",
+  "currency_label": "Mērķa valūta",
   "clear": "Notīrīt",
   "close": "Aizvērt",
   "loading": "Ielādē…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Automātiskais reģions",
   "industry_weather": "Laikapstākļi",
   "industry_gas": "Degviela",
-  "fx_unavailable": "{code} nav pieejams"
+  "fx_unavailable": "{code} nav pieejams",
+  "source_currency_label": "Avota valūta",
+  "source_currency_off": "OFF ❌ Izvēlieties avotu",
+  "currency_from_to_hint": "No avota → uz mērķi",
+  "currency_to_arrow": "→"
 }

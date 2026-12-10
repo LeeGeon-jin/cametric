@@ -4,7 +4,7 @@
   "align_label": "Allinea l’etichetta in questo riquadro",
   "resume": "Live",
   "history": "Cronologia",
-  "currency_label": "Conversione valuta",
+  "currency_label": "Valuta di destinazione",
   "clear": "Cancella",
   "close": "Chiudi",
   "loading": "Caricamento…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Regione auto",
   "industry_weather": "Meteo",
   "industry_gas": "Carburante",
-  "fx_unavailable": "{code} non disponibile"
+  "fx_unavailable": "{code} non disponibile",
+  "source_currency_label": "Valuta di origine",
+  "source_currency_off": "OFF ❌ Scegli origine",
+  "currency_from_to_hint": "Dall'origine → destinazione",
+  "currency_to_arrow": "→"
 }

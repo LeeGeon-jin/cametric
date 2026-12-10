@@ -4,7 +4,7 @@
   "align_label": "Alinhe o rótulo nesta caixa",
   "resume": "Ao vivo",
   "history": "Histórico",
-  "currency_label": "Câmbio",
+  "currency_label": "Moeda de destino",
   "clear": "Limpar",
   "close": "Fechar",
   "loading": "A carregar…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Região automática",
   "industry_weather": "Clima",
   "industry_gas": "Combustível",
-  "fx_unavailable": "{code} indisponível"
+  "fx_unavailable": "{code} indisponível",
+  "source_currency_label": "Moeda de origem",
+  "source_currency_off": "OFF ❌ Escolher origem",
+  "currency_from_to_hint": "Da origem → destino",
+  "currency_to_arrow": "→"
 }

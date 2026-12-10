@@ -4,7 +4,7 @@
   "align_label": "Poravnajte naljepnicu u ovom okviru",
   "resume": "Uživo",
   "history": "Povijest",
-  "currency_label": "Valuta",
+  "currency_label": "Ciljna valuta",
   "clear": "Očisti",
   "close": "Zatvori",
   "loading": "Učitavanje…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Auto regija",
   "industry_weather": "Vrijeme",
   "industry_gas": "Gorivo",
-  "fx_unavailable": "{code} nedostupan"
+  "fx_unavailable": "{code} nedostupan",
+  "source_currency_label": "Izvorna valuta",
+  "source_currency_off": "OFF ❌ Odaberite izvor",
+  "currency_from_to_hint": "Iz izvora → u ciljnu",
+  "currency_to_arrow": "→"
 }

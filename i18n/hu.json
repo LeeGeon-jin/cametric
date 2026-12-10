@@ -4,7 +4,7 @@
   "align_label": "Igazítsa a címkét ebbe a keretbe",
   "resume": "Élő",
   "history": "Előzmények",
-  "currency_label": "Pénznem",
+  "currency_label": "Célpénznem",
   "clear": "Törlés",
   "close": "Bezárás",
   "loading": "Betöltés…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Automatikus régió",
   "industry_weather": "Időjárás",
   "industry_gas": "Üzemanyag",
-  "fx_unavailable": "{code} nem elérhető"
+  "fx_unavailable": "{code} nem elérhető",
+  "source_currency_label": "Forráspénznem",
+  "source_currency_off": "OFF ❌ Válasszon forrást",
+  "currency_from_to_hint": "Forrásból → célba",
+  "currency_to_arrow": "→"
 }

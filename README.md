@@ -15,10 +15,10 @@ Spec: see [`PROMPT_SPEC.md`](./PROMPT_SPEC.md) (from Google AI Mode Q1–Q7).
 - **Gas mark:** `Gas mark ½` / `Gas 4` / `GAS 6` → °C (mark 3 = 160 °C)
 - **ft vs Ft:** lowercase `ft` / `feet` is always length; Hungarian forint is capital `Ft` only (`1 990 Ft` with spaces)
 - Ranges as spans (`2-3 lbs` → `0.91–1.36 kg`), thousands (`12,500 miles`); English locales treat `.` as decimal (`2.500 lb` → 1.13 kg); `de` keeps `2.500,50`; display formatting follows UI language
-- Price OCR: longest `$` prefixes (`US$`, `FJ$`, `EC$`, `B$`→BND default / Bahamas→BSD); local suffixes (`19,99 zł`, `5000 FCFA`, `R99`, …); `$`/`Rs`/`₨` via locale+timezone+place names (es-MX / Mexico_City → MXN; Karachi → PKR)
+- Price OCR: longest `$` prefixes (`US$`, `FJ$`, `EC$`, `B$`→BND default / Bahamas→BSD); local suffixes (`19,99 zł`, `5000 FCFA`, `R99`, …); place-name `Rs`/`₨` (Karachi → PKR). Bare `$` locale→currency auto is **US/CA/UK only** (USD/CAD/GBP)
 - Metric unit prices reuse full currency recognition (`R$ 19,90/kg`, `¥500/kg`, `145.9p/litre`→£/L, `165.9 ¢/L`) and keep the denominator after FX
 - i18n: 35 UI languages; currency dropdown names via `Intl.DisplayNames`
-- Currency FX: OFF + ~114 ISO codes from the language table (including NOK, KPW). Missing rates → explicit unavailable
+- **Currency FX (source → target):** US/CA/UK auto-source USD/CAD/GBP. Elsewhere, pick a **source currency** (“from X → Y”); OFF until chosen (units still convert). Source + target persist; both lists ≈114 ISO codes. Missing rates → unavailable
 - FX freshness by **data date** (provider UTC date), not fetch wall-clock alone; status shows data date + source
 - History in IndexedDB
 - Metric-only price units (kg / L — no traditional Chinese market units)

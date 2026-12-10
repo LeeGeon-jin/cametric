@@ -4,7 +4,7 @@
   "align_label": "Sejajarkan label di dalam kotak ini",
   "resume": "Langsung",
   "history": "Riwayat",
-  "currency_label": "Konversi mata uang",
+  "currency_label": "Mata uang tujuan",
   "clear": "Hapus",
   "close": "Tutup",
   "loading": "Memuat…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Wilayah otomatis",
   "industry_weather": "Cuaca",
   "industry_gas": "Bahan bakar",
-  "fx_unavailable": "{code} tidak tersedia"
+  "fx_unavailable": "{code} tidak tersedia",
+  "source_currency_label": "Mata uang sumber",
+  "source_currency_off": "OFF ❌ Pilih sumber",
+  "currency_from_to_hint": "Dari sumber → tujuan",
+  "currency_to_arrow": "→"
 }

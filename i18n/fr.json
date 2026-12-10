@@ -4,7 +4,7 @@
   "align_label": "Alignez l’étiquette dans ce cadre",
   "resume": "Direct",
   "history": "Historique",
-  "currency_label": "Conversion devises",
+  "currency_label": "Devise cible",
   "clear": "Effacer",
   "close": "Fermer",
   "loading": "Chargement…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Région auto",
   "industry_weather": "Météo",
   "industry_gas": "Carburant",
-  "fx_unavailable": "{code} indisponible"
+  "fx_unavailable": "{code} indisponible",
+  "source_currency_label": "Devise source",
+  "source_currency_off": "OFF ❌ Choisir la source",
+  "currency_from_to_hint": "De la source → cible",
+  "currency_to_arrow": "→"
 }

@@ -4,7 +4,7 @@
   "align_label": "Sulygiuokite etiketę šiame rėmelyje",
   "resume": "Tiesiogiai",
   "history": "Istorija",
-  "currency_label": "Valiuta",
+  "currency_label": "Tikslinė valiuta",
   "clear": "Išvalyti",
   "close": "Uždaryti",
   "loading": "Įkeliama…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Automatinis regionas",
   "industry_weather": "Oras",
   "industry_gas": "Kuras",
-  "fx_unavailable": "{code} nepasiekiama"
+  "fx_unavailable": "{code} nepasiekiama",
+  "source_currency_label": "Šaltinio valiuta",
+  "source_currency_off": "OFF ❌ Pasirinkite šaltinį",
+  "currency_from_to_hint": "Iš šaltinio → į tikslinę",
+  "currency_to_arrow": "→"
 }

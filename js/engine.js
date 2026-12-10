@@ -331,6 +331,84 @@ export function sourceCurrency(srcConfig) {
   return 'USD'
 }
 
+/**
+ * Auto FX source only for real US/CA/UK context:
+ * - user manually picked US / CA / UK region, or
+ * - locale / timezone clearly indicates US / CA / UK.
+ * AUTO’s default unit region “US” alone is not enough (es-MX / de / ja / … stay manual).
+ */
+export function shouldAutoSourceCurrency(srcConfig, options = {}) {
+  const region = String(srcConfig || options.region || '').toUpperCase()
+  const manualSrc = String(options.manualSrc || options.manualRegion || '').toUpperCase()
+  if (manualSrc && manualSrc !== 'AUTO') {
+    return ['US', 'UK', 'CA', 'GB', 'USD', 'CAD', 'GBP', 'IMP'].includes(manualSrc)
+  }
+
+  const langBag = []
+  if (options.lang) langBag.push(options.lang)
+  if (options.numberLocale) langBag.push(options.numberLocale)
+  if (Array.isArray(options.languages)) langBag.push(...options.languages)
+  for (const raw of langBag) {
+    const l = String(raw || '')
+      .toLowerCase()
+      .replace(/_/g, '-')
+    if (!l) continue
+    if (l === 'en-us' || l.startsWith('en-us')) return true
+    if (l === 'en-ca' || l.startsWith('en-ca') || l.startsWith('fr-ca')) return true
+    if (l === 'en-gb' || l.startsWith('en-gb') || l === 'en-uk' || l.startsWith('en-uk')) return true
+  }
+
+  const tz = String(options.timeZone || '')
+  if (/London|Edinburgh|Dublin|Isle_of_Man|Jersey|Guernsey/i.test(tz)) return true
+  if (
+    /Toronto|Vancouver|Montreal|Edmonton|Winnipeg|Halifax|America\/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina)/i.test(
+      tz,
+    )
+  ) {
+    return true
+  }
+  if (
+    /New_York|Chicago|Los_Angeles|Denver|Phoenix|America\/(New_York|Chicago|Los_Angeles|Denver|Phoenix|Detroit|Indiana|Kentucky|Boise|Anchorage|Honolulu|Juneau|Adak)/i.test(
+      tz,
+    )
+  ) {
+    return true
+  }
+
+  // Explicit resolved region only when caller marked autoCurrencyRegion / USCAUK context
+  if (options.forceRegionAuto && ['US', 'UK', 'CA', 'GB'].includes(region)) return true
+  return false
+}
+
+/**
+ * Resolve FX source: manual picker wins; else US/CA/UK auto; else OFF (no FX).
+ * @returns {{ source: string, lock: boolean, auto: boolean }}
+ */
+export function resolveFxSourceOptions(options = {}) {
+  const manual = String(options.manualSourceCurrency || options.sourceCurrencyConfig || 'OFF').toUpperCase()
+  if (manual && manual !== 'OFF') {
+    return { source: manual, lock: true, auto: false }
+  }
+  const region = String(options.srcConfig || '').toUpperCase()
+  if (shouldAutoSourceCurrency(region, options)) {
+    // Prefer region when known; otherwise derive from locale/tz signals
+    let srcRegion = region
+    if (!['US', 'UK', 'CA', 'GB'].includes(srcRegion)) {
+      const langBag = [options.lang, ...(Array.isArray(options.languages) ? options.languages : [])]
+        .map((x) => String(x || '').toLowerCase().replace(/_/g, '-'))
+      if (langBag.some((l) => l.includes('-gb') || l === 'en-uk')) srcRegion = 'UK'
+      else if (langBag.some((l) => l.includes('-ca') || l.startsWith('fr-ca'))) srcRegion = 'CA'
+      else srcRegion = 'US'
+      const tz = String(options.timeZone || '')
+      if (/London|Edinburgh|Dublin/i.test(tz)) srcRegion = 'UK'
+      else if (/Toronto|Vancouver|Montreal|Edmonton|Winnipeg|Halifax|America\/(Toronto|Vancouver)/i.test(tz))
+        srcRegion = 'CA'
+    }
+    return { source: sourceCurrency(srcRegion), lock: false, auto: true }
+  }
+  return { source: 'OFF', lock: true, auto: false }
+}
+
 /** Region presets: US (US liquid), UK (imperial), CA (imperial liquid + CAD). */
 export const REGION_PRESETS = {
   US: { gallon: 'US', pint: 'US', flOz: 'US', cup: 'US', currency: 'USD', label: 'US', mpg: 'US', ton: 'short', tempBare: 'F' },
@@ -1756,6 +1834,14 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
  * Explicit $ / £ / USD / GBP in the hit override srcConfig region FX base.
  */
 export function fxBaseFromHit(hit, fallbackSource = 'USD', options = {}) {
+  // Manual source lock: ignore symbol / locale / timezone inference
+  if (
+    options.lockSourceCurrency &&
+    options.sourceCurrency &&
+    options.sourceCurrency !== 'OFF'
+  ) {
+    return options.sourceCurrency
+  }
   const hint = hit?.sourceHint || hit?.unit
   const raw = String(hit?.raw || '')
   const text = options.text || raw
@@ -1763,6 +1849,9 @@ export function fxBaseFromHit(hit, fallbackSource = 'USD', options = {}) {
     text,
     lang: options.lang,
     srcConfig: options.srcConfig || options.sourceCurrency,
+    lockSourceCurrency: options.lockSourceCurrency,
+    autoCurrencyRegion: options.autoCurrencyRegion,
+    timeZone: options.timeZone,
   }
   // Distinctive prefixes / symbols first
   const fromRaw = disambiguateCurrencySymbol(
@@ -2282,6 +2371,8 @@ if (typeof window !== 'undefined') {
     cupLitres,
     CUP_L_FDA,
     localeCurrencyHint,
+    shouldAutoSourceCurrency,
+    resolveFxSourceOptions,
     mpgFactor,
     bareTonUnit,
     bareTempUnit,

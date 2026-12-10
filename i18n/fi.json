@@ -4,7 +4,7 @@
   "align_label": "Kohdista etiketti tähän kehykseen",
   "resume": "Live",
   "history": "Historia",
-  "currency_label": "Valuutta",
+  "currency_label": "Kohdevaluutta",
   "clear": "Tyhjennä",
   "close": "Sulje",
   "loading": "Ladataan…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Automaattinen alue",
   "industry_weather": "Sää",
   "industry_gas": "Polttoaine",
-  "fx_unavailable": "{code} ei saatavilla"
+  "fx_unavailable": "{code} ei saatavilla",
+  "source_currency_label": "Lähdevaluutta",
+  "source_currency_off": "OFF ❌ Valitse lähde",
+  "currency_from_to_hint": "Lähteestä → kohteeseen",
+  "currency_to_arrow": "→"
 }

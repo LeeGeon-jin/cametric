@@ -4,7 +4,7 @@
   "align_label": "Alinea la etiqueta aquí",
   "resume": "En vivo",
   "history": "Historial",
-  "currency_label": "Divisa",
+  "currency_label": "Moneda de destino",
   "clear": "Borrar",
   "close": "Cerrar",
   "loading": "Cargando…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Región auto",
   "industry_weather": "Clima",
   "industry_gas": "Combustible",
-  "fx_unavailable": "{code} no disponible"
+  "fx_unavailable": "{code} no disponible",
+  "source_currency_label": "Moneda de origen",
+  "source_currency_off": "OFF ❌ Elegir origen",
+  "currency_from_to_hint": "De origen → destino",
+  "currency_to_arrow": "→"
 }

@@ -4,7 +4,7 @@
   "align_label": "Selaraskan label di dalam kotak ini",
   "resume": "Langsung",
   "history": "Sejarah",
-  "currency_label": "Tukaran mata wang",
+  "currency_label": "Mata wang sasaran",
   "clear": "Kosongkan",
   "close": "Tutup",
   "loading": "Memuatkan…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Wilayah auto",
   "industry_weather": "Cuaca",
   "industry_gas": "Bahan api",
-  "fx_unavailable": "{code} tidak tersedia"
+  "fx_unavailable": "{code} tidak tersedia",
+  "source_currency_label": "Mata wang sumber",
+  "source_currency_off": "OFF ❌ Pilih sumber",
+  "currency_from_to_hint": "Dari sumber → sasaran",
+  "currency_to_arrow": "→"
 }

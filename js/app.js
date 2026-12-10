@@ -15,6 +15,7 @@ import {
   getCrossRate,
   inferRegionPreset,
   resolveBubbleLayout,
+  resolveFxSourceOptions,
   sourceCurrency,
 } from './engine.js'
 import {
@@ -47,20 +48,22 @@ function industryFromSrc() {
   return 'auto'
 }
 
-/** Fill Currency FX select with every language-table ISO code (R6 #16). */
-function populateCurrencySelect(selected) {
-  const sel = $('currencyConfig')
+function currencyLocale() {
+  return state.lang === 'zh' ? 'zh-CN' : state.lang === 'zh-TW' ? 'zh-TW' : state.lang || 'en'
+}
+
+/** Fill a currency <select> with OFF + every language-table ISO code. */
+function populateFxSelect(sel, selected, offKey, offFallback) {
   if (!sel) return
   const keep = selected || sel.value || 'OFF'
-  const offLabel = t('currency_off', 'OFF ❌ Off (units only)')
+  const offLabel = t(offKey, offFallback)
   sel.innerHTML = ''
   const off = document.createElement('option')
   off.value = 'OFF'
-  off.setAttribute('data-i18n', 'currency_off')
+  off.setAttribute('data-i18n', offKey)
   off.textContent = offLabel
   sel.appendChild(off)
-  const locale =
-    state.lang === 'zh' ? 'zh-CN' : state.lang === 'zh-TW' ? 'zh-TW' : state.lang || 'en'
+  const locale = currencyLocale()
   for (const code of TARGET_FX_CURRENCIES) {
     const opt = document.createElement('option')
     opt.value = code
@@ -69,6 +72,26 @@ function populateCurrencySelect(selected) {
   }
   if ([...sel.options].some((o) => o.value === keep)) sel.value = keep
   else sel.value = 'OFF'
+}
+
+/** Target currency FX select. */
+function populateCurrencySelect(selected) {
+  populateFxSelect(
+    $('currencyConfig'),
+    selected,
+    'currency_off',
+    'OFF ❌ Off (units only)',
+  )
+}
+
+/** Source currency select (from X → target). */
+function populateSourceCurrencySelect(selected) {
+  populateFxSelect(
+    $('sourceCurrencyConfig'),
+    selected,
+    'source_currency_off',
+    'OFF ❌ Pick source',
+  )
 }
 
 async function loadI18n(lang) {
@@ -118,6 +141,7 @@ function applyI18n() {
   if (langSelect) langSelect.value = state.lang
   // Keep selected <option> values; refresh option labels via data-i18n above.
   populateCurrencySelect($('currencyConfig')?.value || 'OFF')
+  populateSourceCurrencySelect($('sourceCurrencyConfig')?.value || 'OFF')
   showInstallHint()
   setNetworkStatus(navigator.onLine, !!state.fx?.stale)
   refreshDynamicUiAfterLang()
@@ -421,21 +445,44 @@ function resolvedSrcConfig(text = '') {
 function engineOptions(text = '') {
   const prefs = readPrefs()
   const currencyConfig = $('currencyConfig')?.value || prefs.currencyConfig || 'OFF'
+  const sourceCurrencyConfig =
+    $('sourceCurrencyConfig')?.value || prefs.sourceCurrencyConfig || 'OFF'
+  const manualSrc = $('srcConfig')?.value || prefs.srcConfig || 'AUTO'
   const srcConfig = resolvedSrcConfig(text || state.lastRawText || '')
-  const src = sourceCurrency(srcConfig)
-  const rate =
-    currencyConfig !== 'OFF' ? getCrossRate(src, currencyConfig, state.fx) : null
+  const lang = state.lang || prefs.lang || 'en'
+  const languages =
+    (typeof navigator !== 'undefined' && navigator.languages && [...navigator.languages]) ||
+    (typeof navigator !== 'undefined' && navigator.language ? [navigator.language] : [])
+  const timeZone =
+    (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || ''
+  const fxSrc = resolveFxSourceOptions({
+    srcConfig,
+    manualSrc,
+    lang,
+    languages,
+    timeZone,
+    manualSourceCurrency: sourceCurrencyConfig,
+    sourceCurrencyConfig,
+  })
+  const fxEnabled = currencyConfig !== 'OFF' && fxSrc.source !== 'OFF'
+  const rate = fxEnabled ? getCrossRate(fxSrc.source, currencyConfig, state.fx) : null
   return {
-    targetCurrency: currencyConfig,
-    sourceCurrency: src,
+    targetCurrency: fxEnabled ? currencyConfig : 'OFF',
+    sourceCurrency: fxSrc.source === 'OFF' ? 'USD' : fxSrc.source,
+    manualSourceCurrency: sourceCurrencyConfig,
+    sourceCurrencyConfig,
+    // Lock only when the user picked an explicit source (not OFF / not US·CA·UK auto).
+    lockSourceCurrency: Boolean(fxSrc.lock && fxSrc.source !== 'OFF'),
+    autoCurrencyRegion: fxSrc.auto,
     srcConfig,
     industryMode: industryFromSrc(),
     fxCache: state.fx,
     exchangeRate: rate,
     // Always surface recognized price OCR; OFF only disables FX conversion.
     includeCurrencyHits: true,
-    lang: state.lang || prefs.lang || 'en',
-    numberLocale: state.lang || prefs.lang || 'en',
+    lang,
+    numberLocale: lang,
+    timeZone,
     strings: i18nStrings(),
   }
 }
@@ -570,6 +617,7 @@ function bindPrefs() {
 
   if ($('srcConfig')) $('srcConfig').value = prefs.srcConfig || 'AUTO'
   populateCurrencySelect(prefs.currencyConfig || 'OFF')
+  populateSourceCurrencySelect(prefs.sourceCurrencyConfig || 'OFF')
   if ($('industryMode')) $('industryMode').value = prefs.industryMode || 'auto'
   if ($('langSelect')) $('langSelect').value = lang
 
@@ -587,6 +635,11 @@ function bindPrefs() {
     } else {
       setStatus(t('currency_set', 'Currency updated'), 'currency_set')
     }
+    updateFxTimeLabel(state.fx)
+  })
+  $('sourceCurrencyConfig')?.addEventListener('change', (e) => {
+    writePrefs({ sourceCurrencyConfig: e.target.value })
+    setStatus(t('currency_set', 'Currency updated'), 'currency_set')
     updateFxTimeLabel(state.fx)
   })
   $('industryMode')?.addEventListener('change', (e) => {

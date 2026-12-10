@@ -4,7 +4,7 @@
   "align_label": "Wyrównaj etykietę w tej ramce",
   "resume": "Na żywo",
   "history": "Historia",
-  "currency_label": "Przeliczanie walut",
+  "currency_label": "Waluta docelowa",
   "clear": "Wyczyść",
   "close": "Zamknij",
   "loading": "Ładowanie…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Automatyczny region",
   "industry_weather": "Pogoda",
   "industry_gas": "Paliwo",
-  "fx_unavailable": "{code} niedostępne"
+  "fx_unavailable": "{code} niedostępne",
+  "source_currency_label": "Waluta źródłowa",
+  "source_currency_off": "OFF ❌ Wybierz źródło",
+  "currency_from_to_hint": "Ze źródła → na docelową",
+  "currency_to_arrow": "→"
 }

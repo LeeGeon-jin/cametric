@@ -4,7 +4,7 @@
   "align_label": "จัดป้ายให้อยู่ในกรอบนี้",
   "resume": "สด",
   "history": "ประวัติ",
-  "currency_label": "แปลงสกุลเงิน",
+  "currency_label": "สกุลเงินปลายทาง",
   "clear": "ล้าง",
   "close": "ปิด",
   "loading": "กำลังโหลด…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 ภูมิภาคอัตโนมัติ",
   "industry_weather": "สภาพอากาศ",
   "industry_gas": "เชื้อเพลิง",
-  "fx_unavailable": "{code} ไม่พร้อมใช้งาน"
+  "fx_unavailable": "{code} ไม่พร้อมใช้งาน",
+  "source_currency_label": "สกุลเงินต้นทาง",
+  "source_currency_off": "OFF ❌ เลือกต้นทาง",
+  "currency_from_to_hint": "จากต้นทาง → ปลายทาง",
+  "currency_to_arrow": "→"
 }

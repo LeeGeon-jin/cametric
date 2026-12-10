@@ -69,9 +69,20 @@ body {
   text-overflow: unset;
 }
 
-/* Keep overlay chips clear of the in-viewport status strip */
+/* Keep overlay chips clear of the in-viewport status strip + dual currency row */
 #overlayContainer {
-  bottom: 2.75rem;
+  bottom: 6.25rem;
+}
+
+#currencyPairRow {
+  max-width: 100%;
+  min-width: 0;
+}
+
+#currencyPairRow select {
+  max-width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 /* 320px: lang fully visible top-right; src wraps full-width with full option text */
@@ -117,6 +128,19 @@ body {
   #installHintText {
     font-size: 10px;
     line-height: 1.25;
+  }
+  /* Dual source→target selects stay fully visible at 320/390 */
+  #overlayContainer {
+    bottom: 7.25rem;
+  }
+  #currencyPairRow label,
+  #currencyPairRow [data-i18n='currency_from_to_hint'] {
+    font-size: 9px;
+  }
+  #currencyPairRow select {
+    font-size: 10px;
+    padding-left: 0.35rem;
+    padding-right: 0.35rem;
   }
 }
 

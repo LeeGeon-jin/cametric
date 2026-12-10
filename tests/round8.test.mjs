@@ -124,13 +124,19 @@ test('r8-6: primary legal sources in matrix + README', () => {
 test('r8-7: regional $ and Rs → local FX codes', () => {
   assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'CA', text: '$99' }), 'CAD')
   assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'CA', text: '$ 99' }), 'CAD')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'MX' }), 'MXN')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'CL' }), 'CLP')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'CO' }), 'COP')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'AR' }), 'ARS')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'HK' }), 'HKD')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'AU' }), 'AUD')
-  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'SG' }), 'SGD')
+  // Currency-manual: bare $ outside US/CA/UK no longer maps via locale/srcConfig
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'MX' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'CL' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'CO' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'AR' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'HK' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'AU' }), 'USD')
+  assert.equal(disambiguateCurrencySymbol('$', { srcConfig: 'SG' }), 'USD')
+  // Tagged dollars still recognized
+  assert.equal(disambiguateCurrencySymbol('MX$', {}), 'MXN')
+  assert.equal(disambiguateCurrencySymbol('AU$', {}), 'AUD')
+  assert.equal(disambiguateCurrencySymbol('S$', {}), 'SGD')
+  assert.equal(disambiguateCurrencySymbol('HK$', {}), 'HKD')
 
   const ca = analyzeText('$99', { ...fxOff, srcConfig: 'CA' })
   assert.ok(ca.some((h) => h.kind === 'currency' && h.value === 99))

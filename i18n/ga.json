@@ -4,7 +4,7 @@
   "align_label": "Ailínigh an lipéad sa bhosca seo",
   "resume": "Beo",
   "history": "Stair",
-  "currency_label": "Airgeadra",
+  "currency_label": "Airgeadra sprice",
   "clear": "Glan",
   "close": "Dún",
   "loading": "Á lódáil…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Réigiún uathoibríoch",
   "industry_weather": "Aimsir",
   "industry_gas": "Breosla",
-  "fx_unavailable": "{code} ní ar fáil"
+  "fx_unavailable": "{code} ní ar fáil",
+  "source_currency_label": "Airgeadra foinse",
+  "source_currency_off": "OFF ❌ Roghnaigh foinse",
+  "currency_from_to_hint": "Ón bhfoinse → go dtí an sprioc",
+  "currency_to_arrow": "→"
 }

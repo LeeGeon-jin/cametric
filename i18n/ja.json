@@ -4,7 +4,7 @@
   "align_label": "ラベルを枠に合わせてください",
   "resume": "ライブ",
   "history": "履歴",
-  "currency_label": "通貨換算",
+  "currency_label": "換算先の通貨",
   "clear": "消去",
   "close": "閉じる",
   "loading": "読み込み中…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 地域自動",
   "industry_weather": "天気",
   "industry_gas": "燃料",
-  "fx_unavailable": "{code} 利用不可"
+  "fx_unavailable": "{code} 利用不可",
+  "source_currency_label": "換算元の通貨",
+  "source_currency_off": "OFF ❌ 換算元を選択",
+  "currency_from_to_hint": "換算元 → 換算先",
+  "currency_to_arrow": "→"
 }

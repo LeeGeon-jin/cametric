@@ -4,7 +4,7 @@
   "align_label": "Etikett hier ausrichten",
   "resume": "Live",
   "history": "Verlauf",
-  "currency_label": "Währungsumrechnung",
+  "currency_label": "Zielwährung",
   "clear": "Löschen",
   "close": "Schließen",
   "loading": "Laden…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Region auto",
   "industry_weather": "Wetter",
   "industry_gas": "Kraftstoff",
-  "fx_unavailable": "{code} nicht verfügbar"
+  "fx_unavailable": "{code} nicht verfügbar",
+  "source_currency_label": "Quellwährung",
+  "source_currency_off": "OFF ❌ Quelle wählen",
+  "currency_from_to_hint": "Von Quelle → Ziel",
+  "currency_to_arrow": "→"
 }

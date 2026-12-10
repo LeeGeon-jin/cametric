@@ -118,6 +118,7 @@ export function defaultPrefs() {
     langManual: false,
     langMigratedV2: false,
     currencyConfig: 'OFF',
+    sourceCurrencyConfig: 'OFF',
     srcConfig: 'AUTO',
     industryMode: 'auto',
     installDismissed: false,

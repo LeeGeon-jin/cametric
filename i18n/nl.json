@@ -4,7 +4,7 @@
   "align_label": "Lijn het label in dit kader uit",
   "resume": "Live",
   "history": "Geschiedenis",
-  "currency_label": "Valuta",
+  "currency_label": "Doelvaluta",
   "clear": "Wissen",
   "close": "Sluiten",
   "loading": "Laden…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Auto-regio",
   "industry_weather": "Weer",
   "industry_gas": "Brandstof",
-  "fx_unavailable": "{code} niet beschikbaar"
+  "fx_unavailable": "{code} niet beschikbaar",
+  "source_currency_label": "Bronvaluta",
+  "source_currency_off": "OFF ❌ Kies bron",
+  "currency_from_to_hint": "Van bron → doel",
+  "currency_to_arrow": "→"
 }

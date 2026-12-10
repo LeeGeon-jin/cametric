@@ -4,7 +4,7 @@
   "align_label": "Совместите этикетку с этой рамкой",
   "resume": "Прямой эфир",
   "history": "История",
-  "currency_label": "Валюта",
+  "currency_label": "Целевая валюта",
   "clear": "Очистить",
   "close": "Закрыть",
   "loading": "Загрузка…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Авто-регион",
   "industry_weather": "Погода",
   "industry_gas": "Топливо",
-  "fx_unavailable": "{code} недоступен"
+  "fx_unavailable": "{code} недоступен",
+  "source_currency_label": "Исходная валюта",
+  "source_currency_off": "OFF ❌ Выберите исходную",
+  "currency_from_to_hint": "Из исходной → в целевую",
+  "currency_to_arrow": "→"
 }

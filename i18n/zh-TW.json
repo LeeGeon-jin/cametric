@@ -4,7 +4,7 @@
   "align_label": "將標籤對準此框",
   "resume": "恢復即時",
   "history": "歷史紀錄",
-  "currency_label": "貨幣轉換",
+  "currency_label": "目標貨幣",
   "clear": "清空",
   "close": "關閉",
   "loading": "載入中…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 自動地區",
   "industry_weather": "天氣",
   "industry_gas": "加油/燃油",
-  "fx_unavailable": "{code} 不可用"
+  "fx_unavailable": "{code} 不可用",
+  "source_currency_label": "來源貨幣",
+  "source_currency_off": "OFF ❌ 請選擇來源貨幣",
+  "currency_from_to_hint": "從來源貨幣換成目標貨幣",
+  "currency_to_arrow": "→"
 }

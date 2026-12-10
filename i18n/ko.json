@@ -4,7 +4,7 @@
   "align_label": "라벨을 이 상자에 맞추세요",
   "resume": "실시간",
   "history": "기록",
-  "currency_label": "통화 환전",
+  "currency_label": "대상 통화",
   "clear": "지우기",
   "close": "닫기",
   "loading": "불러오는 중…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 지역 자동",
   "industry_weather": "날씨",
   "industry_gas": "연료",
-  "fx_unavailable": "{code} 사용 불가"
+  "fx_unavailable": "{code} 사용 불가",
+  "source_currency_label": "소스 통화",
+  "source_currency_off": "OFF ❌ 소스 선택",
+  "currency_from_to_hint": "소스 → 대상",
+  "currency_to_arrow": "→"
 }

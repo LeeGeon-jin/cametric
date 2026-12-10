@@ -4,7 +4,7 @@
   "align_label": "Joonda silt sellesse raami",
   "resume": "Otse",
   "history": "Ajalugu",
-  "currency_label": "Valuuta",
+  "currency_label": "Sihtvaluuta",
   "clear": "Tühjenda",
   "close": "Sulge",
   "loading": "Laadimine…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Automaatne piirkond",
   "industry_weather": "Ilm",
   "industry_gas": "Kütus",
-  "fx_unavailable": "{code} pole saadaval"
+  "fx_unavailable": "{code} pole saadaval",
+  "source_currency_label": "Lähtevaluuta",
+  "source_currency_off": "OFF ❌ Vali allikas",
+  "currency_from_to_hint": "Allikast → sihtvaluutasse",
+  "currency_to_arrow": "→"
 }

@@ -4,7 +4,7 @@
   "align_label": "Aliniați eticheta în acest cadru",
   "resume": "Live",
   "history": "Istoric",
-  "currency_label": "Monedă",
+  "currency_label": "Moneda țintă",
   "clear": "Șterge",
   "close": "Închide",
   "loading": "Se încarcă…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Regiune auto",
   "industry_weather": "Vreme",
   "industry_gas": "Combustibil",
-  "fx_unavailable": "{code} indisponibil"
+  "fx_unavailable": "{code} indisponibil",
+  "source_currency_label": "Moneda sursă",
+  "source_currency_off": "OFF ❌ Alegeți sursa",
+  "currency_from_to_hint": "Din sursă → în țintă",
+  "currency_to_arrow": "→"
 }

@@ -4,7 +4,7 @@
   "align_label": "Căn nhãn vào khung này",
   "resume": "Trực tiếp",
   "history": "Lịch sử",
-  "currency_label": "Quy đổi tiền tệ",
+  "currency_label": "Tiền tệ đích",
   "clear": "Xóa",
   "close": "Đóng",
   "loading": "Đang tải…",
@@ -55,5 +55,9 @@
   "src_auto": "🌐 Vùng tự động",
   "industry_weather": "Thời tiết",
   "industry_gas": "Nhiên liệu",
-  "fx_unavailable": "{code} không khả dụng"
+  "fx_unavailable": "{code} không khả dụng",
+  "source_currency_label": "Tiền tệ nguồn",
+  "source_currency_off": "OFF ❌ Chọn nguồn",
+  "currency_from_to_hint": "Từ nguồn → đích",
+  "currency_to_arrow": "→"
 }
