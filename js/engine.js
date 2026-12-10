@@ -439,6 +439,21 @@ export function shouldAutoSourceCurrency(srcConfig, options = {}) {
     return ['US', 'UK', 'CA', 'GB', 'USD', 'CAD', 'GBP', 'IMP'].includes(manualSrc)
   }
 
+  // Territories: never auto currency (GU/KY/JE/…); only US50+DC / CA / UK mainland.
+  // ISO from GPS/IP; also honor explicit territory flag.
+  const locCountry = String(
+    options.locationCountry || options.country || options.ipCountry || '',
+  )
+    .toUpperCase()
+    .trim()
+  if (options.locationTerritory === true || options.territory === true) return false
+  // Inline ISO set so engine does not import region graph (keep currency gate local)
+  if (
+    /^(GU|VI|MP|AS|FK|SH|JE|GG|IM|KY|AI|MS|TC|PR|VG|IO|GI|BM|PN|UM|XQ|XA)$/.test(locCountry)
+  ) {
+    return false
+  }
+
   // R19: GPS/IP location wins over lang/tz when present
   const loc = String(options.locationRegion || options.geoRegion || '').toUpperCase()
   if (loc === 'OTHER' || loc === 'OUTSIDE') return false

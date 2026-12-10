@@ -61,6 +61,7 @@ const hashFiles = [
   'js/region-locate.js',
   'js/region-polygons.js',
   'js/region-polygons-data.js',
+  'js/region-territories.js',
   'js/sign-layout.js',
   'js/camera.js',
   'js/storage.js',

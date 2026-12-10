@@ -57,6 +57,15 @@ function locationRegionForOpts() {
   return String(loc.region).toUpperCase()
 }
 
+function locationCountryForOpts() {
+  const c = state.location?.country
+  return c ? String(c).toUpperCase() : ''
+}
+
+function locationTerritoryForOpts() {
+  return !!state.location?.territory || false
+}
+
 function gateOptionsForUi(text = '') {
   const prefs = readPrefs()
   const manualSrc = $('srcConfig')?.value || prefs.srcConfig || 'AUTO'
@@ -68,7 +77,16 @@ function gateOptionsForUi(text = '') {
   const timeZone =
     (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || ''
   const locationRegion = locationRegionForOpts()
-  return { srcConfig, manualSrc, lang, languages, timeZone, locationRegion }
+  return {
+    srcConfig,
+    manualSrc,
+    lang,
+    languages,
+    timeZone,
+    locationRegion,
+    locationCountry: locationCountryForOpts(),
+    locationTerritory: locationTerritoryForOpts(),
+  }
 }
 
 /** R16: industry UI only for US/CA/UK; elsewhere hidden and prefs ignored. */
@@ -567,6 +585,8 @@ function engineOptions(text = '') {
     timeZone,
     locationRegion,
     locationSource: state.location?.source || '',
+    locationCountry: locationCountryForOpts(),
+    locationTerritory: locationTerritoryForOpts(),
     fxCache: state.fx,
     strings: i18nStrings(),
   })
