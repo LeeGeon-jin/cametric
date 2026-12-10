@@ -131,9 +131,7 @@
         }
         if (exp.uncertainRequired) {
           if (c.uncertain || c.rejected || c.textUncertainOnly) return { ...c, pass: true }
-          if (exp.directText && textLooksOcrUncertain(exp.directText)) {
-            return { ...c, pass: true, via: 'direct_text' }
-          }
+          // R27: no direct_text soft-pass — uncertain must come from real OCR/text checks
           if (!dualOk) return { ...c, pass: false, reason: 'no_dual_confidence' }
           if (!(c.labels || []).length) return { ...c, pass: true }
           return { ...c, pass: false, reason: 'hits_without_uncertain' }

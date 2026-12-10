@@ -3064,19 +3064,38 @@ export function bareSpeedLimitEligible(options = {}) {
   return !!(options?.signLayout?.found || options?.redCircleSign || options?.forcePostedDigit)
 }
 
-/** Promote bare / paren / junk OCR digits to LIMIT N when red-circle layout is known. */
+/**
+ * Promote bare OCR digits to LIMIT N when red-circle layout is known.
+ * R27: never invent a confident LIMIT from incomplete single digits
+ * (OOF 30 → OCR `2` must not silently become LIMIT 20).
+ */
 export function promotePostedDigitText(text, options = {}) {
   const raw = String(text || '').trim()
   if (!bareSpeedLimitEligible(options)) return raw
   if (/\b(?:limit|speed\s*limit|max(?:imum)?\s+speed|mph)\b/i.test(raw)) return raw
-  // R26: digit + glyph remap only (no i0/qa fixed maps)
+  if (options?.incompletePostedDigit) return raw
   const recovered = recoverPostedDigitFromOcrJunk(raw)
-  if (recovered != null) return `LIMIT ${recovered}`
-  return raw
+  if (recovered == null) return raw
+  // Known-low confidence single-digit reads stay raw (incomplete / OOF partial)
+  const stripped = raw.replace(/^[([{]\s*/, '').replace(/\s*[)\]}.,;:]*$/, '')
+  if (
+    String(recovered).length === 1 &&
+    /^\d$/.test(stripped) &&
+    options?.allowIncompleteSingleDigit !== true
+  ) {
+    const conf = Number(options?.minSymbolConfidence ?? options?.minWordConfidence)
+    if (Number.isFinite(conf) && conf < 85) return raw
+  }
+  return `LIMIT ${recovered}`
+}
+
+/** Canonical conversion string — must equal UI OCR text (R27). */
+export function resolveConversionText(text, options = {}) {
+  return promotePostedDigitText(normalizeOcrText(text), options)
 }
 
 export function analyzeText(text, options = {}) {
-  text = promotePostedDigitText(normalizeOcrText(text), options)
+  text = resolveConversionText(text, options)
   const base = detectUnits(text, { ...options, text })
   const packed = synthesizePackUnitPrices(base, text)
   const srcCfg = options.srcConfig || options.sourceCurrency || 'US'

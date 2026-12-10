@@ -13,6 +13,7 @@ import {
   preprocessOcrCanvas,
   textLooksOcrUncertain,
   ocrLooksUncertain,
+  minSymbolConfidenceFromWords,
   OCR_CHAR_WHITELIST,
 } from './ocr-normalize.js'
 import {
@@ -159,18 +160,21 @@ async function recognizeOnce(worker, canvasOrDataUrl, locale = 'en') {
     .map((w) => String(w?.text || '').trim())
     .filter(Boolean)
     .join(' ')
+  const minSymbolConfidence = minSymbolConfidenceFromWords(words)
   return {
     text: rawText,
     boxes,
     confidence: filtered.meanConfidence ?? result?.data?.confidence ?? null,
     meanConfidence: filtered.meanConfidence ?? result?.data?.confidence ?? null,
     minWordConfidence: filtered.minWordConfidence ?? null,
+    minSymbolConfidence,
     rejected,
     uncertain,
     width,
     height,
     rawApiText: apiText,
     rawWordText,
+    words,
     ocrLocale: locale,
   }
 }
@@ -334,20 +338,46 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
           }
         }
       }
-      // Prefer exact posted digits over remapped junk (avoid inventing LIMIT)
+      // Prefer longer exact posted digits; never confident LIMIT from incomplete digits
       const ranked = []
       for (const cand of candidates) {
         const raw = String(cand || '').replace(/\s+/g, ' ').trim()
         if (!raw) continue
         const mph = recoverPostedDigitFromOcrJunk(raw)
         if (mph == null) continue
-        const exact = /^\d{1,3}$/.test(raw.replace(/^[([{]\s*/, '').replace(/\s*[)\]}.,;:]*$/, ''))
-        ranked.push({ raw, mph, exact: exact ? 1 : 0, len: String(mph).length })
+        const stripped = raw.replace(/^[([{]\s*/, '').replace(/\s*[)\]}.,;:]*$/, '')
+        const exact = /^\d{1,3}$/.test(stripped)
+        ranked.push({
+          raw,
+          mph,
+          exact: exact ? 1 : 0,
+          len: String(mph).length,
+          digitLen: (stripped.match(/\d/g) || []).length,
+        })
       }
-      ranked.sort((a, b) => b.exact - a.exact || b.len - a.len)
+      ranked.sort((a, b) => b.len - a.len || b.exact - a.exact || b.digitLen - a.digitLen)
       let rewritten = { text: best.text || '', applied: false }
+      let incompletePostedDigit = false
       if (ranked.length) {
-        rewritten = { text: `LIMIT ${ranked[0].mph}`, applied: true, mph: ranked[0].mph }
+        const top = ranked[0]
+        const conf = Number(
+          best.minSymbolConfidence ?? best.minWordConfidence ?? best.meanConfidence,
+        )
+        // R27: known-low per-char confidence on a lone digit = incomplete
+        // (OOF 30 reading as `2` must not become confident LIMIT 20).
+        // Unknown confidence + exact digit still promotes (clean large/small 5).
+        const incomplete =
+          top.len === 1 &&
+          !ranked.some((r) => r.len >= 2) &&
+          Number.isFinite(conf) &&
+          conf < 85
+        if (incomplete) {
+          incompletePostedDigit = true
+          // Keep the raw OCR string — do not invent a confident wrong LIMIT
+          rewritten = { text: top.raw, applied: false, mph: null }
+        } else {
+          rewritten = { text: `LIMIT ${top.mph}`, applied: true, mph: top.mph }
+        }
       } else {
         for (const cand of candidates) {
           const raw = String(cand || '').replace(/\s+/g, ' ').trim()
@@ -359,16 +389,21 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
       best = {
         ...best,
         signLayout: layout,
-        // Keep UI OCR text aligned with the LIMIT used for conversion
-        text: rewritten.applied ? rewritten.text : best.text || '',
+        // UI OCR text === conversion text (LIMIT N when applied; raw when incomplete)
+        text: rewritten.applied
+          ? rewritten.text
+          : incompletePostedDigit
+            ? rewritten.text || best.text || ''
+            : best.text || rewritten.text || '',
         signLayoutApplied: !!rewritten.applied,
+        incompletePostedDigit,
         rejected: rewritten.applied ? false : best.rejected,
       }
     }
   } catch {
     /* layout optional */
   }
-  // R26: final uncertain from confidence/glyph consistency (may clear false+ from filter)
+  // R27: final uncertain from per-char confidence / glyph / incomplete digits
   best.uncertain = !!best.rejected || ocrLooksUncertain(best)
   return best
 }

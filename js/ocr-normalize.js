@@ -316,7 +316,7 @@ export function preprocessOcrCanvas(source) {
 }
 
 /**
- * R26: structural OCR corruption shapes only — never fixed wrong-value lists
+ * R26/R27: structural OCR corruption shapes only — never fixed wrong-value lists
  * like `^12 cups` / `^145 mile` (those can be correct reads).
  */
 export function textLooksOcrUncertain(text = '') {
@@ -334,8 +334,8 @@ export function textLooksOcrUncertain(text = '') {
   if (/^\d{3,}\s*"$/.test(s)) return true
   // Lost primes → multi-space height (`6  2"`)
   if (/^\d\s{2,}\d\s*"?$/.test(s)) return true
-  // Comma-quote inch junk (`21,"`)
-  if (/\d\s*,\s*"/.test(s)) return true
+  // Comma-quote inch junk (`21,"`) / `15, mile`
+  if (/\d\s*,\s*"/.test(s) || /^\d+\s*,\s*miles?\b/i.test(s)) return true
   // Collapsed unicode primes without feet separator
   if (/[′″]/.test(s) && !/\d\s*[′']\s*\d/.test(s) && /\d{3,}/.test(s.replace(/\D/g, ''))) {
     return true
@@ -348,35 +348,43 @@ function hasSpecialMeasureGlyphs(text = '') {
 }
 
 function looksMeasureLike(text = '') {
-  return /\b(?:cup|cups|mile|miles|inch|in\b|lb|oz|km|ml|¢|\$|£|°|\"|')/i.test(String(text || ''))
+  return /\b(?:cup|cups|mile|miles|inch|in\b|lb|oz|km|ml|¢|\$|£|°|\"|'|limit)\b/i.test(
+    String(text || ''),
+  )
 }
 
-/** Clean forms that must stay certain when confidence is only moderately low. */
-function isCleanCertainForm(text = '') {
-  const s = String(text || '').trim()
-  if (!s) return false
-  if (/[½¼¾⅓⅔⅛]/.test(s)) return true
-  if (/^6\s*'\s*2\s*"?\s*$/.test(s)) return true
-  if (/^\d{1,2}"$/.test(s)) return true
-  if (/^2\s*[×x]\s*4\s+in\b/i.test(s)) return true
-  if (/^(?:\$|£)?\d+[.,]\d{2}(?:\s*\/\s*[lI]b)?\b/i.test(s)) return true
-  // Liberation often reads lb as Ib
-  if (/^\d{2,3}\s*¢\s*\/\s*[lI]b\b/i.test(s)) return true
-  if (/^\d+\s*oz\b/i.test(s)) return true
-  if (/^\d{1,3}(?:,\d{3})+\s*lb\b/i.test(s)) return true
-  if (/^\d+\s*miles?\b/i.test(s)) return true
-  if (/^\d+\s*cups?\b/i.test(s)) return true
-  return false
+/** Min per-character / symbol confidence from Tesseract word.symbols (R27). */
+export function minSymbolConfidenceFromWords(words = []) {
+  let min = Infinity
+  let n = 0
+  for (const w of words || []) {
+    const syms = w?.symbols
+    if (Array.isArray(syms) && syms.length) {
+      for (const s of syms) {
+        const c = Number(s?.confidence)
+        if (!Number.isFinite(c)) continue
+        n++
+        if (c < min) min = c
+      }
+      continue
+    }
+    const c = Number(w?.confidence)
+    if (!Number.isFinite(c)) continue
+    n++
+    if (c < min) min = c
+  }
+  return n ? min : null
 }
 
 /**
- * R26: uncertain from OCR confidence + glyph consistency across passes.
- * No fixed-string “wrong answer” lists.
+ * R27: uncertain from per-character OCR confidence + glyph consistency.
+ * Never “clean form ⇒ certain” (removed isCleanCertainForm).
  */
 export function ocrLooksUncertain(ocr = {}) {
   if (!ocr) return false
   if (ocr.rejected) return true
-  const win = String(ocr.text || '')
+  if (ocr.incompletePostedDigit) return true
+  const win = String(ocr.text || '').trim()
   if (textLooksOcrUncertain(win)) return true
 
   const before = String(ocr.beforeText || '')
@@ -387,7 +395,7 @@ export function ocrLooksUncertain(ocr = {}) {
   }
   if (textLooksOcrUncertain(after) && after === win) return true
 
-  // Dual-pass numeric drift on measure text (½ mile → 2 mile / 5 mile)
+  // Dual-pass numeric drift on measure text (½ mile → 5/2/145 mile)
   if (
     before &&
     after &&
@@ -397,34 +405,54 @@ export function ocrLooksUncertain(ocr = {}) {
   ) {
     const bDigits = before.replace(/[^\d]/g, '')
     const aDigits = String(after || win).replace(/[^\d]/g, '')
-    if (bDigits && aDigits && bDigits !== aDigits && hasSpecialMeasureGlyphs(before)) {
-      return true
+    if (bDigits && aDigits && bDigits !== aDigits) {
+      if (hasSpecialMeasureGlyphs(before) || hasSpecialMeasureGlyphs(after)) return true
+      // Even without surviving glyphs: digit string changed across passes
+      if (bDigits.length !== aDigits.length || Number(bDigits) !== Number(aDigits)) return true
     }
   }
 
+  const minSym = Number(ocr.minSymbolConfidence)
   const wc = Number(ocr.minWordConfidence ?? ocr.wordConfidence)
   const mean = Number(ocr.meanConfidence ?? ocr.confidence)
+  const conf = Number.isFinite(minSym) ? minSym : wc
 
-  // Clean money / lumber / fractions / correct miles-cups stay certain (R26 false+)
-  if (isCleanCertainForm(win)) return false
+  // Per-character confidence — never “clean form ⇒ certain”.
+  // Mid/low confidence alone is not enough when dual-pass digits agree and the
+  // winning text is structurally clean (keeps 79¢/lb / lumber certain).
+  const bDig = before.replace(/[^\d]/g, '')
+  const aDig = String(after || win).replace(/[^\d]/g, '')
+  const digitDrift = !!(bDig && aDig && bDig !== aDig)
+  const glyphLost =
+    !!(before && hasSpecialMeasureGlyphs(before) && !hasSpecialMeasureGlyphs(win))
 
-  if (Number.isFinite(wc) && wc > 0 && wc < 50 && looksMeasureLike(win) && win.trim()) {
+  if (Number.isFinite(conf) && conf > 0 && conf < 40 && win) {
+    if (digitDrift || glyphLost || textLooksOcrUncertain(win) || !looksMeasureLike(win)) {
+      return true
+    }
+  }
+  if (Number.isFinite(wc) && wc > 0 && wc < 42 && looksMeasureLike(win) && win) {
+    if (digitDrift || glyphLost || textLooksOcrUncertain(win)) return true
+  }
+  if (
+    Number.isFinite(minSym) &&
+    minSym > 0 &&
+    minSym < 55 &&
+    looksMeasureLike(win) &&
+    win &&
+    (digitDrift || glyphLost)
+  ) {
     return true
   }
   if (
     Number.isFinite(mean) &&
     mean > 0 &&
-    mean < 55 &&
+    mean < 50 &&
     looksMeasureLike(win) &&
-    before &&
-    after &&
-    before !== after &&
-    /\d/.test(before) &&
-    /\d/.test(after)
+    digitDrift
   ) {
     return true
   }
-  if (Number.isFinite(wc) && wc > 0 && wc < 40 && win.trim()) return true
   return false
 }
 
@@ -438,6 +466,7 @@ if (typeof window !== 'undefined') {
     isEnglishOcrLocale,
     textLooksOcrUncertain,
     ocrLooksUncertain,
+    minSymbolConfidenceFromWords,
     OCR_CHAR_WHITELIST,
   }
 }

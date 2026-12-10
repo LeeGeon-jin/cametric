@@ -7,6 +7,7 @@ import { recognizeImage, mapBoxesToFullFrame } from './ocr-worker.js'
 import { textLooksOcrUncertain, ocrLooksUncertain } from './ocr-normalize.js'
 import {
   analyzeText,
+  resolveConversionText,
   fetchFxRates,
   fxRateAvailable,
   fxSourceName,
@@ -725,29 +726,37 @@ async function onShutter() {
     )
 
     const fullBoxes = mapBoxesToFullFrame(ocr.boxes, offset)
-  const opts = {
-    ...engineOptions(ocr.text),
-    // R23: rule-layer posted-digit promotion when red-circle layout found
-    signLayout: ocr.signLayout || null,
-    redCircleSign: !!ocr.signLayout?.found,
-  }
-  const results = analyzeText(ocr.text, opts)
-    state.lastRawText = ocr.text
+    const opts = {
+      ...engineOptions(ocr.text),
+      // R23: rule-layer posted-digit promotion when red-circle layout found
+      signLayout: ocr.signLayout || null,
+      redCircleSign: !!ocr.signLayout?.found,
+      incompletePostedDigit: !!ocr.incompletePostedDigit,
+      minSymbolConfidence: ocr.minSymbolConfidence ?? null,
+      minWordConfidence: ocr.minWordConfidence ?? null,
+    }
+    // R27: UI OCR text MUST equal the string used for conversion
+    const conversionText = resolveConversionText(ocr.text || '', opts)
+    const results = analyzeText(conversionText, opts)
+    state.lastRawText = conversionText
     state.lastBoxes = fullBoxes
     state.lastOcrMeta = {
       rejected: !!ocr.rejected,
       uncertain: !!ocr.uncertain,
       signLayout: ocr.signLayout || null,
       meanConfidence: ocr.meanConfidence ?? null,
+      minSymbolConfidence: ocr.minSymbolConfidence ?? null,
+      conversionText,
     }
-    // R21: expose last shutter OCR for Playwright (fake cam → shutter → Tesseract)
+    // R21/R27: expose last shutter OCR; text === conversion text
     if (typeof window !== 'undefined') {
       window.__cametricLastOcr = {
-        text: ocr.text || '',
+        text: conversionText,
         rejected: !!ocr.rejected,
-        uncertain: !!ocr.uncertain,
+        uncertain: !!ocr.uncertain || !!ocr.incompletePostedDigit,
         labels: results.map((r) => r.label),
         signLayoutApplied: !!ocr.signLayoutApplied,
+        incompletePostedDigit: !!ocr.incompletePostedDigit,
       }
     }
 
@@ -764,14 +773,18 @@ async function onShutter() {
 
     await addHistoryEntry({
       ts: Date.now(),
-      text: ocr.text,
+      text: conversionText,
       results,
       thumb: camera.thumbDataUrl(full || crop),
       image: frozenUrl,
     })
 
-    // R22 C: confidence / dual-pass mismatch (not merely ½ glyphs in OCR text).
-    const uncertain = !!ocr.rejected || !!ocr.uncertain || ocrLooksUncertain(ocr)
+    // R22/R27 C: per-char confidence / incomplete digits
+    const uncertain =
+      !!ocr.rejected ||
+      !!ocr.uncertain ||
+      !!ocr.incompletePostedDigit ||
+      ocrLooksUncertain({ ...ocr, text: conversionText })
     if (uncertain) {
       const hitBit = results.length
         ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
