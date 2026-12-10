@@ -1,0 +1,18 @@
+{
+  "name": "CAMetric",
+  "short_name": "CAMetric",
+  "description": "摄像头识别英制单位，即时换算公制",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#071a17",
+  "theme_color": "#071a17",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
