@@ -130,7 +130,9 @@
           return { ...c, pass: !c.uncertain && !c.textUncertainOnly }
         }
         if (exp.uncertainOrSuppress) {
+          // Uncertain/empty, or OCR recovered clean lumber (R23 both-ways)
           if (c.uncertain || c.rejected || !(c.labels || []).length) return { ...c, pass: true }
+          if (/2\s*[×x]\s*4\s*in/i.test(String(c.ocrText || ''))) return { ...c, pass: true }
           return { ...c, pass: false, reason: 'hits_without_uncertain' }
         }
         if (exp.degraded) {

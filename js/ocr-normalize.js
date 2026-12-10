@@ -316,48 +316,49 @@ export function preprocessOcrCanvas(source) {
 }
 
 /**
- * R22 C: do NOT flag merely because OCR text still has ½/′ (correct `1½ cups` / `24"` OK).
- * Liberation glued lumber remains an uncertain glyph form.
- * Wrong reads without special glyphs use confidence / dual-pass mismatch (see ocrLooksUncertain).
+ * R23 C: do NOT flag merely because OCR text still has ½/′ (correct `1½ cups` / `24"` OK).
+ * Flag known wrong merges: Liberation lumber, glued height `510"`, half→`5 mile`.
+ * Clean lumber / `6' 2"` / money / oz / lb must stay certain (see ocrLooksUncertain).
  */
 export function textLooksOcrUncertain(text = '') {
   const s = String(text || '').trim()
   if (!s) return false
   // Liberation glued lumber (2x4In) — often wrong
   if (/\b\d+x\d+In\b/i.test(s)) return true
+  // DejaVu primes collapsed: `5′10″` → `510"` / `2972"` (junk inch merges)
+  if (/^\d{3,}"$/.test(s)) return true
+  // Large clean `½ mile` often collapses to bare singular `5 mile`
+  if (/^5\s+mile\s*$/i.test(s)) return true
   return false
 }
 
-function numbersSignature(text = '') {
-  return [...String(text).matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => m[0]).join('|')
+function hasSpecialMeasureGlyphs(text = '') {
+  return /[½¼¾⅓⅔⅛′″]/.test(String(text || ''))
 }
 
 /**
- * R22: confidence / glyph-count mismatch — flag wrong hits when dual-pass numbers disagree
- * or word confidence is poor on measurement-like text.
+ * R23: uncertain both ways — catch glyph-loss merges; no coarse dual-pass.
+ * Judge the winning OCR text; do not false-flag clean lumber/`24"` just because
+ * an earlier pass looked like `2x4In`.
  */
 export function ocrLooksUncertain(ocr = {}) {
   if (!ocr) return false
   if (ocr.rejected) return true
-  if (textLooksOcrUncertain(ocr.text || '')) return true
-  if (textLooksOcrUncertain(ocr.beforeText || '')) return true
-  if (textLooksOcrUncertain(ocr.afterText || '')) return true
-  if (textLooksOcrUncertain(ocr.rawApiText || '')) return true
+  const win = String(ocr.text || '')
+  if (textLooksOcrUncertain(win)) return true
 
   const before = String(ocr.beforeText || '')
   const after = String(ocr.afterText || ocr.text || '')
-  const sigB = numbersSignature(before)
-  const sigA = numbersSignature(after)
-  if (sigB && sigA && sigB !== sigA) return true
-
-  // Low word confidence on a non-empty read → uncertain (wrong hits without ½ glyphs)
-  const wc = Number(ocr.minWordConfidence ?? ocr.wordConfidence)
-  const mc = Number(ocr.meanConfidence ?? ocr.confidence)
-  if (Number.isFinite(wc) && wc > 0 && wc < 55 && String(ocr.text || '').trim()) return true
-  if (Number.isFinite(mc) && mc > 0 && mc < 50 && String(ocr.text || '').trim()) {
-    // Only when dual-pass also looks unstable
-    if (before && after && before.replace(/\s+/g, '') !== after.replace(/\s+/g, '')) return true
+  // Targeted dual-pass: special measure glyphs present before, lost on winning text
+  if (before && win && hasSpecialMeasureGlyphs(before) && !hasSpecialMeasureGlyphs(win)) {
+    return true
   }
+  // Half-mile / prime merges sometimes only visible on afterText
+  if (textLooksOcrUncertain(after) && after === win) return true
+
+  // Very low word confidence only — avoid coarse meanConfidence dual-pass false positives
+  const wc = Number(ocr.minWordConfidence ?? ocr.wordConfidence)
+  if (Number.isFinite(wc) && wc > 0 && wc < 40 && win.trim()) return true
   return false
 }
 

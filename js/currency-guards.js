@@ -94,9 +94,10 @@ export function symbolsForCurrency(code) {
     FKP: ['£', 'FKP'],
     GIP: ['£', 'GIP'],
     SHP: ['£', 'SHP'],
-    HKD: ['HK$', 'HKD'],
-    TWD: ['NT$', 'TWD'],
-    SGD: ['S$', 'SGD'],
+    // R23: locked SGD/HKD/TWD also honor bare `$` (US$ still blocked below)
+    HKD: ['HK$', 'HKD', '$', '＄'],
+    TWD: ['NT$', 'TWD', '$', '＄'],
+    SGD: ['S$', 'SGD', '$', '＄'],
     THB: ['฿', 'THB'],
     VND: ['₫', 'VND'],
     PHP: ['₱', 'PHP'],
