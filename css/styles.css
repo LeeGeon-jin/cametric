@@ -48,17 +48,43 @@ body {
   pointer-events: none;
 }
 
-/* Keep logo + srcConfig readable on narrow phones */
+/* 320px: keep header single-row; lang stays top-right; src keeps full Imperial wording */
 @media (max-width: 400px) {
+  header {
+    flex-wrap: nowrap !important;
+  }
   #srcConfig {
-    max-width: 7.5rem;
+    /* Do not clip option wording like "(Imperial / USD)" — native select shows full text */
+    max-width: min(46vw, 11.5rem);
   }
   #langSelect {
-    max-width: 6.5rem;
+    max-width: 5.75rem;
+    flex-shrink: 0;
+  }
+  #manualPanel {
+    position: relative;
+    top: auto;
+    left: auto;
+  }
+  /* Keep shutter clear of Currency FX on very narrow docks */
+  footer {
+    gap: 0.35rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+  footer #shutterBtn {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+  footer #currencyConfig,
+  footer [for='currencyConfig'] + select,
+  footer .justify-self-end {
+    min-width: 0;
+    max-width: 6.75rem;
   }
 }
 
-#manualPanel[open] {
+#manualPanel[open] > div {
   max-height: 40vh;
   overflow: auto;
 }

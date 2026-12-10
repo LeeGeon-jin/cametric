@@ -9,7 +9,6 @@ import {
   fetchFxRates,
   getCrossRate,
   sourceCurrency,
-  synthesizeBoxesFromHits,
 } from './engine.js'
 import {
   addHistoryEntry,
@@ -88,7 +87,7 @@ function applyI18n() {
 function i18nStrings() {
   return {
     unit_jin: t('unit_jin', '斤'),
-    unit_sheng: t('unit_sheng', '升'),
+    unit_sheng: t('unit_sheng', 'L'),
     apparel_eu_cn: t('apparel_eu_cn', 'EU/CN'),
     apparel_cn: t('apparel_cn', 'CN'),
   }
@@ -145,46 +144,58 @@ function clearOverlayDom() {
   camera?.clearOverlay()
 }
 
-function findBoxForHit(hit, fullBoxes, index) {
+function findBoxForHit(hit, fullBoxes) {
   if (!fullBoxes?.length) return null
   const raw = String(hit.raw || '').toLowerCase()
-  const byText = fullBoxes.find(
-    (b) =>
-      raw &&
-      b.label &&
-      (raw.includes(String(b.label).toLowerCase()) ||
-        String(b.label).toLowerCase().includes(raw)),
+  return (
+    fullBoxes.find(
+      (b) =>
+        raw &&
+        b.label &&
+        (raw.includes(String(b.label).toLowerCase()) ||
+          String(b.label).toLowerCase().includes(raw)),
+    ) || null
   )
-  if (byText) return byText
-  // Indexed synthetic boxes from Manual Analyze
-  if (fullBoxes[index]?.synthetic) return fullBoxes[index]
-  return null
 }
 
+/** Place a single set of DOM conversion chips; nudge to avoid overlap. */
 function placeDomBubbles(enriched, fullBoxes) {
   const container = $('overlayContainer')
   if (!container) return
   container.innerHTML = ''
+  const placed = []
   enriched.forEach((hit, i) => {
     const bubble = document.createElement('div')
     bubble.className =
       'pointer-events-none absolute z-20 max-w-[70%] rounded-md bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-xs sm:text-sm font-semibold px-2 py-1 shadow-lg animate-pulse-once'
     bubble.textContent = hit.label || hit.metricLabel || ''
 
-    const word = findBoxForHit(hit, fullBoxes, i)
+    const word = findBoxForHit(hit, fullBoxes)
+    let leftPct
+    let topPct
     if (word && camera) {
-      // Place label beside OCR/synthetic bbox (right edge), letterbox-aware
       const p = camera.contentNormToElementNorm(
         Math.min(0.92, (word.x1 ?? word.x0 ?? 0) + 0.012),
         word.y0 ?? 0,
       )
-      bubble.style.left = `${p.x * 100}%`
-      bubble.style.top = `${p.y * 100}%`
-      bubble.style.transform = 'translateY(-10%)'
+      leftPct = p.x * 100
+      topPct = p.y * 100
     } else {
-      bubble.style.left = '12%'
-      bubble.style.top = `${18 + i * 8}%`
+      leftPct = 52
+      topPct = 18 + i * 8
     }
+    // Collision avoidance: push down if overlapping a prior chip
+    for (let guard = 0; guard < 8; guard++) {
+      const clash = placed.some(
+        (p) => Math.abs(p.top - topPct) < 5.5 && Math.abs(p.left - leftPct) < 28,
+      )
+      if (!clash) break
+      topPct += 6
+    }
+    placed.push({ left: leftPct, top: topPct })
+    bubble.style.left = `${leftPct}%`
+    bubble.style.top = `${Math.min(88, topPct)}%`
+    bubble.style.transform = 'translateY(-10%)'
     container.appendChild(bubble)
   })
 }
@@ -252,23 +263,14 @@ async function onShutter() {
     const opts = engineOptions()
     const results = analyzeText(ocr.text, opts)
 
-    const labelBoxes = results.map((r, idx) => {
-      const word = fullBoxes.find(
-        (b) =>
-          r.raw &&
-          b.label &&
-          r.raw.toLowerCase().includes(String(b.label).toLowerCase()),
-      )
-      if (word) return { ...word, label: r.label }
-      return {
-        x0: 0.1,
-        y0: 0.15 + idx * 0.08,
-        x1: 0.55,
-        y1: 0.2 + idx * 0.08,
-        label: r.label,
-      }
+    // Canvas = rectangles only; DOM = single chip set (no duplicate labels)
+    const rectBoxes = results
+      .map((r) => findBoxForHit(r, fullBoxes))
+      .filter(Boolean)
+      .map((b) => ({ ...b, label: undefined }))
+    camera.drawBBoxes(rectBoxes.length ? rectBoxes : fullBoxes.map((b) => ({ ...b, label: undefined })), {
+      drawLabels: false,
     })
-    camera.drawBBoxes(labelBoxes.length ? labelBoxes : fullBoxes)
     placeDomBubbles(results, fullBoxes)
     renderResultsList(results)
 
@@ -507,17 +509,17 @@ async function init() {
   $('manualAnalyze')?.addEventListener('click', () => {
     const text = $('manualInput')?.value || ''
     const results = analyzeText(text, engineOptions())
-    // Manual path has no Tesseract word boxes — synthesize so chips sit beside
-    // word-sized regions (demonstrates bbox-side placement, not left stack).
-    const boxes = synthesizeBoxesFromHits(results)
-    if (camera) {
-      const vw = $('videoFeed')?.videoWidth || 1080
-      const vh = $('videoFeed')?.videoHeight || 1920
-      camera.setContentSize(vw, vh)
-      camera.drawBBoxes(boxes.map((b, idx) => ({ ...b, label: results[idx]?.label || b.label })))
-    }
+    // Manual Analyze: list only — no fake overlay boxes
+    clearOverlayDom()
     renderResultsList(results)
-    placeDomBubbles(results, boxes)
+    setStatus(
+      results.length
+        ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
+            '{n}',
+            String(results.length),
+          )
+        : t('done_none', 'Scan complete — no units found'),
+    )
   })
 
   bindDoubleSnap()

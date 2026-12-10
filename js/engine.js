@@ -178,7 +178,7 @@ export function jinLabel(strings) {
   return (strings && strings.unit_jin) || '斤'
 }
 export function litreLabel(strings) {
-  return (strings && strings.unit_sheng) || '升'
+  return (strings && strings.unit_sheng) || 'L'
 }
 export function euCnLabel(strings, eu) {
   const prefix = (strings && strings.apparel_eu_cn) || 'EU/CN'
@@ -338,11 +338,11 @@ export const DETECTION_RULES = [
       /(\d+)\s*(?:ft\.?|feet)\s*[- ]?\s*(\d+(?:\.\d+)?)\s*(?:in\.?|inches)\b/gi,
     multi: true,
   },
-  // 5'11" / 5'11 (quote form; no trailing \\b after ")
+  // 5'11" / 5’11″ — no spaces around quotes (rejects "it's 5 ' 3")
   {
     kind: 'unit',
     unit: 'height_ft_in',
-    regex: /(\d+)\s*'\s*(\d+(?:\.\d+)?)\s*"?/g,
+    regex: /(\d+)['\u2019\u2032](\d+(?:\.\d+)?)["\u201D\u2033]?/g,
     multi: true,
   },
   // Price per weight / volume — USD + GBP
@@ -819,14 +819,27 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
   return resultText
 }
 
+/**
+ * Explicit $ / £ / USD / GBP in the hit override srcConfig region FX base.
+ */
+export function fxBaseFromHit(hit, fallbackSource = 'USD') {
+  if (hit?.sourceHint === 'GBP' || hit?.sourceHint === 'USD') return hit.sourceHint
+  if (hit?.unit === 'GBP' || hit?.unit === 'USD') return hit.unit
+  const raw = String(hit?.raw || '')
+  if (/£|GBP/i.test(raw)) return 'GBP'
+  if (/\$|USD|US\$/i.test(raw)) return 'USD'
+  return fallbackSource || 'USD'
+}
+
 function resolveHitRate(hit, options) {
   const targetCurrency = options.targetCurrency || 'OFF'
   if (targetCurrency === 'OFF') return null
-  const src =
-    hit.sourceHint ||
-    options.sourceCurrency ||
-    (hit.unit === 'GBP' ? 'GBP' : 'USD')
-  if (options.exchangeRate != null && src === (options.sourceCurrency || 'USD')) {
+  const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD')
+  // Never reuse region exchangeRate when the symbol disagrees with srcConfig.
+  if (
+    options.exchangeRate != null &&
+    src === (options.sourceCurrency || 'USD')
+  ) {
     return options.exchangeRate
   }
   return getCrossRate(src, targetCurrency, options.fxCache || null)
@@ -876,12 +889,18 @@ export function enrichHit(hit, options = {}) {
 
   // Only currency symbol/code amounts get FX — never mph/speed/etc.
   if (hit.kind === 'currency') {
-    const src = hit.sourceHint || hit.unit || options.sourceCurrency || 'USD'
+    const regionSrc = options.sourceCurrency || 'USD'
+    const src = fxBaseFromHit(hit, regionSrc)
     if (targetCurrency === 'OFF') {
       const label = `${getCurrencySymbol(src)}${formatNumber(hit.value)}`
       return { ...hit, label, metricLabel: label }
     }
-    const rate = resolveHitRate(hit, { ...options, sourceCurrency: src })
+    // Drop region exchangeRate when $ / £ overrides srcConfig FX base.
+    const rateOpts =
+      src === regionSrc
+        ? { ...options, sourceCurrency: src }
+        : { ...options, sourceCurrency: src, exchangeRate: undefined }
+    const rate = resolveHitRate(hit, rateOpts)
     if (rate == null) {
       const label = `${getCurrencySymbol(src)}${formatNumber(hit.value)}`
       return { ...hit, label, metricLabel: label }
@@ -1008,6 +1027,7 @@ if (typeof window !== 'undefined') {
     hitAllowedByIndustry,
     INDUSTRY_POOLS,
     synthesizeBoxesFromHits,
+    fxBaseFromHit,
     objectContainRect,
     mapContentBoxToElement,
     jinLabel,

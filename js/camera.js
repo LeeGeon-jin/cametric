@@ -99,9 +99,11 @@ export class CameraController {
   }
 
   /**
-   * Draw boxes in content-normalized 0–1 coords, mapped through object-contain letterboxing.
+   * Draw boxes in content-normalized 0–1 coords (letterbox-aware).
+   * @param {object[]} boxes
+   * @param {{ drawLabels?: boolean }} [opts] — labels default off (DOM chips are the single label set)
    */
-  drawBBoxes(boxes = []) {
+  drawBBoxes(boxes = [], opts = {}) {
     if (!this.overlay) return
     this._resizeOverlay()
     const ctx = this.overlay.getContext('2d')
@@ -110,6 +112,7 @@ export class CameraController {
     ctx.clearRect(0, 0, w, h)
     ctx.lineWidth = Math.max(2, 2 * devicePixelRatio)
     ctx.font = `600 ${Math.round(13 * devicePixelRatio)}px ui-sans-serif, system-ui, sans-serif`
+    const drawLabels = opts.drawLabels === true
 
     const content = this.getContentSize()
     const lb =
@@ -126,11 +129,10 @@ export class CameraController {
       ctx.fillStyle = 'rgba(59, 130, 246, 0.18)'
       ctx.fillRect(x, y, bw, bh)
       ctx.strokeRect(x, y, bw, bh)
-      if (box.label) {
+      if (drawLabels && box.label) {
         const pad = 4 * devicePixelRatio
         const tw = ctx.measureText(box.label).width
         const th = 16 * devicePixelRatio
-        // Label beside bbox (to the right), letterbox coords already applied
         const lx = x + bw + 4 * devicePixelRatio
         const ly = y + th
         ctx.fillStyle = 'rgba(15, 23, 42, 0.92)'

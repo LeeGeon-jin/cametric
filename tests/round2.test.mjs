@@ -109,14 +109,15 @@ test('r2-7: bare US 8 → shoe EU/CN 39 not clothing', () => {
 
 test('r2-8: migrate old auto-lang prefs so rematch as auto', () => {
   localStorage.clear()
+  // Equal to navigator auto → clear for rematch
   writePrefs({ lang: 'fr', langManual: false, langMigratedV2: false })
-  const next = migrateLangPrefs()
+  const next = migrateLangPrefs(null, ['fr-FR'])
   assert.equal(next.lang, null)
   assert.equal(next.langManual, false)
   assert.equal(next.langMigratedV2, true)
   // Manual choice preserved
   writePrefs({ lang: 'ja', langManual: true, langMigratedV2: false })
-  const kept = migrateLangPrefs()
+  const kept = migrateLangPrefs(null, ['en-US'])
   assert.equal(kept.lang, 'ja')
   assert.equal(kept.langManual, true)
 })
@@ -198,21 +199,23 @@ test('r2-14: industry mode locks full unit pool', () => {
 
 test('r2-3/4: top bar responsive + manual panel not over status', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
-  assert.ok(html.includes('flex-wrap'))
+  assert.ok(html.includes('flex-nowrap') || html.includes('flex-wrap'))
   assert.ok(html.includes('id="manualPanel"'))
-  assert.ok(html.includes('top-[6.75rem]'))
   assert.ok(!html.includes('fixed bottom-36'))
+  // Round3: Manual sits in industry row (not fixed overlay on status)
+  assert.ok(!html.includes('top-[6.75rem]'))
 })
 
 test('r2-1: overlay labels beside bbox (app + camera)', () => {
   const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
   assert.ok(app.includes('word.x1') || app.includes('x1 ??'))
-  assert.ok(app.includes('synthesizeBoxesFromHits'))
+  assert.ok(app.includes('placeDomBubbles'))
   const cam = fs.readFileSync(path.join(root, 'js/camera.js'), 'utf8')
   assert.ok(cam.includes('x + bw'))
 })
 
 test('manual/demo harness synthesizes bboxes beside hits (not left stack)', () => {
+  // Helper still available for demos; Manual Analyze UI no longer uses it (see r3-2)
   const results = analyzeText('$8.99/lb · 60 mph · US 8', {
     targetCurrency: 'CNY',
     exchangeRate: 7.2,
@@ -222,7 +225,6 @@ test('manual/demo harness synthesizes bboxes beside hits (not left stack)', () =
   const boxes = synthesizeBoxesFromHits(results)
   assert.equal(boxes.length, results.length)
   assert.ok(boxes.every((b) => b.synthetic && b.x1 > b.x0))
-  // Chip anchor uses right edge (~0.48+), not the left-rail fallback x=0.12
   assert.ok(boxes[0].x1 >= 0.45)
   assert.ok(boxes[1].y0 > boxes[0].y0)
 })
