@@ -1,6 +1,5 @@
 /**
- * CAMetric conversion + detection engine (PROMPT_SPEC / Q6–Q7).
- * Completes truncated regexes from the Google AI plan with full robust patterns.
+ * CAMetric conversion + detection engine (PROMPT_SPEC / Q6–Q7 + fix-11).
  */
 
 export const LB_KG = 0.45359237
@@ -21,6 +20,7 @@ export const QUART_L = 0.946352946
 export const LB_KG_PRICE = 0.4536
 
 const FX_CACHE_KEY = 'cametric.fx.usd.v1'
+export const FX_API_URL = 'https://open.er-api.com/v6/latest/USD'
 
 export const CURRENCY_SYMBOLS = {
   OFF: '',
@@ -30,6 +30,67 @@ export const CURRENCY_SYMBOLS = {
   TWD: '$',
   USD: '$',
   GBP: '£',
+}
+
+/** US men's shoe → EU / CN (no US+33 hack). */
+export const US_MEN_SHOE_EU = {
+  6: 39,
+  6.5: 39.5,
+  7: 40,
+  7.5: 40.5,
+  8: 41,
+  8.5: 42,
+  9: 42.5,
+  9.5: 43,
+  10: 44,
+  10.5: 44.5,
+  11: 45,
+  11.5: 45.5,
+  12: 46,
+  13: 47,
+}
+
+/** US women's shoe → EU / CN. Spec example US 8 → 39. */
+export const US_WOMEN_SHOE_EU = {
+  5: 35.5,
+  5.5: 36,
+  6: 36.5,
+  6.5: 37,
+  7: 37.5,
+  7.5: 38,
+  8: 39,
+  8.5: 39.5,
+  9: 40,
+  9.5: 40.5,
+  10: 41,
+  11: 42,
+}
+
+/** UK (unisex/men-leaning) shoe → EU / CN. */
+export const UK_SHOE_EU = {
+  3: 35.5,
+  4: 37,
+  5: 38,
+  6: 39,
+  6.5: 40,
+  7: 40.5,
+  8: 42,
+  9: 43,
+  10: 44.5,
+  11: 46,
+}
+
+/** US / generic dress "Size N" → CN numeric + S/M/L band. Size 4 → M. */
+export const US_DRESS_SIZE = {
+  0: { cn: 155, band: 'XS' },
+  2: { cn: 160, band: 'S' },
+  4: { cn: 165, band: 'M' },
+  6: { cn: 170, band: 'M' },
+  8: { cn: 175, band: 'L' },
+  10: { cn: 180, band: 'L' },
+  12: { cn: 185, band: 'XL' },
+  14: { cn: 190, band: 'XL' },
+  16: { cn: 195, band: 'XXL' },
 }
 
 export function getCurrencySymbol(code) {
@@ -56,11 +117,55 @@ export function parseNumber(raw) {
   return Number.isFinite(n) ? n : null
 }
 
-/**
- * convertUnit(rawValue, unitType) → { value, unit, toFixed, category, ... }
- * Returned object supports metricValue.toFixed(2) style usage via toFixed method
- * and `.unit` for Q7 getConversionResult.
- */
+export function sourceCurrency(srcConfig) {
+  return srcConfig === 'UK' ? 'GBP' : 'USD'
+}
+
+function nearestTable(table, size) {
+  if (table[size] != null) return table[size]
+  if (table[String(size)] != null) return table[String(size)]
+  const keys = Object.keys(table)
+    .map(Number)
+    .filter((k) => Number.isFinite(k))
+    .sort((a, b) => a - b)
+  if (!keys.length) return null
+  let best = keys[0]
+  let bestDist = Math.abs(size - best)
+  for (const k of keys) {
+    const d = Math.abs(size - k)
+    if (d < bestDist) {
+      best = k
+      bestDist = d
+    }
+  }
+  return table[best]
+}
+
+/** Apparel / shoe lookup — never US+33. */
+export function convertUsShoeMen(usSize) {
+  const eu = nearestTable(US_MEN_SHOE_EU, Number(usSize))
+  if (eu == null) return { eu: null, cn: null, label: `US ${usSize}` }
+  return { eu, cn: eu, label: `EU/CN ${eu}` }
+}
+
+export function convertUsShoeWomen(usSize) {
+  const eu = nearestTable(US_WOMEN_SHOE_EU, Number(usSize))
+  if (eu == null) return { eu: null, cn: null, label: `US ${usSize}` }
+  return { eu, cn: eu, label: `EU/CN ${eu}` }
+}
+
+export function convertUkShoe(ukSize) {
+  const eu = nearestTable(UK_SHOE_EU, Number(ukSize))
+  if (eu == null) return { eu: null, cn: null, label: `UK ${ukSize}` }
+  return { eu, cn: eu, label: `EU/CN ${eu}` }
+}
+
+export function convertUsDress(usSize) {
+  const row = nearestTable(US_DRESS_SIZE, Number(usSize))
+  if (!row) return { cn: null, band: null, label: `Size ${usSize}` }
+  return { cn: row.cn, band: row.band, label: `CN ${row.cn} / ${row.band}` }
+}
+
 export function convertUnit(rawValue, unitType) {
   const value = Number(rawValue)
   const unit = String(unitType || '').toLowerCase()
@@ -176,7 +281,8 @@ export function convertUnit(rawValue, unitType) {
     }
     case 'in':
     case 'inch':
-    case 'inches': {
+    case 'inches':
+    case 'height_in': {
       const m = value * IN_M
       if (Math.abs(m) >= 0.5) return make(m, 'm', { category: 'length' })
       if (Math.abs(m) >= 0.01) return make(m * 100, 'cm', { category: 'length' })
@@ -187,35 +293,68 @@ export function convertUnit(rawValue, unitType) {
   }
 }
 
+const MONEY_PREFIX =
+  '(?:(?:USD|US\\$|GBP)\\s*|[£$]\\s*)'
+
 /**
- * FULL robust regex catalog (source chat truncated these — completed here).
- * More specific patterns first.
+ * FULL robust regex catalog. More specific patterns first.
  */
 export const DETECTION_RULES = [
-  // $X.XX/lb or $X per pound
+  // Combined height: 5ft 11in / 5'11" / 5 feet 11 inches
+  {
+    kind: 'unit',
+    unit: 'height_ft_in',
+    regex:
+      /(\d+)\s*(?:ft\.?|feet|')\s*[- ]?\s*(\d+(?:\.\d+)?)\s*(?:in\.?|inches|")\b/gi,
+    multi: true,
+  },
+  // Price per weight / volume — USD + GBP
   {
     kind: 'price_per_weight',
     unit: 'lb',
+    sourceHint: 'USD',
     regex:
-      /(?:USD\s*|US\$\s*|\$\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
+      /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
+  },
+  {
+    kind: 'price_per_weight',
+    unit: 'lb',
+    sourceHint: 'GBP',
+    regex:
+      /(?:GBP\s*|£\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:lbs?\.?|pounds?)\b/gi,
   },
   {
     kind: 'price_per_weight',
     unit: 'oz',
+    sourceHint: 'USD',
     regex:
-      /(?:USD\s*|US\$\s*|\$\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:ozs?\.?|ounces?)\b/gi,
+      /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:ozs?\.?|ounces?)\b/gi,
   },
   {
     kind: 'price_per_volume',
     unit: 'gal',
+    sourceHint: 'USD',
     regex:
-      /(?:USD\s*|US\$\s*|\$\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:gals?\.?|gallons?)\b/gi,
+      /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:gals?\.?|gallons?)\b/gi,
   },
-  // Standalone currency amount near units handled separately
+  {
+    kind: 'price_per_volume',
+    unit: 'gal',
+    sourceHint: 'GBP',
+    regex:
+      /(?:GBP\s*|£\s*)(\d+(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:gals?\.?|gallons?)\b/gi,
+  },
+  {
+    kind: 'currency',
+    unit: 'GBP',
+    sourceHint: 'GBP',
+    regex: /(?:GBP\s*|£\s*)(\d+(?:\.\d+)?)\b/gi,
+  },
   {
     kind: 'currency',
     unit: 'USD',
-    regex: /(?:USD\s*|US\$\s*|\$\s*)(\d+(?:\.\d+)?)\b/gi,
+    sourceHint: 'USD',
+    regex: /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'unit',
@@ -299,16 +438,32 @@ export const DETECTION_RULES = [
     unit: 'in',
     regex: /(-?\d+(?:\.\d+)?)\s*(?:inches|inch|ins?\.?)\b/gi,
   },
-  // Apparel / shoe (Q3 suggestion) — US sizes
+  // Apparel / shoe
   {
     kind: 'apparel',
     unit: 'us_shoe_m',
-    regex: /\b(?:US|USA)\s*(?:Men(?:'s)?|M)?\s*(?:Size\s*)?(\d+(?:\.\d+)?)\b/gi,
+    regex: /\b(?:US|USA)\s*(?:Men(?:['’]?s)?|M)\s*(?:Size\s*)?(\d+(?:\.\d+)?)\b/gi,
+  },
+  {
+    kind: 'apparel',
+    unit: 'us_shoe_w',
+    regex:
+      /\b(?:US|USA)\s*(?:Women(?:['’]?s)?|W)\s*(?:Size\s*)?(\d+(?:\.\d+)?)\b/gi,
+  },
+  {
+    kind: 'apparel',
+    unit: 'uk_shoe',
+    regex: /\bUK\s*(?:Size\s*)?(\d+(?:\.\d+)?)\b/gi,
   },
   {
     kind: 'apparel',
     unit: 'us_dress',
     regex: /\b(?:US|USA)\s*(?:Size\s*)?(\d+)\b/gi,
+  },
+  {
+    kind: 'apparel',
+    unit: 'us_dress',
+    regex: /\bSize\s*(\d+)\b/gi,
   },
 ]
 
@@ -317,9 +472,6 @@ const VOLUME_CONTEXT =
 const WEIGHT_CONTEXT =
   /\b(?:net\s*wt|weight|wt\.?|solid|meat|produce|nutrition|serving|baking)\b/i
 
-/**
- * Industry mode (Q2): baking / grocery → weight oz; beverage → fl oz; apparel/tools lock pools.
- */
 export function resolveOzUnit(rawUnit, textContext, industryMode) {
   if (rawUnit === 'fl_oz') return 'fl_oz'
   if (rawUnit !== 'oz') return rawUnit
@@ -344,6 +496,41 @@ function overlap(aStart, aEnd, bStart, bEnd) {
   return aStart < bEnd && bStart < aEnd
 }
 
+/** Merge adjacent ft + in hits into one height (also covered by height_ft_in rule). */
+export function combineHeightHits(hits) {
+  const sorted = [...hits].sort((a, b) => a.start - b.start)
+  const out = []
+  for (let i = 0; i < sorted.length; i++) {
+    const a = sorted[i]
+    const b = sorted[i + 1]
+    if (
+      a &&
+      b &&
+      a.kind === 'unit' &&
+      b.kind === 'unit' &&
+      a.unit === 'ft' &&
+      b.unit === 'in' &&
+      b.start - a.end <= 3
+    ) {
+      const totalIn = a.value * 12 + b.value
+      out.push({
+        start: a.start,
+        end: b.end,
+        raw: `${a.raw} ${b.raw}`.replace(/\s+/g, ' ').trim(),
+        value: totalIn,
+        unit: 'height_in',
+        kind: 'unit',
+        feet: a.value,
+        inches: b.value,
+      })
+      i++
+      continue
+    }
+    out.push(a)
+  }
+  return out
+}
+
 export function detectUnits(text) {
   if (!text || !String(text).trim()) return []
   const hits = []
@@ -351,11 +538,29 @@ export function detectUnits(text) {
     const re = new RegExp(rule.regex.source, rule.regex.flags)
     let match
     while ((match = re.exec(text)) !== null) {
-      const value = parseNumber(match[1])
-      if (value === null) continue
       const start = match.index
       const end = start + match[0].length
       if (hits.some((h) => overlap(h.start, h.end, start, end))) continue
+
+      if (rule.unit === 'height_ft_in' || rule.multi) {
+        const feet = parseNumber(match[1])
+        const inches = parseNumber(match[2])
+        if (feet === null || inches === null) continue
+        hits.push({
+          start,
+          end,
+          raw: match[0].trim(),
+          value: feet * 12 + inches,
+          unit: 'height_in',
+          kind: 'unit',
+          feet,
+          inches,
+        })
+        continue
+      }
+
+      const value = parseNumber(match[1])
+      if (value === null) continue
       hits.push({
         start,
         end,
@@ -363,11 +568,12 @@ export function detectUnits(text) {
         value,
         unit: rule.unit,
         kind: rule.kind,
+        sourceHint: rule.sourceHint || null,
       })
     }
   }
   hits.sort((a, b) => a.start - b.start)
-  return hits
+  return combineHeightHits(hits)
 }
 
 export function utcDateKey(d = new Date()) {
@@ -403,16 +609,33 @@ export function getCachedRate(targetCurrency, cache = null) {
   return Number.isFinite(rate) ? rate : null
 }
 
+/** Source→target using USD-based open.er-api table. */
+export function getCrossRate(sourceCurrencyCode, targetCurrency, cache = null) {
+  const src = sourceCurrencyCode || 'USD'
+  const tgt = targetCurrency
+  if (!tgt || tgt === 'OFF') return null
+  if (src === tgt) return 1
+  const entry = cache || (typeof localStorage !== 'undefined' ? readFxCache() : null)
+  if (!entry?.rates) return null
+  if (src === 'USD' || src === entry.base) return getCachedRate(tgt, entry)
+  if (tgt === 'USD' || tgt === entry.base) {
+    const s = getCachedRate(src, entry)
+    return s != null && s !== 0 ? 1 / s : null
+  }
+  const s = getCachedRate(src, entry)
+  const t = getCachedRate(tgt, entry)
+  if (s == null || t == null || s === 0) return null
+  return t / s
+}
+
 export async function fetchFxRates({ force = false } = {}) {
   const cached = typeof localStorage !== 'undefined' ? readFxCache() : null
   if (!force && cached && cached.dateKey === utcDateKey() && cached.rates) {
     return { ...cached, source: 'cache', stale: false }
   }
 
-  const urls = [
-    'https://open.er-api.com/v6/latest/USD',
-    'https://open.er-api.com/v6/latest/USD',
-  ]
+  // Single canonical URL (deduped — no duplicate er-api entries).
+  const urls = [FX_API_URL]
   let lastError
   for (const url of urls) {
     try {
@@ -442,23 +665,16 @@ export async function fetchFxRates({ force = false } = {}) {
   throw lastError || new Error('FX unavailable')
 }
 
-/**
- * US men's shoe ≈ EU: rough MVP mapping (Q3 suggestion).
- */
-export function convertUsShoeMen(usSize) {
-  const eu = Math.round(usSize + 33)
-  return { eu, label: `EU ${eu}` }
+export function pricePerJin(currentPrice, exchangeRate) {
+  return (Number(currentPrice) / LB_KG_PRICE) * exchangeRate / 2
 }
 
-export function convertUsDress(usSize) {
-  // Rough US women's dress → CN size band
-  const cn = usSize + 16
-  return { cn, label: `CN ${cn}` }
+export function pricePerLitre(currentPrice, exchangeRate) {
+  return (Number(currentPrice) / GAL_L) * exchangeRate
 }
 
 /**
- * Q7 getConversionResult(rawValue, unitType, currentPrice)
- * Reads currencyConfig from DOM when available; accepts overrides via 4th arg options.
+ * Q7 getConversionResult — also supports $/gal → /升 and source→target FX.
  */
 export function getConversionResult(rawValue, unitType, currentPrice, options = {}) {
   let targetCurrency = options.targetCurrency
@@ -472,30 +688,29 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
   const textContext = options.textContext || ''
   let unit = resolveOzUnit(unitType, textContext, industryMode)
 
-  if (unit === 'us_shoe_m') {
-    const shoe = convertUsShoeMen(rawValue)
-    return shoe.label
-  }
-  if (unit === 'us_dress') {
-    const dress = convertUsDress(rawValue)
-    return dress.label
-  }
+  if (unit === 'us_shoe_m') return convertUsShoeMen(rawValue).label
+  if (unit === 'us_shoe_w') return convertUsShoeWomen(rawValue).label
+  if (unit === 'uk_shoe') return convertUkShoe(rawValue).label
+  if (unit === 'us_dress') return convertUsDress(rawValue).label
 
-  const metricValue = convertUnit(rawValue, unit)
+  const metricValue = convertUnit(rawValue, unit === 'height_in' ? 'height_in' : unit)
   let resultText = `${metricValue.toFixed(2)} ${metricValue.unit}`
 
   if (targetCurrency !== 'OFF' && currentPrice != null && currentPrice !== '') {
+    const src = options.sourceCurrency || 'USD'
     const exchangeRate =
       options.exchangeRate != null
         ? options.exchangeRate
-        : getCachedRate(targetCurrency, options.fxCache || null)
+        : getCrossRate(src, targetCurrency, options.fxCache || null)
     if (exchangeRate != null) {
-      const localPrice = Number(currentPrice) * exchangeRate
       if (unit === 'lb' || unitType === 'lb') {
-        // Spec: pricePerJin = (currentPrice / 0.4536) * exchangeRate / 2
-        const pricePerJin = (Number(currentPrice) / LB_KG_PRICE) * exchangeRate / 2
-        resultText += ` / ${getCurrencySymbol(targetCurrency)}${pricePerJin.toFixed(1)}/斤`
+        const ppj = pricePerJin(currentPrice, exchangeRate)
+        resultText += ` / ${getCurrencySymbol(targetCurrency)}${ppj.toFixed(1)}/斤`
+      } else if (unit === 'gal' || unitType === 'gal') {
+        const ppl = pricePerLitre(currentPrice, exchangeRate)
+        resultText += ` / ${getCurrencySymbol(targetCurrency)}${ppl.toFixed(1)}/升`
       } else {
+        const localPrice = Number(currentPrice) * exchangeRate
         resultText += ` / ${getCurrencySymbol(targetCurrency)}${localPrice.toFixed(2)}`
       }
     }
@@ -504,60 +719,74 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
   return resultText
 }
 
-/**
- * Enrich a detection hit into overlay payload.
- */
+function resolveHitRate(hit, options) {
+  const targetCurrency = options.targetCurrency || 'OFF'
+  if (targetCurrency === 'OFF') return null
+  const src =
+    hit.sourceHint ||
+    options.sourceCurrency ||
+    (hit.unit === 'GBP' ? 'GBP' : 'USD')
+  if (options.exchangeRate != null && src === (options.sourceCurrency || 'USD')) {
+    return options.exchangeRate
+  }
+  return getCrossRate(src, targetCurrency, options.fxCache || null)
+}
+
 export function enrichHit(hit, options = {}) {
   const text = options.text || ''
   const window = text.slice(Math.max(0, (hit.start || 0) - 48), (hit.end || 0) + 48)
   const industryMode = options.industryMode || 'auto'
+  const targetCurrency = options.targetCurrency || 'OFF'
+  const sym = getCurrencySymbol(targetCurrency)
 
-  if (hit.kind === 'price_per_weight' || hit.kind === 'price_per_volume') {
-    const unitType = hit.unit
-    const currentPrice = hit.value
-    // For $X/lb the "rawValue" for unit conversion is not the price — show price/斤 path.
-    // Use 1 lb as weight reference for label; price drives currency branch.
-    const label = getConversionResult(1, unitType === 'gal' ? 'gal' : 'lb', currentPrice, {
-      ...options,
-      textContext: window,
-      industryMode,
-    })
-    // When unit is oz price-per-weight, still use price formula with oz→jin via lb path by converting
-    let resultText = label
-    if (hit.unit === 'oz' && options.targetCurrency && options.targetCurrency !== 'OFF') {
-      const rate =
-        options.exchangeRate != null
-          ? options.exchangeRate
-          : getCachedRate(options.targetCurrency, options.fxCache || null)
-      if (rate != null) {
-        const pricePerOzUsd = hit.value
-        const pricePerJinUsd = (pricePerOzUsd / OZ_G) * 500
-        const pricePerJin = pricePerJinUsd * rate
-        resultText = `${(OZ_G).toFixed(2)} g/oz / ${getCurrencySymbol(options.targetCurrency)}${pricePerJin.toFixed(1)}/斤`
+  if (hit.kind === 'price_per_weight') {
+    const rate = resolveHitRate(hit, options)
+    if (hit.unit === 'lb') {
+      if (targetCurrency === 'OFF' || rate == null) {
+        return {
+          ...hit,
+          unitResolved: 'lb',
+          label: `${formatNumber(LB_KG)} kg/lb`,
+          metricLabel: `${formatNumber(LB_KG)} kg/lb`,
+        }
       }
+      const ppj = pricePerJin(hit.value, rate)
+      // Display fix: price-tag bubble focuses on /斤 (spec supermarket scenario).
+      const label = `${sym}${ppj.toFixed(1)}/斤`
+      return { ...hit, unitResolved: 'lb', label, metricLabel: label }
     }
-    return {
-      ...hit,
-      unitResolved: hit.unit,
-      label: resultText,
-      metricLabel: resultText,
+    if (hit.unit === 'oz' && targetCurrency !== 'OFF' && rate != null) {
+      const pricePerJinUsd = (hit.value / OZ_G) * 500
+      const ppj = pricePerJinUsd * rate
+      const label = `${sym}${ppj.toFixed(1)}/斤`
+      return { ...hit, unitResolved: 'oz', label, metricLabel: label }
     }
   }
 
-  if (hit.kind === 'currency') {
-    const targetCurrency = options.targetCurrency || 'OFF'
-    if (targetCurrency === 'OFF') {
-      return { ...hit, label: `$${formatNumber(hit.value)}`, metricLabel: `$${formatNumber(hit.value)}` }
+  if (hit.kind === 'price_per_volume' && hit.unit === 'gal') {
+    const rate = resolveHitRate(hit, options)
+    if (targetCurrency === 'OFF' || rate == null) {
+      const label = `${formatNumber(GAL_L)} L/gal`
+      return { ...hit, unitResolved: 'gal', label, metricLabel: label }
     }
-    const rate =
-      options.exchangeRate != null
-        ? options.exchangeRate
-        : getCachedRate(targetCurrency, options.fxCache || null)
+    const ppl = pricePerLitre(hit.value, rate)
+    const label = `${sym}${ppl.toFixed(1)}/升`
+    return { ...hit, unitResolved: 'gal', label, metricLabel: label }
+  }
+
+  if (hit.kind === 'currency') {
+    const src = hit.sourceHint || hit.unit || options.sourceCurrency || 'USD'
+    if (targetCurrency === 'OFF') {
+      const label = `${getCurrencySymbol(src)}${formatNumber(hit.value)}`
+      return { ...hit, label, metricLabel: label }
+    }
+    const rate = resolveHitRate(hit, { ...options, sourceCurrency: src })
     if (rate == null) {
-      return { ...hit, label: `$${formatNumber(hit.value)}`, metricLabel: `$${formatNumber(hit.value)}` }
+      const label = `${getCurrencySymbol(src)}${formatNumber(hit.value)}`
+      return { ...hit, label, metricLabel: label }
     }
     const local = hit.value * rate
-    const label = `${getCurrencySymbol(targetCurrency)}${local.toFixed(2)}`
+    const label = `${sym}${local.toFixed(2)}`
     return { ...hit, label, metricLabel: label }
   }
 
@@ -566,17 +795,26 @@ export function enrichHit(hit, options = {}) {
     return { ...hit, label, metricLabel: label }
   }
 
-  const unitResolved = resolveOzUnit(hit.unit, window, industryMode)
-  // Nearby standalone $ price for non-price-per-weight hits
+  const unitResolved =
+    hit.unit === 'height_in'
+      ? 'height_in'
+      : resolveOzUnit(hit.unit, window, industryMode)
+
   let currentPrice = options.currentPrice
   if (currentPrice == null) {
-    const priceMatch = window.match(/(?:USD\s*|US\$\s*|\$\s*)(\d+(?:\.\d+)?)/i)
+    const priceMatch = window.match(
+      new RegExp(`${MONEY_PREFIX}(\\d+(?:\\.\\d+)?)`, 'i'),
+    )
     if (priceMatch) currentPrice = parseNumber(priceMatch[1])
   }
+
   const label = getConversionResult(hit.value, unitResolved, currentPrice, {
     ...options,
     textContext: window,
     industryMode,
+    sourceCurrency:
+      options.sourceCurrency ||
+      (window.match(/£|GBP/i) ? 'GBP' : options.sourceCurrency || 'USD'),
   })
   return {
     ...hit,
@@ -593,6 +831,32 @@ export function analyzeText(text, options = {}) {
     .map((hit) => enrichHit(hit, { ...options, text }))
 }
 
+/** object-contain letterbox geometry for overlay mapping. */
+export function objectContainRect(containerW, containerH, contentW, contentH) {
+  const scale = Math.min(containerW / contentW, containerH / contentH)
+  const dispW = contentW * scale
+  const dispH = contentH * scale
+  return {
+    scale,
+    dispW,
+    dispH,
+    offsetX: (containerW - dispW) / 2,
+    offsetY: (containerH - dispH) / 2,
+  }
+}
+
+/** Map content-normalized box → element-normalized box (letterbox-aware). */
+export function mapContentBoxToElement(box, contentW, contentH, elementW, elementH) {
+  const lb = objectContainRect(elementW, elementH, contentW, contentH)
+  const map = (nx, ny) => ({
+    x: (lb.offsetX + nx * contentW * lb.scale) / elementW,
+    y: (lb.offsetY + ny * contentH * lb.scale) / elementH,
+  })
+  const p0 = map(box.x0 ?? 0, box.y0 ?? 0)
+  const p1 = map(box.x1 ?? 0, box.y1 ?? 0)
+  return { ...box, x0: p0.x, y0: p0.y, x1: p1.x, y1: p1.y }
+}
+
 if (typeof window !== 'undefined') {
   window.CAMetricEngine = {
     convertUnit,
@@ -600,7 +864,9 @@ if (typeof window !== 'undefined') {
     resolveOzUnit,
     getConversionResult,
     getCachedRate,
+    getCrossRate,
     getCurrencySymbol,
+    sourceCurrency,
     fetchFxRates,
     readFxCache,
     writeFxCache,
@@ -609,7 +875,17 @@ if (typeof window !== 'undefined') {
     analyzeText,
     formatNumber,
     parseNumber,
+    combineHeightHits,
+    pricePerJin,
+    pricePerLitre,
+    convertUsShoeMen,
+    convertUsShoeWomen,
+    convertUkShoe,
+    convertUsDress,
+    objectContainRect,
+    mapContentBoxToElement,
     DETECTION_RULES,
+    FX_API_URL,
     LB_KG,
     OZ_G,
     FL_OZ_ML,

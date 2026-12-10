@@ -55,10 +55,10 @@
       <label class="sr-only" for="srcConfig" data-i18n="src_label">Source</label>
       <select
         id="srcConfig"
-        class="max-w-[42%] sm:max-w-none text-xs sm:text-sm bg-slate-800 border border-slate-600 rounded-md px-2 py-1.5"
+        class="max-w-[38%] sm:max-w-none text-xs sm:text-sm bg-slate-800 border border-slate-600 rounded-md px-2 py-1.5"
       >
-        <option value="US">🇺🇸 US (Imperial / USD)</option>
-        <option value="UK">🇬🇧 UK (Imperial / GBP)</option>
+        <option value="US" data-i18n="src_us">🇺🇸 US (Imperial / USD)</option>
+        <option value="UK" data-i18n="src_uk">🇬🇧 UK (Imperial / GBP)</option>
       </select>
 
       <label class="sr-only" for="langSelect" data-i18n="lang_label">Language</label>
@@ -107,10 +107,28 @@
       </div>
     </header>
 
-    <p id="installHint" class="hidden text-center text-[11px] text-slate-400 px-3 py-1 bg-slate-950 border-b border-slate-800"></p>
+    <!-- Industry mode (Q2) — visible usable control -->
+    <div
+      class="shrink-0 px-3 py-1.5 flex items-center gap-2 border-b border-slate-800 bg-slate-950/80 z-30"
+    >
+      <label for="industryMode" class="text-[11px] text-slate-400 shrink-0" data-i18n="industry_label"
+        >Industry</label
+      >
+      <select
+        id="industryMode"
+        class="flex-1 text-xs sm:text-sm bg-slate-800 border border-slate-600 rounded-md px-2 py-1.5"
+      >
+        <option value="auto" data-i18n="industry_auto">Auto</option>
+        <option value="baking" data-i18n="industry_baking">Baking</option>
+        <option value="grocery" data-i18n="industry_grocery">Grocery</option>
+        <option value="beverage" data-i18n="industry_beverage">Beverage</option>
+        <option value="apparel" data-i18n="industry_apparel">Apparel</option>
+        <option value="auto_repair" data-i18n="industry_auto_repair">Auto repair</option>
+      </select>
+    </div>
 
     <!-- MAIN VIEWPORT -->
-    <main class="relative flex-1 min-h-0 bg-black">
+    <main id="viewport" class="relative flex-1 min-h-0 bg-black">
       <div class="absolute inset-0 flex items-center justify-center overflow-hidden">
         <video
           id="videoFeed"
@@ -143,9 +161,9 @@
       </div>
 
       <div
-        class="absolute left-0 right-0 bottom-0 p-3 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent space-y-2"
+        class="absolute left-0 right-0 bottom-0 p-3 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent space-y-2 pointer-events-none"
       >
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center justify-between gap-2 pointer-events-auto">
           <p id="statusText" class="text-xs text-slate-300 truncate flex-1"></p>
           <button
             id="resumeBtn"
@@ -156,9 +174,25 @@
             Live
           </button>
         </div>
-        <ul id="resultsList" class="max-h-28 overflow-y-auto space-y-1.5"></ul>
+        <ul id="resultsList" class="max-h-28 overflow-y-auto space-y-1.5 pointer-events-auto"></ul>
       </div>
     </main>
+
+    <!-- Install prompt at bottom (above dock) -->
+    <div
+      id="installHint"
+      class="hidden shrink-0 px-3 py-2 bg-slate-900 border-t border-slate-800 flex items-start gap-2 z-40"
+    >
+      <p id="installHintText" class="flex-1 text-[11px] sm:text-xs text-slate-300 leading-snug"></p>
+      <button
+        id="installDismiss"
+        type="button"
+        class="text-[11px] text-slate-400 px-2 py-1 shrink-0"
+        data-i18n="install_dismiss"
+      >
+        Dismiss
+      </button>
+    </div>
 
     <!-- BOTTOM CONTROL DOCK (Q7) -->
     <footer
@@ -178,39 +212,27 @@
         type="button"
         class="justify-self-center w-16 h-16 rounded-full bg-white border-4 border-blue-500 shadow-lg shadow-blue-500/30 active:scale-95 transition"
         aria-label="Snap"
+        data-i18n-aria="snap"
       >
         <span class="block w-10 h-10 mx-auto rounded-full bg-blue-500"></span>
       </button>
 
-      <div class="justify-self-end flex flex-col items-stretch gap-1 min-w-[7.5rem]">
+      <div class="justify-self-end flex flex-col items-stretch gap-1 min-w-[7.5rem] max-w-[11rem]">
         <label for="currencyConfig" class="text-[10px] text-slate-400 text-right" data-i18n="currency_label"
-          >货币转换</label
+          >Currency FX</label
         >
         <select
           id="currencyConfig"
-          class="text-xs bg-slate-800 border border-slate-600 rounded-md px-1.5 py-1.5"
+          class="text-[10px] sm:text-xs bg-slate-800 border border-slate-600 rounded-md px-1.5 py-1.5"
         >
-          <option value="OFF">OFF ❌</option>
-          <option value="CNY">CNY 🇨🇳 ￥</option>
-          <option value="JPY">JPY 🇯🇵 ¥</option>
-          <option value="EUR">EUR 🇪🇺 €</option>
-          <option value="TWD">TWD 🇹🇼 $</option>
+          <option value="OFF" data-i18n="currency_off">OFF ❌ Off (units only)</option>
+          <option value="CNY" data-i18n="currency_cny">CNY 🇨🇳 On → Yuan (￥)</option>
+          <option value="JPY" data-i18n="currency_jpy">JPY 🇯🇵 On → Yen (¥)</option>
+          <option value="EUR" data-i18n="currency_eur">EUR 🇪🇺 On → Euro (€)</option>
+          <option value="TWD" data-i18n="currency_twd">TWD 🇹🇼 On → NT$ ($)</option>
         </select>
       </div>
     </footer>
-
-    <!-- Industry mode (Q2 oz/fl oz) — compact, under header on demand via details -->
-    <div class="sr-only">
-      <label for="industryMode">Industry</label>
-      <select id="industryMode">
-        <option value="auto">auto</option>
-        <option value="baking">baking</option>
-        <option value="grocery">grocery</option>
-        <option value="beverage">beverage</option>
-        <option value="apparel">apparel</option>
-        <option value="auto_repair">auto_repair</option>
-      </select>
-    </div>
 
     <!-- History panel -->
     <section
@@ -232,20 +254,22 @@
     </section>
 
     <!-- Desktop / no-camera fallback -->
-    <details class="fixed bottom-32 left-2 z-30 max-w-xs opacity-90">
-      <summary class="text-[10px] text-slate-500 cursor-pointer">Manual OCR text</summary>
+    <details class="fixed bottom-36 left-2 z-30 max-w-xs opacity-90">
+      <summary class="text-[10px] text-slate-500 cursor-pointer" data-i18n="manual_label">Manual OCR text</summary>
       <div class="mt-1 p-2 rounded bg-slate-900 border border-slate-700 space-y-1">
         <textarea
           id="manualInput"
           rows="3"
           class="w-full text-xs bg-slate-800 border border-slate-600 rounded p-1"
-          placeholder="12 lbs / $3.99/lb / 60 mph"
+          placeholder="12 lbs / $3.99/lb / £2.50/lb / 60 mph / 5ft 11in"
         ></textarea>
-        <button id="manualAnalyze" type="button" class="text-xs px-2 py-1 rounded bg-blue-600">Analyze</button>
+        <button id="manualAnalyze" type="button" class="text-xs px-2 py-1 rounded bg-blue-600" data-i18n="analyze">
+          Analyze
+        </button>
       </div>
     </details>
 
-    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="./vendor/tesseract/tesseract.min.js"></script>
     <script type="module" src="./js/app.js"></script>
   </body>
 </html>

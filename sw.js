@@ -1,71 +1,92 @@
-/* CAMetric Service Worker — Workbox CDN (PROMPT_SPEC §3.1) */
-importScripts('https://storage.googleapis.com/workbox-cdn/releases/7.1.0/workbox-sw.js')
+/* CAMetric Service Worker — self-hosted Workbox (no CDN) */
+importScripts('./vendor/workbox/workbox-sw.js')
+workbox.setConfig({ modulePathPrefix: './vendor/workbox/' })
 
 self.skipWaiting()
 workbox.core.clientsClaim()
 
 workbox.core.setCacheNameDetails({ prefix: 'cametric' })
 
-// App shell
+const REV = 'v6'
+
+// App shell + offline OCR model + local vendor libs
 workbox.precaching.precacheAndRoute([
-  { url: './index.html', revision: 'v5' },
-  { url: './manifest.json', revision: 'v5' },
-  { url: './css/styles.css', revision: 'v5' },
-  { url: './i18n/bg.json', revision: 'v5' },
-  { url: './i18n/cs.json', revision: 'v5' },
-  { url: './i18n/da.json', revision: 'v5' },
-  { url: './i18n/de.json', revision: 'v5' },
-  { url: './i18n/el.json', revision: 'v5' },
-  { url: './i18n/en.json', revision: 'v5' },
-  { url: './i18n/es.json', revision: 'v5' },
-  { url: './i18n/et.json', revision: 'v5' },
-  { url: './i18n/fi.json', revision: 'v5' },
-  { url: './i18n/fil.json', revision: 'v5' },
-  { url: './i18n/fr.json', revision: 'v5' },
-  { url: './i18n/ga.json', revision: 'v5' },
-  { url: './i18n/hr.json', revision: 'v5' },
-  { url: './i18n/hu.json', revision: 'v5' },
-  { url: './i18n/id.json', revision: 'v5' },
-  { url: './i18n/it.json', revision: 'v5' },
-  { url: './i18n/ja.json', revision: 'v5' },
-  { url: './i18n/km.json', revision: 'v5' },
-  { url: './i18n/ko.json', revision: 'v5' },
-  { url: './i18n/lt.json', revision: 'v5' },
-  { url: './i18n/lv.json', revision: 'v5' },
-  { url: './i18n/ms.json', revision: 'v5' },
-  { url: './i18n/mt.json', revision: 'v5' },
-  { url: './i18n/nl.json', revision: 'v5' },
-  { url: './i18n/pl.json', revision: 'v5' },
-  { url: './i18n/pt.json', revision: 'v5' },
-  { url: './i18n/ro.json', revision: 'v5' },
-  { url: './i18n/ru.json', revision: 'v5' },
-  { url: './i18n/sk.json', revision: 'v5' },
-  { url: './i18n/sl.json', revision: 'v5' },
-  { url: './i18n/sv.json', revision: 'v5' },
-  { url: './i18n/th.json', revision: 'v5' },
-  { url: './i18n/vi.json', revision: 'v5' },
-  { url: './i18n/zh-TW.json', revision: 'v5' },
-  { url: './i18n/zh.json', revision: 'v5' },
-  { url: './js/app.js', revision: 'v5' },
-  { url: './js/camera.js', revision: 'v5' },
-  { url: './js/ocr-worker.js', revision: 'v5' },
-  { url: './js/engine.js', revision: 'v5' },
-  { url: './js/storage.js', revision: 'v5' },
-  { url: './assets/icons/icon-192x192.png', revision: 'v5' },
-  { url: './assets/icons/icon-512x512.png', revision: 'v5' },
+  { url: './index.html', revision: REV },
+  { url: './manifest.json', revision: REV },
+  { url: './css/styles.css', revision: REV },
+  { url: './i18n/bg.json', revision: REV },
+  { url: './i18n/cs.json', revision: REV },
+  { url: './i18n/da.json', revision: REV },
+  { url: './i18n/de.json', revision: REV },
+  { url: './i18n/el.json', revision: REV },
+  { url: './i18n/en.json', revision: REV },
+  { url: './i18n/es.json', revision: REV },
+  { url: './i18n/et.json', revision: REV },
+  { url: './i18n/fi.json', revision: REV },
+  { url: './i18n/fil.json', revision: REV },
+  { url: './i18n/fr.json', revision: REV },
+  { url: './i18n/ga.json', revision: REV },
+  { url: './i18n/hr.json', revision: REV },
+  { url: './i18n/hu.json', revision: REV },
+  { url: './i18n/id.json', revision: REV },
+  { url: './i18n/it.json', revision: REV },
+  { url: './i18n/ja.json', revision: REV },
+  { url: './i18n/km.json', revision: REV },
+  { url: './i18n/ko.json', revision: REV },
+  { url: './i18n/lt.json', revision: REV },
+  { url: './i18n/lv.json', revision: REV },
+  { url: './i18n/ms.json', revision: REV },
+  { url: './i18n/mt.json', revision: REV },
+  { url: './i18n/nl.json', revision: REV },
+  { url: './i18n/pl.json', revision: REV },
+  { url: './i18n/pt.json', revision: REV },
+  { url: './i18n/ro.json', revision: REV },
+  { url: './i18n/ru.json', revision: REV },
+  { url: './i18n/sk.json', revision: REV },
+  { url: './i18n/sl.json', revision: REV },
+  { url: './i18n/sv.json', revision: REV },
+  { url: './i18n/th.json', revision: REV },
+  { url: './i18n/vi.json', revision: REV },
+  { url: './i18n/zh-TW.json', revision: REV },
+  { url: './i18n/zh.json', revision: REV },
+  { url: './js/app.js', revision: REV },
+  { url: './js/camera.js', revision: REV },
+  { url: './js/ocr-worker.js', revision: REV },
+  { url: './js/engine.js', revision: REV },
+  { url: './js/storage.js', revision: REV },
+  { url: './assets/icons/icon-192x192.png', revision: REV },
+  { url: './assets/icons/icon-512x512.png', revision: REV },
+  // Precache OCR model on SW install (offline-first)
+  { url: './assets/models/eng.traineddata.gz', revision: REV },
+  { url: './vendor/workbox/workbox-sw.js', revision: REV },
+  { url: './vendor/workbox/workbox-core.prod.js', revision: REV },
+  { url: './vendor/workbox/workbox-precaching.prod.js', revision: REV },
+  { url: './vendor/workbox/workbox-routing.prod.js', revision: REV },
+  { url: './vendor/workbox/workbox-strategies.prod.js', revision: REV },
+  { url: './vendor/workbox/workbox-expiration.prod.js', revision: REV },
+  { url: './vendor/workbox/workbox-cacheable-response.prod.js', revision: REV },
+  { url: './vendor/tesseract/tesseract.min.js', revision: REV },
+  { url: './vendor/tesseract/worker.min.js', revision: REV },
+  { url: './vendor/tesseract/tesseract-core-lstm.js', revision: REV },
+  { url: './vendor/tesseract/tesseract-core-lstm.wasm', revision: REV },
+  { url: './vendor/tesseract/tesseract-core-lstm.wasm.js', revision: REV },
+  { url: './vendor/tesseract/tesseract-core-simd-lstm.js', revision: REV },
+  { url: './vendor/tesseract/tesseract-core-simd-lstm.wasm', revision: REV },
+  { url: './vendor/tesseract/tesseract-core-simd-lstm.wasm.js', revision: REV },
 ])
 
-// Strategy 1: Cache First — models, CSS/JS, icons
+// Strategy 1: Cache First — models, CSS/JS, icons, local vendor
 workbox.routing.registerRoute(
   ({ url }) =>
     url.pathname.includes('/assets/models/') ||
     url.pathname.endsWith('.traineddata') ||
-    url.pathname.endsWith('.traineddata.gz'),
+    url.pathname.endsWith('.traineddata.gz') ||
+    url.pathname.includes('/vendor/'),
   new workbox.strategies.CacheFirst({
     cacheName: 'cametric-models',
     plugins: [
       new workbox.expiration.ExpirationPlugin({
-        maxEntries: 8,
+        maxEntries: 32,
         maxAgeSeconds: 60 * 60 * 24 * 365,
       }),
     ],
@@ -89,24 +110,21 @@ workbox.routing.registerRoute(
   }),
 )
 
-// CDN libs used by the shell (Tesseract / Tailwind) — cache first after first hit
+// Tailwind CDN only (optional progressive enhancement) — still cache-first after first hit
 workbox.routing.registerRoute(
-  ({ url }) =>
-    url.hostname.includes('cdn.jsdelivr.net') ||
-    url.hostname.includes('cdn.tailwindcss.com') ||
-    url.hostname.includes('storage.googleapis.com'),
+  ({ url }) => url.hostname.includes('cdn.tailwindcss.com'),
   new workbox.strategies.CacheFirst({
     cacheName: 'cametric-cdn',
     plugins: [
       new workbox.expiration.ExpirationPlugin({
-        maxEntries: 32,
+        maxEntries: 8,
         maxAgeSeconds: 60 * 60 * 24 * 30,
       }),
     ],
   }),
 )
 
-// Strategy 2: Network First + cache fallback — FX API (open.er-api.com / er-api)
+// Strategy 2: Network First + cache fallback — FX API
 workbox.routing.registerRoute(
   ({ url }) =>
     url.hostname.includes('open.er-api.com') ||
@@ -126,8 +144,9 @@ workbox.routing.registerRoute(
   }),
 )
 
-// Navigation fallback to app shell
-workbox.routing.setDefaultHandler(new workbox.strategies.NetworkFirst({ cacheName: 'cametric-default' }))
+workbox.routing.setDefaultHandler(
+  new workbox.strategies.NetworkFirst({ cacheName: 'cametric-default' }),
+)
 workbox.routing.setCatchHandler(async ({ event }) => {
   if (event.request.destination === 'document') {
     return caches.match('./index.html')

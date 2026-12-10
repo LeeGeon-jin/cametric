@@ -93,3 +93,29 @@ test('Russian matches ru', () => {
   assert.equal(mapOneNavigatorLanguage('ru-RU'), 'ru')
   assert.equal(mapNavigatorLanguages(['ru-RU', 'en']), 'ru')
 })
+
+test('5: remaining UI string keys present in all packs', () => {
+  const required = [
+    'industry_label',
+    'industry_auto',
+    'currency_off',
+    'currency_cny',
+    'src_us',
+    'src_uk',
+    'manual_label',
+    'analyze',
+    'snap',
+    'install_dismiss',
+  ]
+  for (const code of SUPPORTED_LANGS) {
+    const pack = JSON.parse(
+      fs.readFileSync(path.join(i18nDir, `${code}.json`), 'utf8'),
+    )
+    for (const key of required) {
+      assert.ok(String(pack[key] || '').trim(), `${code}.${key}`)
+    }
+  }
+  const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
+  assert.ok(app.includes('toLocaleString(loc)'))
+  assert.ok(app.includes('localeForLang'))
+})
