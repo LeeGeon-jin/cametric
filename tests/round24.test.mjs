@@ -160,16 +160,18 @@ describe('round24', { concurrency: false }, () => {
     }
   })
 
-  test('r24-2: red-circle junk OCR → LIMIT (i0/2(/I,/Qa/(5))', () => {
+  test('r24-2: red-circle digit OCR → LIMIT (no i0/qa fixed maps)', () => {
     const layout = { found: true, kind: 'uk_red_circle', confidence: 0.9 }
+    // Fixed junk maps deleted: i0→10 via remap (not 30); qa invents nothing
+    assert.equal(recoverPostedDigitFromOcrJunk('i0'), 10)
+    assert.equal(recoverPostedDigitFromOcrJunk('Qa'), null)
+    assert.equal(recoverPostedDigitFromOcrJunk('I,'), null)
     const cases = [
-      ['i0', 30, '50 km/h'],
-      ['2(', 20, '30 km/h'],
-      ['I,', 5, '8 km/h'],
-      ['Qa', 5, '8 km/h'],
       ['(5)', 5, '8 km/h'],
+      ['5', 5, '8 km/h'],
       ['30', 30, '50 km/h'],
       ['20.', 20, '30 km/h'],
+      ['i0', 10, '15 km/h'],
     ]
     for (const [raw, mph, label] of cases) {
       assert.equal(recoverPostedDigitFromOcrJunk(raw), mph, raw)
@@ -194,23 +196,12 @@ describe('round24', { concurrency: false }, () => {
     assert.equal(bareSpeedLimitEligible({ signLayout: layout }), true)
   })
 
-  test('r24-3: R25 corrupt OCR uncertain; correct fractions certain', () => {
-    const mustUncertain = [
-      '1%2 cups',
-      '12 cups',
-      '5 mile',
-      '1H mile',
-      '145 mile',
-      '21,"',
-      '6  2"',
-      '510"',
-      '2x4In',
-      '5°10"',
-    ]
+  test('r24-3: R26 structural uncertain; correct values certain', () => {
+    const mustUncertain = ['1%2 cups', '1H mile', '4H mile', '21,"', '6  2"', '510"', '2x4In', '5°10"']
     for (const t of mustUncertain) {
       assert.equal(textLooksOcrUncertain(t), true, `miss ${t}`)
     }
-    for (const t of ['1½ cups', '½ mile', '2½"']) {
+    for (const t of ['1½ cups', '½ mile', '2½"', '12 cups', '145 mile', '5 mile']) {
       assert.equal(textLooksOcrUncertain(t), false, `correct ${t}`)
     }
     assert.equal(
@@ -218,6 +209,15 @@ describe('round24', { concurrency: false }, () => {
         text: '5 mile',
         beforeText: '½ mile',
         afterText: '5 mile',
+        minWordConfidence: 70,
+      }),
+      true,
+    )
+    assert.equal(
+      ocrLooksUncertain({
+        text: '2 mile',
+        beforeText: '½ mile',
+        afterText: '2 mile',
         minWordConfidence: 70,
       }),
       true,
@@ -233,6 +233,17 @@ describe('round24', { concurrency: false }, () => {
       '5 miles',
     ]) {
       assert.equal(textLooksOcrUncertain(t), false, `fp ${t}`)
+      assert.equal(
+        ocrLooksUncertain({
+          text: t,
+          beforeText: t,
+          afterText: t,
+          minWordConfidence: 55,
+          meanConfidence: 60,
+        }),
+        false,
+        `fp-ocr ${t}`,
+      )
     }
     assert.match(TESSDATA_EVAL.tessdata_best, /not evaluated/i)
   })
@@ -428,11 +439,8 @@ describe('round24', { concurrency: false }, () => {
         await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle', timeout: 60000 })
         await page.waitForFunction(() => window.__cametricLocation?.region, null, { timeout: 20000 })
         await page.locator('#srcConfig').selectOption('UK')
-        const hooked = await page.evaluate(() => {
-          const paint = () => {
-            const c = document.createElement('canvas')
-            c.width = 640
-            c.height = 640
+        const hooked = await page.evaluate(async () => {
+          const paintOnto = (c) => {
             const ctx = c.getContext('2d')
             ctx.fillStyle = '#1a1a1a'
             ctx.fillRect(0, 0, c.width, c.height)
@@ -453,44 +461,58 @@ describe('round24', { concurrency: false }, () => {
             ctx.textAlign = 'center'
             ctx.textBaseline = 'middle'
             ctx.fillText('5', cx, cy + 10)
-            return c
           }
-          window.__cametricPaintShutterFrame = paint
-          // Upgrade live camera to painted stream (R24: not blank getUserMedia)
-          const c = paint()
-          c.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0'
+          const c = document.createElement('canvas')
+          c.width = 640
+          c.height = 640
+          paintOnto(c)
+          c.style.cssText =
+            'position:fixed;left:0;top:0;width:640px;height:640px;opacity:0.01;pointer-events:none;z-index:-1'
           document.documentElement.appendChild(c)
-          const stream = c.captureStream(30)
+          const stream = c.captureStream(20)
           const tick = () => {
-            const ctx = c.getContext('2d')
-            // keep stream alive
-            ctx.drawImage(c, 0, 0)
+            paintOnto(c)
             if (!stream.getTracks().every((t) => t.readyState === 'ended')) requestAnimationFrame(tick)
           }
           requestAnimationFrame(tick)
           const video = document.querySelector('#videoFeed, video')
-          if (video) {
-            video.srcObject = stream
-            void video.play()
-          }
-          window.__paintCanvas = c
-          const proto = window.CAMetricCamera?.CameraController?.prototype
-          if (!proto) return { ok: false, reason: 'no-proto' }
-          proto.snapFocalRegion = function snapFocalRegionPainted() {
-            const canvas = paint()
-            return {
-              canvas,
-              full: canvas,
-              offset: { x0: 0, y0: 0, scaleX: 1, scaleY: 1, fullW: canvas.width, fullH: canvas.height },
+          if (!video) return { ok: false, reason: 'no-video' }
+          video.srcObject = stream
+          await video.play().catch(() => {})
+          await new Promise((resolve, reject) => {
+            const t0 = Date.now()
+            const check = () => {
+              if (video.videoWidth >= 320 && video.readyState >= 2) resolve()
+              else if (Date.now() - t0 > 8000) reject(new Error('video not ready'))
+              else requestAnimationFrame(check)
             }
+            check()
+          })
+          // R26: do NOT stub snapFocalRegion — shutter reads the fake camera stream
+          return {
+            ok: true,
+            stream: !!(video && video.srcObject),
+            vw: video.videoWidth,
+            vh: video.videoHeight,
           }
-          proto.snapFull = function snapFullPainted() {
-            return paint()
-          }
-          return { ok: true, stream: !!(video && video.srcObject) }
         })
         assert.equal(hooked.ok, true, JSON.stringify(hooked))
         assert.equal(hooked.stream, true, 'fake camera stream must be live')
+        assert.ok(hooked.vw >= 320, JSON.stringify(hooked))
+        // Enlarge focal box so real snapFocalRegion covers the painted plate (no snap stub)
+        await page.evaluate(() => {
+          const box = document.getElementById('focalBox')
+          const video = document.querySelector('#videoFeed, video')
+          if (!box || !video) return
+          const vr = video.getBoundingClientRect()
+          box.style.position = 'fixed'
+          box.style.left = vr.left + 'px'
+          box.style.top = vr.top + 'px'
+          box.style.width = vr.width + 'px'
+          box.style.height = vr.height + 'px'
+          box.style.margin = '0'
+          box.style.transform = 'none'
+        })
         await page.locator('#shutterBtn').click()
         await page.waitForFunction(() => window.__cametricLastOcr, null, { timeout: 180000 })
         const out = await page.evaluate(() => ({

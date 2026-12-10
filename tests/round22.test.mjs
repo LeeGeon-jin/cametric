@@ -174,10 +174,12 @@ describe('round22', { concurrency: false }, () => {
     }
   })
 
-  test('r22-3: R25 correct ½ certain; 24" certain; glyph-loss uncertain', () => {
+  test('r22-3: R26 correct ½ certain; glyph-loss uncertain; no fixed-value lists', () => {
     assert.equal(textLooksOcrUncertain('1½ cups'), false)
     assert.equal(textLooksOcrUncertain('½ mile'), false)
     assert.equal(textLooksOcrUncertain('24"'), false)
+    assert.equal(textLooksOcrUncertain('12 cups'), false)
+    assert.equal(textLooksOcrUncertain('145 mile'), false)
     assert.equal(textLooksOcrUncertain('2x4In'), true)
     assert.equal(
       ocrLooksUncertain({
@@ -200,7 +202,7 @@ describe('round22', { concurrency: false }, () => {
       }),
       true,
     )
-    // R23: winning clean lumber is certain even if an earlier pass looked Liberation
+    // Winning clean lumber is certain
     assert.equal(
       ocrLooksUncertain({
         text: '2 × 4 in',

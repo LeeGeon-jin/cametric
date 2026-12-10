@@ -15,7 +15,11 @@ import {
   ocrLooksUncertain,
   OCR_CHAR_WHITELIST,
 } from './ocr-normalize.js'
-import { detectRedCircleSign, applySignLayoutToOcrText } from './sign-layout.js'
+import {
+  detectRedCircleSign,
+  applySignLayoutToOcrText,
+  recoverPostedDigitFromOcrJunk,
+} from './sign-layout.js'
 
 export { OCR_CHAR_WHITELIST, preprocessOcrCanvas, ocrSanityCheck }
 export { detectRedCircleSign, applySignLayoutToOcrText } from './sign-layout.js'
@@ -250,7 +254,7 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
       } catch {
         /* interior crop optional */
       }
-      // R25: recover posted digit from empty/junk OCR (`(5)`, `i0`, `Qa`, `2(`)
+      // R26: digit recovery via OCR + glyph remap only (no i0/qa fixed maps)
       let candidates = [
         best.text,
         best.rawApiText,
@@ -258,30 +262,66 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
         best.beforeText,
         best.afterText,
       ]
-      // Digit-only interior retry when still empty/junk (live camera path)
+      const digitCrops = []
       if (crop) {
+        digitCrops.push(crop)
         try {
-          await worker.setParameters({
-            tessedit_char_whitelist: '0123456789OIlSZB',
-            tessedit_pageseg_mode: '8',
-          })
-          const digitPass = await recognizeOnce(worker, crop, locale)
-          candidates = candidates.concat([
-            digitPass.text,
-            digitPass.rawApiText,
-            digitPass.rawWordText,
-          ])
-          if ((!best.text || best.rejected) && (digitPass.text || digitPass.rawApiText)) {
-            best = {
-              ...best,
-              rawApiText: best.rawApiText || digitPass.rawApiText,
-              rawWordText: best.rawWordText || digitPass.rawWordText,
-              beforeText: best.beforeText ?? best.rawApiText,
-              afterText: digitPass.rawApiText || best.afterText,
+          const up = document.createElement('canvas')
+          const scale = Math.max(2, Math.ceil(320 / Math.max(1, Math.min(crop.width, crop.height))))
+          up.width = Math.max(64, crop.width * scale)
+          up.height = Math.max(64, crop.height * scale)
+          const uctx = up.getContext('2d')
+          if (uctx) {
+            uctx.imageSmoothingEnabled = false
+            uctx.fillStyle = '#ffffff'
+            uctx.fillRect(0, 0, up.width, up.height)
+            uctx.drawImage(crop, 0, 0, up.width, up.height)
+            digitCrops.push(up)
+            try {
+              digitCrops.push(preprocessOcrCanvas(up))
+            } catch {
+              /* preprocess optional */
             }
           }
         } catch {
-          /* digit pass optional */
+          /* upscale optional */
+        }
+      }
+      if (digitCrops.length) {
+        try {
+          for (const src of digitCrops) {
+            for (const psm of ['8', '10', '7']) {
+              try {
+                await worker.setParameters({
+                  tessedit_char_whitelist: '0123456789OIlSZB',
+                  tessedit_pageseg_mode: psm,
+                })
+                const digitPass = await recognizeOnce(worker, src, locale)
+                candidates = candidates.concat([
+                  digitPass.text,
+                  digitPass.rawApiText,
+                  digitPass.rawWordText,
+                ])
+                if (
+                  (!best.text || best.rejected) &&
+                  (digitPass.text || digitPass.rawApiText)
+                ) {
+                  best = {
+                    ...best,
+                    rawApiText: best.rawApiText || digitPass.rawApiText,
+                    rawWordText: best.rawWordText || digitPass.rawWordText,
+                    beforeText: best.beforeText ?? best.rawApiText,
+                    afterText: digitPass.rawApiText || best.afterText,
+                    minWordConfidence:
+                      digitPass.minWordConfidence ?? best.minWordConfidence,
+                    meanConfidence: digitPass.meanConfidence ?? best.meanConfidence,
+                  }
+                }
+              } catch {
+                /* one psm optional */
+              }
+            }
+          }
         } finally {
           try {
             await worker.setParameters({
@@ -294,24 +334,32 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
           }
         }
       }
-      let textForLayout = ''
-      let rewritten = { text: best.text || '', applied: false }
+      // Prefer exact posted digits over remapped junk (avoid inventing LIMIT)
+      const ranked = []
       for (const cand of candidates) {
         const raw = String(cand || '').replace(/\s+/g, ' ').trim()
         if (!raw) continue
-        rewritten = applySignLayoutToOcrText(raw, layout)
-        if (rewritten.applied) {
-          textForLayout = raw
-          break
-        }
-        if (!textForLayout) textForLayout = raw
+        const mph = recoverPostedDigitFromOcrJunk(raw)
+        if (mph == null) continue
+        const exact = /^\d{1,3}$/.test(raw.replace(/^[([{]\s*/, '').replace(/\s*[)\]}.,;:]*$/, ''))
+        ranked.push({ raw, mph, exact: exact ? 1 : 0, len: String(mph).length })
       }
-      if (!rewritten.applied && textForLayout) {
-        rewritten = applySignLayoutToOcrText(textForLayout, layout)
+      ranked.sort((a, b) => b.exact - a.exact || b.len - a.len)
+      let rewritten = { text: best.text || '', applied: false }
+      if (ranked.length) {
+        rewritten = { text: `LIMIT ${ranked[0].mph}`, applied: true, mph: ranked[0].mph }
+      } else {
+        for (const cand of candidates) {
+          const raw = String(cand || '').replace(/\s+/g, ' ').trim()
+          if (!raw) continue
+          rewritten = applySignLayoutToOcrText(raw, layout)
+          if (rewritten.applied) break
+        }
       }
       best = {
         ...best,
         signLayout: layout,
+        // Keep UI OCR text aligned with the LIMIT used for conversion
         text: rewritten.applied ? rewritten.text : best.text || '',
         signLayoutApplied: !!rewritten.applied,
         rejected: rewritten.applied ? false : best.rejected,
@@ -320,11 +368,8 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
   } catch {
     /* layout optional */
   }
-  // R22: confidence / dual-pass number mismatch (not “½ still in OCR text”).
-  // Correct `1½ cups` / `24"` stay certain when the winning read is stable.
-  if (ocrLooksUncertain(best)) {
-    best.uncertain = true
-  }
+  // R26: final uncertain from confidence/glyph consistency (may clear false+ from filter)
+  best.uncertain = !!best.rejected || ocrLooksUncertain(best)
   return best
 }
 

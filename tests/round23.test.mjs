@@ -202,11 +202,16 @@ describe('round23', { concurrency: false }, () => {
     )
   })
 
-  test('r23-3: uncertain both ways — misses vs false positives; no coarse dual-pass', () => {
-    // Misses
+  test('r23-3: uncertain both ways — glyph/confidence; no fixed-value lists', () => {
+    // Structural misses
     assert.equal(textLooksOcrUncertain('510"'), true)
-    assert.equal(textLooksOcrUncertain('5 mile'), true)
+    assert.equal(textLooksOcrUncertain('1H mile'), true)
+    assert.equal(textLooksOcrUncertain('4H mile'), true)
     assert.equal(textLooksOcrUncertain('2x4In'), true)
+    // Correct value strings are NOT uncertain by themselves
+    assert.equal(textLooksOcrUncertain('5 mile'), false)
+    assert.equal(textLooksOcrUncertain('12 cups'), false)
+    assert.equal(textLooksOcrUncertain('145 mile'), false)
     assert.equal(
       ocrLooksUncertain({
         text: '5 mile',
@@ -216,11 +221,10 @@ describe('round23', { concurrency: false }, () => {
       }),
       true,
     )
-    // R25: correct fraction glyphs certain; corrupt OCR forms uncertain
     for (const t of ['1½ cups', '½ mile', '2½"']) {
       assert.equal(textLooksOcrUncertain(t), false, t)
     }
-    for (const t of ['1%2 cups', '12 cups', '5 mile', '1H mile', '145 mile', '21,"', '6  2"', '510"']) {
+    for (const t of ['1%2 cups', '1H mile', '4H mile', '21,"', '6  2"', '510"']) {
       assert.equal(textLooksOcrUncertain(t), true, t)
     }
     for (const t of [
@@ -232,6 +236,8 @@ describe('round23', { concurrency: false }, () => {
       '12 oz',
       '2,500 lb',
       '5 miles',
+      '12 cups',
+      '145 mile',
     ]) {
       assert.equal(textLooksOcrUncertain(t), false, t)
     }

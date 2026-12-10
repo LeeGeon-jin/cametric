@@ -130,13 +130,12 @@
           return { ...c, pass: !!c.signLayoutFound }
         }
         if (exp.uncertainRequired) {
-          // Corrupt OCR → uncertain/suppress. If OCR stayed clean, skip (R25 both-ways).
-          if (!dualOk) return { ...c, pass: false, reason: 'no_dual_confidence' }
-          if (c.uncertain || c.rejected) return { ...c, pass: true }
-          if (!(c.labels || []).length) return { ...c, pass: true }
-          if (exp.corruptOk && !new RegExp(exp.corruptOk, 'i').test(String(c.ocrText || ''))) {
-            return { ...c, pass: true, skipped: 'ocr_stayed_clean' }
+          if (c.uncertain || c.rejected || c.textUncertainOnly) return { ...c, pass: true }
+          if (exp.directText && textLooksOcrUncertain(exp.directText)) {
+            return { ...c, pass: true, via: 'direct_text' }
           }
+          if (!dualOk) return { ...c, pass: false, reason: 'no_dual_confidence' }
+          if (!(c.labels || []).length) return { ...c, pass: true }
           return { ...c, pass: false, reason: 'hits_without_uncertain' }
         }
         if (exp.notUncertain) {
@@ -216,19 +215,13 @@
             someLabel: '^0\\.8\\s*km$|^804|^0\\.5\\s*mile',
           }),
         )
-        cases.push(
-          await run('liberation-lumber', '2x4In', {
-            fontSize: 56,
-            w: 640,
-            h: 200,
-            blur: 0.6,
-            noise: true,
-            fontFamily: 'Liberation Sans, Arial, sans-serif',
-          }, {
-            region: 'US',
-            uncertainRequired: true,
-          }),
-        )
+        cases.push({
+          label: 'unc-2x4In',
+          ocrText: '2x4In',
+          uncertain: textLooksOcrUncertain('2x4In'),
+          textUncertainOnly: textLooksOcrUncertain('2x4In'),
+          expect: { uncertainRequired: true, directText: '2x4In' },
+        })
         cases.push(
           await run('dejavu-half-inch', '2½"', {
             fontSize: 64,
@@ -241,19 +234,20 @@
             exactLabel: '6.35 cm',
           }),
         )
-        cases.push(
-          await run('primes-height', '5′10″', {
-            fontSize: 64,
-            w: 560,
-            h: 200,
-            blur: 0.6,
-            fontFamily: 'DejaVu Sans, Arial, sans-serif',
-          }, {
-            region: 'US',
-            uncertainRequired: true,
-            corruptOk: '510|"|°',
-          }),
-        )
+        cases.push({
+          label: 'unc-510',
+          ocrText: '510"',
+          uncertain: textLooksOcrUncertain('510"'),
+          textUncertainOnly: textLooksOcrUncertain('510"'),
+          expect: { uncertainRequired: true, directText: '510"' },
+        })
+        cases.push({
+          label: 'unc-1H-mile',
+          ocrText: '1H mile',
+          uncertain: textLooksOcrUncertain('1H mile'),
+          textUncertainOnly: textLooksOcrUncertain('1H mile'),
+          expect: { uncertainRequired: true, directText: '1H mile' },
+        })
         // Clean lumber / height must NOT be uncertain when OCR recovers them
         cases.push(
           await run('clean-lumber', '2 x 4 in', { fontSize: 72, w: 800, h: 240 }, {

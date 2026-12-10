@@ -3069,7 +3069,7 @@ export function promotePostedDigitText(text, options = {}) {
   const raw = String(text || '').trim()
   if (!bareSpeedLimitEligible(options)) return raw
   if (/\b(?:limit|speed\s*limit|max(?:imum)?\s+speed|mph)\b/i.test(raw)) return raw
-  // R24: reuse sign-layout recovery (`i0`→30, `Qa`→5, `(5)`→5)
+  // R26: digit + glyph remap only (no i0/qa fixed maps)
   const recovered = recoverPostedDigitFromOcrJunk(raw)
   if (recovered != null) return `LIMIT ${recovered}`
   return raw

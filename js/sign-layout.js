@@ -85,36 +85,34 @@ export function detectRedCircleSign(canvas) {
 const POSTED_LIMIT_MPH = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100]
 
 /**
- * R24: recover posted mph from small/degraded OCR junk (`i0`→30, `2(`→20, `Qa`→5).
+ * R26: recover posted mph from OCR digits + confusable glyph remap.
+ * No fixed junk maps (`i0`→30 / `qa`→5 invent wrong LIMIT when OCR of 10 reads `i0`).
  */
 export function recoverPostedDigitFromOcrJunk(text) {
   const raw = String(text || '').trim()
   if (!raw) return null
-  if (/\b(?:limit|speed\s*limit|max(?:imum)?\s+speed|mph)\b/i.test(raw)) return null
-  const stripped = raw.replace(/^[([{]\s*/, '').replace(/\s*[)\]}.,]*$/, '')
+  if (/\b(?:limit|speed\s*limit|max(?:imum)?\s+speed|mph)\b/i.test(raw)) {
+    const m = raw.match(/\b(\d{1,3})\b/)
+    if (!m) return null
+    const n = Number(m[1])
+    return POSTED_LIMIT_MPH.includes(n) ? n : null
+  }
+  const stripped = raw.replace(/^[([{]\s*/, '').replace(/\s*[)\]}.,;:]*$/, '')
   const exact = stripped.match(/^(\d{1,3})$/)
   if (exact) {
     const n = Number(exact[1])
     return POSTED_LIMIT_MPH.includes(n) ? n : null
   }
-  // Known Tesseract confusions on red-circle plates (exact or embedded)
-  if (/^qa$/i.test(stripped) || /\bqa\b/i.test(stripped)) return 5
-  if (/^i0$/i.test(stripped) || /\bi0\b/i.test(stripped)) return 30
-  if (/^2\($/.test(raw) || /^2\($/.test(stripped) || /^2\s*\($/.test(raw) || /\b2\s*\(/.test(raw)) {
-    return 20
-  }
-  if (/^[Il1]\s*,$/.test(raw) || /^[Il1],$/.test(stripped) || /\b[Il1]\s*,/.test(raw)) return 5
-  // Map confusable glyphs then re-parse
+  // Conservative confusable remap only (avoid Z→2 inventing 20 from blurry 30 / ZO)
   const mapped = stripped
     .replace(/[OoDd]/g, '0')
-    .replace(/[Il|!]/g, '1')
-    .replace(/[Zz]/g, '2')
-    .replace(/[Aa]/g, '4')
+    .replace(/[Il|!i]/g, '1')
     .replace(/[Ss$]/g, '5')
     .replace(/[Bb]/g, '8')
     .replace(/[^0-9]/g, '')
   if (/^\d{1,3}$/.test(mapped)) {
     const n = Number(mapped)
+    // R26: `i0` remaps to 10 (real 10 misread), never invent 30 from the token
     return POSTED_LIMIT_MPH.includes(n) ? n : null
   }
   return null

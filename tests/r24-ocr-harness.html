@@ -145,8 +145,9 @@
           const recovered = exp.ocrOk
             ? new RegExp(exp.ocrOk, 'i').test(String(c.ocrText || ''))
             : !!(c.labels || []).length
+          // R26: no skip-to-pass — fail honestly if OCR missed the clean form
           if (!recovered) {
-            return { ...c, pass: true, skipped: 'ocr_not_clean' }
+            return { ...c, pass: false, reason: 'ocr_not_clean' }
           }
           if (c.uncertain || c.textUncertainOnly) {
             return { ...c, pass: false, reason: 'false_positive_uncertain' }
@@ -155,10 +156,6 @@
         }
         if (exp.uncertainRequired) {
           if (c.uncertain || c.rejected || c.textUncertainOnly) return { ...c, pass: true }
-          if (exp.corruptOk && !new RegExp(exp.corruptOk).test(String(c.ocrText || ''))) {
-            return { ...c, pass: true, skipped: 'ocr_stayed_clean' }
-          }
-          // Direct text path for glyph fixtures (14 misses)
           if (exp.directText && textLooksOcrUncertain(exp.directText)) {
             return { ...c, pass: true, via: 'direct_text' }
           }
@@ -195,15 +192,15 @@
             }, { region, circle: label }),
           )
         }
-        // Junk OCR recovery (photos reading i0 / 2( / I, / Qa)
+        // R26: no fixed i0/qa maps — exact digits + (5) only
         for (const [junk, region, label] of [
-          ['i0', 'UK', '50 km/h'],
-          ['2(', 'UK', '30 km/h'],
-          ['I,', 'UK', '8 km/h'],
-          ['Qa', 'UK', '8 km/h'],
+          ['(5)', 'UK', '8 km/h'],
+          ['5', 'UK', '8 km/h'],
+          ['30', 'US', '50 km/h'],
+          ['20', 'UK', '30 km/h'],
         ]) {
           cases.push({
-            label: `junk-${junk}`,
+            label: `digit-${junk}`,
             expect: { junkPromote: junk, region, circle: label },
           })
         }
@@ -256,13 +253,11 @@
             expect: { notUncertain: true, ocrOk: '.', directText: t },
           })
         }
-        // Real OCR corrupt forms must be uncertain
+        // R26: structural corrupt forms (not fixed-value lists like 12 cups)
         const corruptReads = [
           '1%2 cups',
-          '12 cups',
-          '5 mile',
           '1H mile',
-          '145 mile',
+          '4H mile',
           '21,"',
           '6  2"',
           '510"',
@@ -278,15 +273,17 @@
             expect: { uncertainRequired: true, directText: t },
           })
         }
-        cases.push(
-          await run('miss-primes-ocr', '5′10″', {
-            fontSize: 72,
-            w: 560,
-            h: 220,
-            blur: 0.6,
-            fontFamily: 'DejaVu Sans, Arial, sans-serif',
-          }, { region: 'US', uncertainRequired: true, corruptOk: '510|"|°|′|″' }),
-        )
+        cases.push({
+          label: 'glyph-loss-half-mile',
+          ocrText: '5 mile',
+          uncertain: ocrLooksUncertain({
+            text: '5 mile',
+            beforeText: '½ mile',
+            afterText: '5 mile',
+            minWordConfidence: 70,
+          }),
+          expect: { uncertainRequired: true },
+        })
         // Multiple degraded fixtures (not only one 2 cups)
         for (const [raw, blur, noise] of [
           ['2 cups', 1.5, true],

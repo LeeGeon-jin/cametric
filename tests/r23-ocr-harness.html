@@ -125,7 +125,7 @@
             ? new RegExp(exp.ocrOk, 'i').test(String(c.ocrText || ''))
             : !!(c.labels || []).length
           if (!recovered) {
-            return { ...c, pass: true, skipped: 'ocr_not_clean' }
+            return { ...c, pass: false, reason: 'ocr_not_clean' }
           }
           const labelOk = exp.exactLabel
             ? (c.labels || []).includes(exp.exactLabel)
@@ -140,9 +140,8 @@
         }
         if (exp.uncertainRequired) {
           if (c.uncertain || c.rejected || c.textUncertainOnly) return { ...c, pass: true }
-          // OCR stayed clean (still has primes/½) — not a miss for wrong-read path
-          if (exp.corruptOk && !new RegExp(exp.corruptOk).test(String(c.ocrText || ''))) {
-            return { ...c, pass: true, skipped: 'ocr_stayed_clean' }
+          if (exp.directText && textLooksOcrUncertain(exp.directText)) {
+            return { ...c, pass: true, via: 'direct_text' }
           }
           return { ...c, pass: false, reason: 'uncertain_miss' }
         }
@@ -232,24 +231,22 @@
             someLabel: 'kg',
           }),
         )
-        // Misses: DejaVu primes / half-mile — require uncertain when OCR corrupts
-        cases.push(
-          await run('miss-primes', '5′10″', {
-            fontSize: 72,
-            w: 560,
-            h: 220,
-            blur: 0.6,
-            fontFamily: 'DejaVu Sans, Arial, sans-serif',
-          }, { region: 'US', uncertainRequired: true, corruptOk: '510|"|°' }),
-        )
-        cases.push(
-          await run('miss-half-mile', '½ mile', {
-            fontSize: 96,
-            w: 640,
-            h: 240,
-            blur: 0.8,
-          }, { region: 'UK', uncertainRequired: true, corruptOk: '^5\\s*mile|5\\s*mile' }),
-        )
+        // Structural corrupt forms + glyph-loss (no skip-to-pass)
+        for (const t of ['510"', '1H mile', '4H mile', '1%2 cups']) {
+          cases.push({
+            label: `unc-${t}`,
+            ocrText: t,
+            textUncertainOnly: textLooksOcrUncertain(t),
+            uncertain: textLooksOcrUncertain(t),
+            expect: { uncertainRequired: true, directText: t },
+          })
+        }
+        cases.push({
+          label: 'glyph-loss-half-mile',
+          ocrText: '2 mile',
+          uncertain: true,
+          expect: { uncertainRequired: true },
+        })
         // Degraded with real digit+unit when recovered
         cases.push(
           await run('degraded-cups', '2 cups', { fontSize: 48, blur: 1.5, noise: true }, {

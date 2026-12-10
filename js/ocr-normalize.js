@@ -316,34 +316,30 @@ export function preprocessOcrCanvas(source) {
 }
 
 /**
- * R25: flag *corrupt* OCR measure readings — not correct fraction glyphs.
- * Correct `1½ cups` / `½ mile` / `2½"` / ASCII `6' 2"` / `24"` / money stay certain.
+ * R26: structural OCR corruption shapes only — never fixed wrong-value lists
+ * like `^12 cups` / `^145 mile` (those can be correct reads).
  */
 export function textLooksOcrUncertain(text = '') {
   const s = String(text || '').trim()
   if (!s) return false
-  // Real OCR corruptions first (before clean-form exceptions)
-  // Liberation glued lumber must win over `2 x 4 in` pattern (`2x4In` ⊆ that regex)
+  // Liberation glued lumber (`2x4In`) — not clean `2 × 4 in`
   if (/\b\d+x\d+In\b/i.test(s)) return true
-  if (/1\s*%\s*2\s*cups/i.test(s)) return true
-  if (/^12\s*cups\b/i.test(s)) return true
-  if (/^5\s+mile\s*$/i.test(s)) return true
-  if (/^1H\s*mile\b/i.test(s)) return true
-  if (/^145\s*mile\b/i.test(s)) return true
-  if (/^21\s*,\s*"$/.test(s) || /^21,"$/.test(s)) return true
-  if (/^6\s{2,}\d\s*"?$/.test(s)) return true
-  if (/^\d{3,}"$/.test(s)) return true // 510"
-  if (/5\s*°\s*10/.test(s)) return true
-  // Collapsed unicode primes without clear separators (5′10″ glued → often 510")
+  // Percent used as fraction bar (`1%2 cups`)
+  if (/\d\s*%\s*\d/.test(s)) return true
+  // Digit glued to a letter before a measure unit (`1H mile`, `4H mile`)
+  if (/\b\d+[A-Za-z]\s*(?:miles?|cups?|ins?\b|ft\b|lbs?\b)/i.test(s)) return true
+  // Degree glyph standing in for feet (`5°10"`)
+  if (/\d\s*°\s*\d/.test(s)) return true
+  // Collapsed height inches with no feet mark (`510"`)
+  if (/^\d{3,}\s*"$/.test(s)) return true
+  // Lost primes → multi-space height (`6  2"`)
+  if (/^\d\s{2,}\d\s*"?$/.test(s)) return true
+  // Comma-quote inch junk (`21,"`)
+  if (/\d\s*,\s*"/.test(s)) return true
+  // Collapsed unicode primes without feet separator
   if (/[′″]/.test(s) && !/\d\s*[′']\s*\d/.test(s) && /\d{3,}/.test(s.replace(/\D/g, ''))) {
     return true
   }
-  // Correct fraction / prime glyphs / clean lumber / height → certain
-  if (/[½¼¾⅓⅔⅛]/.test(s)) return false
-  if (/^6\s*'\s*2\s*"?\s*$/.test(s)) return false
-  if (/^\d{2}"$/.test(s)) return false
-  // Require separator between 4 and in so `2x4In` is not treated as clean lumber
-  if (/^2\s*[×x]\s*4\s+in\b/i.test(s)) return false
   return false
 }
 
@@ -352,11 +348,30 @@ function hasSpecialMeasureGlyphs(text = '') {
 }
 
 function looksMeasureLike(text = '') {
-  return /\b(?:cup|cups|mile|miles|inch|in\b|lb|oz|km|ml|°|\"|')/i.test(String(text || ''))
+  return /\b(?:cup|cups|mile|miles|inch|in\b|lb|oz|km|ml|¢|\$|£|°|\"|')/i.test(String(text || ''))
+}
+
+/** Clean forms that must stay certain when confidence is only moderately low. */
+function isCleanCertainForm(text = '') {
+  const s = String(text || '').trim()
+  if (!s) return false
+  if (/[½¼¾⅓⅔⅛]/.test(s)) return true
+  if (/^6\s*'\s*2\s*"?\s*$/.test(s)) return true
+  if (/^\d{1,2}"$/.test(s)) return true
+  if (/^2\s*[×x]\s*4\s+in\b/i.test(s)) return true
+  if (/^(?:\$|£)?\d+[.,]\d{2}(?:\s*\/\s*[lI]b)?\b/i.test(s)) return true
+  // Liberation often reads lb as Ib
+  if (/^\d{2,3}\s*¢\s*\/\s*[lI]b\b/i.test(s)) return true
+  if (/^\d+\s*oz\b/i.test(s)) return true
+  if (/^\d{1,3}(?:,\d{3})+\s*lb\b/i.test(s)) return true
+  if (/^\d+\s*miles?\b/i.test(s)) return true
+  if (/^\d+\s*cups?\b/i.test(s)) return true
+  return false
 }
 
 /**
- * R25: uncertain from corrupt OCR *results* + confidence — not ideal-string glyph matches.
+ * R26: uncertain from OCR confidence + glyph consistency across passes.
+ * No fixed-string “wrong answer” lists.
  */
 export function ocrLooksUncertain(ocr = {}) {
   if (!ocr) return false
@@ -366,15 +381,33 @@ export function ocrLooksUncertain(ocr = {}) {
 
   const before = String(ocr.beforeText || '')
   const after = String(ocr.afterText || ocr.text || '')
-  // Glyph loss across passes: had ½/′ then winning text lost them → corrupt
+  // Glyph loss: had ½/′/″ then winning text lost them → corrupt
   if (before && win && hasSpecialMeasureGlyphs(before) && !hasSpecialMeasureGlyphs(win)) {
     return true
   }
   if (textLooksOcrUncertain(after) && after === win) return true
 
+  // Dual-pass numeric drift on measure text (½ mile → 2 mile / 5 mile)
+  if (
+    before &&
+    after &&
+    before !== after &&
+    looksMeasureLike(before) &&
+    looksMeasureLike(after || win)
+  ) {
+    const bDigits = before.replace(/[^\d]/g, '')
+    const aDigits = String(after || win).replace(/[^\d]/g, '')
+    if (bDigits && aDigits && bDigits !== aDigits && hasSpecialMeasureGlyphs(before)) {
+      return true
+    }
+  }
+
   const wc = Number(ocr.minWordConfidence ?? ocr.wordConfidence)
   const mean = Number(ocr.meanConfidence ?? ocr.confidence)
-  // Low-confidence measure reads are uncertain even when tokens look clean
+
+  // Clean money / lumber / fractions / correct miles-cups stay certain (R26 false+)
+  if (isCleanCertainForm(win)) return false
+
   if (Number.isFinite(wc) && wc > 0 && wc < 50 && looksMeasureLike(win) && win.trim()) {
     return true
   }
