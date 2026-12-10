@@ -17,18 +17,21 @@ import { formatFxStatusMessage as formatFxStatusMessageForTest } from '../js/fx-
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
+// R15: table only for posted-limit / sign contexts (not bare mph / Max speed / weather)
 const SPEED_FORMATS = [
   (n) => `Speed limit ${n}`,
   (n) => `Speed limit: ${n}`,
   (n) => `SPEED LIMIT ${n}`,
   (n) => `${n} mph speed limit`,
-  (n) => `MAX SPEED ${n}`,
   (n) => `Max ${n} mph`,
+  (n) => `Max ${n}`,
+  (n) => `Limit ${n}`,
+  (n) => `MAXIMUM ${n}`,
   (n) => `${n} mph zone`,
   (n) => `Limit ${n} mph`,
   (n) => `posted ${n} mph`,
-  (n) => `${n} MPH`,
-  (n) => `${n} mph`,
+  (n) => `red circle ${n}`,
+  (n) => `square ${n}`,
 ]
 
 test('r13-1: every table mph × formats → integer km/h; wind precise', () => {
@@ -54,15 +57,14 @@ test('r13-1: every table mph × formats → integer km/h; wind precise', () => {
   assert.ok(analyzeText('Speed limit 100', { srcConfig: 'CA' }).some((h) => h.label === '100 km/h'))
 })
 
-test('r13-speed-low: 5/10/15 + US square + UK red-circle bare digits', () => {
+test('r13-speed-low: 5/10/15 + US square + UK red-circle (R15: no bare digits)', () => {
   const samples = [
     ['Speed limit 5 mph', 'US', '8 km/h'],
-    ['10 MPH', 'US', '15 km/h'],
-    ['15 mph', 'UK', '25 km/h'],
+    ['10 mph zone', 'US', '15 km/h'],
+    ['15 mph zone', 'UK', '25 km/h'],
     ['5 mph zone', 'US', '8 km/h'],
-    ['5', 'UK', '8 km/h'],
-    ['10', 'US', '15 km/h'],
-    ['15', 'UK', '25 km/h'],
+    ['Max 5', 'UK', '8 km/h'],
+    ['Limit 10', 'US', '15 km/h'],
     ['red circle 5', 'UK', '8 km/h'],
     ['square 10', 'US', '15 km/h'],
     ['red circle 15', 'UK', '25 km/h'],
@@ -74,6 +76,8 @@ test('r13-speed-low: 5/10/15 + US square + UK red-circle bare digits', () => {
       `${raw} (${region}) → ${expect}: ${JSON.stringify(hits.map((h) => h.label))}`,
     )
   }
+  // Bare mph stays precise (not table)
+  assert.ok(analyzeText('10 MPH', { srcConfig: 'US' }).some((h) => /16\.09|16,09/.test(h.label)))
 })
 
 test('r13-2: UK bare pence; exclude video res and p. refs', () => {

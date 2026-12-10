@@ -49,7 +49,10 @@ test('r8-2: English locales treat dot as decimal; de keeps thousands', () => {
 
   const miles = analyzeText('12.500 miles', { srcConfig: 'US', numberLocale: 'en' })
   assert.ok(miles.some((h) => Math.abs(h.value - 12.5) < 0.001 && /km/.test(h.label)))
-  const lb = analyzeText('2.500 lb', { srcConfig: 'US', numberLocale: 'en' })
+  // R15: ambiguous 2.500 lb (EU thousands lookalike) is rejected — prefer silence
+  assert.deepEqual(analyzeText('2.500 lb', { srcConfig: 'US', numberLocale: 'en' }), [])
+  // Explicit 2.5 lb still converts
+  const lb = analyzeText('2.5 lb', { srcConfig: 'US', numberLocale: 'en' })
   assert.ok(lb.some((h) => Math.abs(h.value - 2.5) < 0.001 && /1\.13\s*kg/.test(h.label)))
 })
 
