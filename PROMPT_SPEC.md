@@ -88,7 +88,7 @@ Keep zh + ja. EU-24 food-label official langs: bg, hr, cs, da, nl, en, et, fi, f
 | Gallon (gal) | L | L = gal * 3.78541178 |
 | Fahrenheit (°F) | °C | C = (F - 32) * 5 / 9 |
 | Mile (mi) / mph | km / km/h | km = mi * 1.609344 |
-| Price per Pound | Price per 斤 | CNY/斤 = (Price / 0.4536) * Rate / 2 |
+| Price per Pound | Price per kg | currency/kg = (Price / 0.45359237) * Rate (OFF → source currency /kg) |
 
 Currency & Price Normalization:
 1. Fetch from `https://open.er-api.com/v6/latest/USD` (er-api.com style); cache daily via LocalStorage.
@@ -105,13 +105,14 @@ function getConversionResult(rawValue, unitType, currentPrice) {
   let resultText = "";
   const metricValue = convertUnit(rawValue, unitType);
   resultText += `${metricValue.toFixed(2)} ${metricValue.unit}`;
-  if (targetCurrency !== "OFF" && currentPrice) {
-    const exchangeRate = getCachedRate(targetCurrency);
-    const localPrice = currentPrice * exchangeRate;
-    if (unitType === 'lb') {
-      const pricePerJin = (currentPrice / 0.4536) * exchangeRate / 2;
-      resultText += ` / ${getCurrencySymbol(targetCurrency)}${pricePerJin.toFixed(1)}/斤`;
-    } else {
+  if (currentPrice) {
+    const exchangeRate = targetCurrency === "OFF" ? 1 : getCachedRate(targetCurrency);
+    const sym = targetCurrency === "OFF" ? getCurrencySymbol(sourceCurrency) : getCurrencySymbol(targetCurrency);
+    if (unitType === 'lb' && exchangeRate != null) {
+      const pricePerKg = (currentPrice / 0.45359237) * exchangeRate;
+      resultText += ` / ${sym}${pricePerKg.toFixed(2)}/kg`;
+    } else if (targetCurrency !== "OFF" && exchangeRate != null) {
+      const localPrice = currentPrice * exchangeRate;
       resultText += ` / ${getCurrencySymbol(targetCurrency)}${localPrice.toFixed(2)}`;
     }
   }

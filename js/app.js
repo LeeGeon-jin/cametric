@@ -26,6 +26,10 @@ const state = {
   busy: false,
   i18n: {},
   lang: 'en',
+  lastResults: [],
+  lastRawText: '',
+  lastBoxes: [],
+  statusKey: null,
 }
 
 const $ = (id) => document.getElementById(id)
@@ -81,12 +85,50 @@ function applyI18n() {
   })
   const langSelect = $('langSelect')
   if (langSelect) langSelect.value = state.lang
+  // Keep selected <option> values; refresh option labels via data-i18n above.
   showInstallHint()
+  setNetworkStatus(navigator.onLine, !!state.fx?.stale)
+  refreshDynamicUiAfterLang()
+}
+
+/** Re-apply status / results / overlay labels after a language pack load. */
+function refreshDynamicUiAfterLang() {
+  if (state.statusKey === 'done_hits' && state.lastResults?.length) {
+    setStatus(
+      t('done_hits', `Found ${state.lastResults.length} conversion(s)`).replace(
+        '{n}',
+        String(state.lastResults.length),
+      ),
+      'done_hits',
+    )
+  } else if (state.statusKey === 'done_none') {
+    setStatus(t('done_none', 'Scan complete — no units found'), 'done_none')
+  } else if (state.statusKey === 'camera_ready') {
+    setStatus(t('camera_ready', 'Align label in the box, then snap'), 'camera_ready')
+  } else if (state.statusKey === 'fx_ok') {
+    setStatus(t('fx_ok', 'FX rates ready'), 'fx_ok')
+  } else if (state.statusKey === 'fx_stale') {
+    setStatus(t('fx_stale', 'Using cached FX rates'), 'fx_stale')
+  } else if (state.statusKey === 'fx_fail') {
+    setStatus(t('fx_fail', 'FX unavailable — units only'), 'fx_fail')
+  } else if (state.statusKey === 'currency_set') {
+    setStatus(t('currency_set', 'Currency updated'), 'currency_set')
+  }
+
+  if (state.lastRawText) {
+    const results = analyzeText(state.lastRawText, engineOptions())
+    state.lastResults = results
+    renderResultsList(results)
+    if (state.lastBoxes?.length && camera) {
+      placeDomBubbles(results, state.lastBoxes)
+    }
+  } else if (state.lastResults?.length) {
+    renderResultsList(state.lastResults)
+  }
 }
 
 function i18nStrings() {
   return {
-    unit_jin: t('unit_jin', '斤'),
     unit_sheng: t('unit_sheng', 'L'),
     apparel_eu_cn: t('apparel_eu_cn', 'EU/CN'),
     apparel_cn: t('apparel_cn', 'CN'),
@@ -107,17 +149,23 @@ function setNetworkStatus(online, staleFx = false) {
   dot.classList.toggle('animate-pulse', !online || staleFx)
 }
 
-function setStatus(msg) {
+function setStatus(msg, key) {
   const el = $('statusText')
   if (el) el.textContent = msg || ''
+  if (arguments.length > 1) state.statusKey = key
 }
 
 function renderResultsList(results) {
   const list = $('resultsList')
   if (!list) return
+  state.lastResults = results || []
   list.innerHTML = ''
+  const panel = $('resultsPanel')
+  if (panel) {
+    panel.classList.toggle('hidden', !(results && results.length))
+    panel.classList.toggle('has-results', !!(results && results.length))
+  }
   if (!results.length) {
-    list.innerHTML = `<li class="text-slate-400 text-sm">${t('no_hits', 'No imperial units detected')}</li>`
     return
   }
   for (const r of results) {
@@ -158,17 +206,33 @@ function findBoxForHit(hit, fullBoxes) {
   )
 }
 
-/** Place a single set of DOM conversion chips; nudge to avoid overlap. */
+function rectsOverlap(a, b, pad = 4) {
+  return !(
+    a.right + pad <= b.left ||
+    a.left - pad >= b.right ||
+    a.bottom + pad <= b.top ||
+    a.top - pad >= b.bottom
+  )
+}
+
+/** Place a single set of DOM conversion chips; nudge using real getBoundingClientRect sizes. */
 function placeDomBubbles(enriched, fullBoxes) {
   const container = $('overlayContainer')
   if (!container) return
   container.innerHTML = ''
-  const placed = []
+  state.lastBoxes = fullBoxes || []
+  const host = container.getBoundingClientRect()
+  const placedEls = []
+
   enriched.forEach((hit, i) => {
     const bubble = document.createElement('div')
     bubble.className =
       'pointer-events-none absolute z-20 max-w-[70%] rounded-md bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-xs sm:text-sm font-semibold px-2 py-1 shadow-lg animate-pulse-once'
     bubble.textContent = hit.label || hit.metricLabel || ''
+    bubble.style.visibility = 'hidden'
+    bubble.style.left = '0'
+    bubble.style.top = '0'
+    container.appendChild(bubble)
 
     const word = findBoxForHit(hit, fullBoxes)
     let leftPct
@@ -184,19 +248,32 @@ function placeDomBubbles(enriched, fullBoxes) {
       leftPct = 52
       topPct = 18 + i * 8
     }
-    // Collision avoidance: push down if overlapping a prior chip
-    for (let guard = 0; guard < 8; guard++) {
-      const clash = placed.some(
-        (p) => Math.abs(p.top - topPct) < 5.5 && Math.abs(p.left - leftPct) < 28,
-      )
-      if (!clash) break
-      topPct += 6
+
+    const placeAt = (lp, tp) => {
+      bubble.style.left = `${lp}%`
+      bubble.style.top = `${Math.min(88, tp)}%`
+      bubble.style.transform = 'translateY(-10%)'
     }
-    placed.push({ left: leftPct, top: topPct })
-    bubble.style.left = `${leftPct}%`
-    bubble.style.top = `${Math.min(88, topPct)}%`
-    bubble.style.transform = 'translateY(-10%)'
-    container.appendChild(bubble)
+
+    placeAt(leftPct, topPct)
+    // Force layout so getBoundingClientRect reflects candidate position/size
+    void bubble.offsetWidth
+
+    for (let guard = 0; guard < 12; guard++) {
+      const rect = bubble.getBoundingClientRect()
+      const clash = placedEls.some((el) => rectsOverlap(rect, el.getBoundingClientRect()))
+      if (!clash) break
+      topPct += Math.max(3, (rect.height / Math.max(1, host.height)) * 100 + 1.5)
+      if (topPct > 86) {
+        topPct = Math.min(88, topPct)
+        leftPct = Math.max(4, leftPct - 12)
+      }
+      placeAt(leftPct, topPct)
+      void bubble.offsetWidth
+    }
+
+    bubble.style.visibility = 'visible'
+    placedEls.push(bubble)
   })
 }
 
@@ -211,10 +288,11 @@ async function refreshFx() {
       fx.stale
         ? t('fx_stale', 'Using cached FX rates')
         : t('fx_ok', 'FX rates ready'),
+      fx.stale ? 'fx_stale' : 'fx_ok',
     )
   } catch (err) {
     setNetworkStatus(navigator.onLine, true)
-    setStatus(t('fx_fail', 'FX unavailable — units only'))
+    setStatus(t('fx_fail', 'FX unavailable — units only'), 'fx_fail')
     console.warn(err)
   }
 }
@@ -244,24 +322,29 @@ async function onShutter() {
   if (!camera) return
   state.busy = true
   $('shutterBtn')?.setAttribute('disabled', 'true')
-  setStatus(t('scanning', 'Scanning…'))
+  setStatus(t('scanning', 'Scanning…'), 'scanning')
   clearOverlayDom()
 
   try {
     const { canvas: crop, full, offset } = camera.snapFocalRegion()
     if (full) camera.setContentSize(full.width, full.height)
     const frozenUrl = camera.showFrozen(full || crop)
-    setStatus(t('ocr_running', 'OCR running…'))
+    setStatus(t('ocr_running', 'OCR running…'), 'ocr_running')
 
     const ocr = await recognizeImage(crop, (m) => {
       if (m?.status === 'recognizing text' && m.progress != null) {
-        setStatus(`${t('ocr_running', 'OCR running…')} ${Math.round(m.progress * 100)}%`)
+        setStatus(
+          `${t('ocr_running', 'OCR running…')} ${Math.round(m.progress * 100)}%`,
+          'ocr_running',
+        )
       }
     })
 
     const fullBoxes = mapBoxesToFullFrame(ocr.boxes, offset)
     const opts = engineOptions()
     const results = analyzeText(ocr.text, opts)
+    state.lastRawText = ocr.text
+    state.lastBoxes = fullBoxes
 
     // Canvas = rectangles only; DOM = single chip set (no duplicate labels)
     const rectBoxes = results
@@ -289,10 +372,11 @@ async function onShutter() {
             String(results.length),
           )
         : t('done_none', 'Scan complete — no units found'),
+      results.length ? 'done_hits' : 'done_none',
     )
   } catch (err) {
     console.error(err)
-    setStatus(`${t('error', 'Error')}: ${err.message || err}`)
+    setStatus(`${t('error', 'Error')}: ${err.message || err}`, 'error')
     camera.resumeLive()
   } finally {
     state.busy = false
@@ -370,7 +454,7 @@ function bindPrefs() {
   })
   $('currencyConfig')?.addEventListener('change', (e) => {
     writePrefs({ currencyConfig: e.target.value })
-    setStatus(t('currency_set', 'Currency updated'))
+    setStatus(t('currency_set', 'Currency updated'), 'currency_set')
   })
   $('industryMode')?.addEventListener('change', (e) => {
     writePrefs({ industryMode: e.target.value })
@@ -378,7 +462,7 @@ function bindPrefs() {
   $('langSelect')?.addEventListener('change', async (e) => {
     const next = e.target.value
     writePrefs({ lang: next, langManual: true, langMigratedV2: true })
-    await loadI18n(next)
+    await loadI18n(next) // applyI18n → refreshDynamicUiAfterLang
   })
 
   return lang
@@ -485,7 +569,7 @@ async function init() {
       $('videoFeed')?.videoWidth || 1280,
       $('videoFeed')?.videoHeight || 720,
     )
-    setStatus(t('camera_ready', 'Align label in the box, then snap'))
+    setStatus(t('camera_ready', 'Align label in the box, then snap'), 'camera_ready')
   }
 
   $('shutterBtn')?.addEventListener('click', onShutter)
@@ -497,9 +581,11 @@ async function init() {
   })
   $('resumeBtn')?.addEventListener('click', () => {
     clearOverlayDom()
+    state.lastRawText = ''
+    state.lastBoxes = []
     renderResultsList([])
     camera.resumeLive()
-    setStatus(t('camera_ready', 'Align label in the box, then snap'))
+    setStatus(t('camera_ready', 'Align label in the box, then snap'), 'camera_ready')
   })
   $('installDismiss')?.addEventListener('click', () => {
     writePrefs({ installDismissed: true })
@@ -510,6 +596,8 @@ async function init() {
     const text = $('manualInput')?.value || ''
     const results = analyzeText(text, engineOptions())
     // Manual Analyze: list only — no fake overlay boxes
+    state.lastRawText = text
+    state.lastBoxes = []
     clearOverlayDom()
     renderResultsList(results)
     setStatus(
@@ -519,6 +607,7 @@ async function init() {
             String(results.length),
           )
         : t('done_none', 'Scan complete — no units found'),
+      results.length ? 'done_hits' : 'done_none',
     )
   })
 

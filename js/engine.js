@@ -19,9 +19,6 @@ export const TSP_L = 0.00492892159375
 export const PINT_L = 0.473176473
 export const QUART_L = 0.946352946
 
-/** Spec price formula uses 0.4536 (PROMPT_SPEC / Q7). */
-export const LB_KG_PRICE = 0.4536
-
 const FX_CACHE_KEY = 'cametric.fx.usd.v1'
 export const FX_API_URL = 'https://open.er-api.com/v6/latest/USD'
 
@@ -174,9 +171,6 @@ export function convertUsShoe(usSize) {
   return convertUsShoeWomen(usSize)
 }
 
-export function jinLabel(strings) {
-  return (strings && strings.unit_jin) || '斤'
-}
 export function litreLabel(strings) {
   return (strings && strings.unit_sheng) || 'L'
 }
@@ -221,16 +215,16 @@ export function convertUnit(rawValue, unitType, options = {}) {
     case 'pound':
     case 'pounds': {
       const kg = value * LB_KG
-      if (Math.abs(kg) >= 0.5) return make(kg, 'kg', { category: 'weight', kg, jin: kg / 0.5 })
-      return make(kg * 1000, 'g', { category: 'weight', kg, jin: kg / 0.5 })
+      if (Math.abs(kg) >= 0.5) return make(kg, 'kg', { category: 'weight', kg })
+      return make(kg * 1000, 'g', { category: 'weight', kg })
     }
     case 'oz':
     case 'ounce':
     case 'ounces': {
       const g = value * OZ_G
       const kg = g / 1000
-      if (Math.abs(g) >= 500) return make(kg, 'kg', { category: 'weight', kg, jin: kg / 0.5 })
-      return make(g, 'g', { category: 'weight', kg, jin: kg / 0.5 })
+      if (Math.abs(g) >= 500) return make(kg, 'kg', { category: 'weight', kg })
+      return make(g, 'g', { category: 'weight', kg })
     }
     case 'fl_oz':
     case 'floz':
@@ -338,11 +332,11 @@ export const DETECTION_RULES = [
       /(\d+)\s*(?:ft\.?|feet)\s*[- ]?\s*(\d+(?:\.\d+)?)\s*(?:in\.?|inches)\b/gi,
     multi: true,
   },
-  // 5'11" / 5’11″ — no spaces around quotes (rejects "it's 5 ' 3")
+  // 5'11" / 5' 11" / 5’11″ — space after feet mark OK; rejects "it's 5 ' 3"
   {
     kind: 'unit',
     unit: 'height_ft_in',
-    regex: /(\d+)['\u2019\u2032](\d+(?:\.\d+)?)["\u201D\u2033]?/g,
+    regex: /(\d+)['\u2019\u2032]\s*(\d+(?:\.\d+)?)["\u201D\u2033]?/g,
     multi: true,
   },
   // Price per weight / volume — USD + GBP
@@ -736,8 +730,15 @@ export async function fetchFxRates({ force = false } = {}) {
   throw lastError || new Error('FX unavailable')
 }
 
-export function pricePerJin(currentPrice, exchangeRate) {
-  return (Number(currentPrice) / LB_KG_PRICE) * exchangeRate / 2
+/** $/lb or £/lb → currency per kg: price / 0.45359237 * rate */
+export function pricePerKg(pricePerLb, exchangeRate = 1) {
+  return (Number(pricePerLb) / LB_KG) * Number(exchangeRate || 1)
+}
+
+/** $/oz → currency per kg */
+export function pricePerKgFromOz(pricePerOz, exchangeRate = 1) {
+  const kgPerOz = OZ_G / 1000
+  return (Number(pricePerOz) / kgPerOz) * Number(exchangeRate || 1)
 }
 
 export function pricePerLitre(currentPrice, exchangeRate, gallonFactor = GAL_L_US) {
@@ -745,7 +746,7 @@ export function pricePerLitre(currentPrice, exchangeRate, gallonFactor = GAL_L_U
 }
 
 /**
- * Q7 getConversionResult — also supports $/gal → /升 and source→target FX.
+ * getConversionResult — $/lb → /kg; $/gal → /L; source→target FX.
  */
 export function getConversionResult(rawValue, unitType, currentPrice, options = {}) {
   let targetCurrency = options.targetCurrency
@@ -794,24 +795,26 @@ export function getConversionResult(rawValue, unitType, currentPrice, options = 
       currentPrice != null &&
       currentPrice !== '' &&
       (PRICEABLE.has(unit) || PRICEABLE.has(String(unitType || '').toLowerCase())))
-  if (
-    allowPriceFx &&
-    targetCurrency !== 'OFF' &&
-    currentPrice != null &&
-    currentPrice !== ''
-  ) {
+  if (allowPriceFx && currentPrice != null && currentPrice !== '') {
     const src = options.sourceCurrency || 'USD'
-    const exchangeRate =
-      options.exchangeRate != null
-        ? options.exchangeRate
-        : getCrossRate(src, targetCurrency, options.fxCache || null)
-    if (exchangeRate != null) {
+    if (targetCurrency === 'OFF') {
       if (unit === 'lb' || unitType === 'lb') {
-        const ppj = pricePerJin(currentPrice, exchangeRate)
-        resultText += ` / ${getCurrencySymbol(targetCurrency)}${ppj.toFixed(1)}/${jinLabel(strings)}`
-      } else if (unit === 'gal' || unitType === 'gal') {
-        const ppl = pricePerLitre(currentPrice, exchangeRate, galFactor)
-        resultText += ` / ${getCurrencySymbol(targetCurrency)}${ppl.toFixed(1)}/${litreLabel(strings)}`
+        const ppk = pricePerKg(currentPrice, 1)
+        resultText += ` / ${getCurrencySymbol(src)}${ppk.toFixed(2)}/kg`
+      }
+    } else {
+      const exchangeRate =
+        options.exchangeRate != null
+          ? options.exchangeRate
+          : getCrossRate(src, targetCurrency, options.fxCache || null)
+      if (exchangeRate != null) {
+        if (unit === 'lb' || unitType === 'lb') {
+          const ppk = pricePerKg(currentPrice, exchangeRate)
+          resultText += ` / ${getCurrencySymbol(targetCurrency)}${ppk.toFixed(2)}/kg`
+        } else if (unit === 'gal' || unitType === 'gal') {
+          const ppl = pricePerLitre(currentPrice, exchangeRate, galFactor)
+          resultText += ` / ${getCurrencySymbol(targetCurrency)}${ppl.toFixed(2)}/${litreLabel(strings)}`
+        }
       }
     }
   }
@@ -858,20 +861,26 @@ export function enrichHit(hit, options = {}) {
       : gallonLitres(options.srcConfig || options.sourceCurrency || 'US')
 
   if (hit.kind === 'price_per_weight') {
+    const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD')
     const rate = resolveHitRate(hit, options)
     if (hit.unit === 'lb') {
       if (targetCurrency === 'OFF' || rate == null) {
-        const label = `${formatNumber(LB_KG)} kg/lb`
+        const ppk = pricePerKg(hit.value, 1)
+        const label = `${getCurrencySymbol(src)}${ppk.toFixed(2)}/kg`
         return { ...hit, unitResolved: 'lb', label, metricLabel: label }
       }
-      const ppj = pricePerJin(hit.value, rate)
-      const label = `${sym}${ppj.toFixed(1)}/${jinLabel(strings)}`
+      const ppk = pricePerKg(hit.value, rate)
+      const label = `${sym}${ppk.toFixed(2)}/kg`
       return { ...hit, unitResolved: 'lb', label, metricLabel: label }
     }
-    if (hit.unit === 'oz' && targetCurrency !== 'OFF' && rate != null) {
-      const pricePerJinUsd = (hit.value / OZ_G) * 500
-      const ppj = pricePerJinUsd * rate
-      const label = `${sym}${ppj.toFixed(1)}/${jinLabel(strings)}`
+    if (hit.unit === 'oz') {
+      if (targetCurrency === 'OFF' || rate == null) {
+        const ppk = pricePerKgFromOz(hit.value, 1)
+        const label = `${getCurrencySymbol(src)}${ppk.toFixed(2)}/kg`
+        return { ...hit, unitResolved: 'oz', label, metricLabel: label }
+      }
+      const ppk = pricePerKgFromOz(hit.value, rate)
+      const label = `${sym}${ppk.toFixed(2)}/kg`
       return { ...hit, unitResolved: 'oz', label, metricLabel: label }
     }
   }
@@ -883,7 +892,7 @@ export function enrichHit(hit, options = {}) {
       return { ...hit, unitResolved: 'gal', label, metricLabel: label }
     }
     const ppl = pricePerLitre(hit.value, rate, galFactor)
-    const label = `${sym}${ppl.toFixed(1)}/${litreLabel(strings)}`
+    const label = `${sym}${ppl.toFixed(2)}/${litreLabel(strings)}`
     return { ...hit, unitResolved: 'gal', label, metricLabel: label }
   }
 
@@ -1016,7 +1025,8 @@ if (typeof window !== 'undefined') {
     formatNumber,
     parseNumber,
     combineHeightHits,
-    pricePerJin,
+    pricePerKg,
+    pricePerKgFromOz,
     pricePerLitre,
     convertUsShoeMen,
     convertUsShoeWomen,
@@ -1030,7 +1040,6 @@ if (typeof window !== 'undefined') {
     fxBaseFromHit,
     objectContainRect,
     mapContentBoxToElement,
-    jinLabel,
     litreLabel,
     euCnLabel,
     dressLabel,
@@ -1043,6 +1052,5 @@ if (typeof window !== 'undefined') {
     GAL_L_US,
     GAL_L_UK,
     MI_KM,
-    LB_KG_PRICE,
   }
 }
