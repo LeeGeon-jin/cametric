@@ -18,6 +18,7 @@ import {
   sourceCurrency,
   isUscaukContext,
 } from './engine.js'
+import { resolveAutoRegion } from './region-locate.js'
 import { appEngineOptions } from './app-engine-options.js'
 import { formatFxStatusMessage as formatFxStatusMessagePure } from './fx-status.js'
 import {
@@ -43,9 +44,17 @@ const state = {
   lastRawText: '',
   lastBoxes: [],
   statusKey: null,
+  /** R19: GPS → IP → locale resolved region { region, source, country } */
+  location: null,
 }
 
 const $ = (id) => document.getElementById(id)
+
+function locationRegionForOpts() {
+  const loc = state.location
+  if (!loc || !loc.region) return ''
+  return String(loc.region).toUpperCase()
+}
 
 function gateOptionsForUi(text = '') {
   const prefs = readPrefs()
@@ -57,7 +66,8 @@ function gateOptionsForUi(text = '') {
     (typeof navigator !== 'undefined' && navigator.language ? [navigator.language] : [])
   const timeZone =
     (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || ''
-  return { srcConfig, manualSrc, lang, languages, timeZone }
+  const locationRegion = locationRegionForOpts()
+  return { srcConfig, manualSrc, lang, languages, timeZone, locationRegion }
 }
 
 /** R16: industry UI only for US/CA/UK; elsewhere hidden and prefs ignored. */
@@ -526,6 +536,7 @@ function resolvedSrcConfig(text = '') {
       (typeof Intl !== 'undefined' &&
         Intl.DateTimeFormat().resolvedOptions().timeZone) ||
       '',
+    locationRegion: locationRegionForOpts(),
   })
 }
 
@@ -542,6 +553,7 @@ function engineOptions(text = '') {
     (typeof navigator !== 'undefined' && navigator.language ? [navigator.language] : [])
   const timeZone =
     (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || ''
+  const locationRegion = locationRegionForOpts()
   return appEngineOptions({
     text: text || state.lastRawText || '',
     lang,
@@ -552,9 +564,81 @@ function engineOptions(text = '') {
     industryMode: industryFromSrc(),
     languages,
     timeZone,
+    locationRegion,
+    locationSource: state.location?.source || '',
     fxCache: state.fx,
     strings: i18nStrings(),
   })
+}
+
+/**
+ * R19: GPS → free IP → language/TZ. Manual src lock unchanged.
+ * Inject hooks via window.__cametricRegionHooks for permanent Playwright tests.
+ */
+async function refreshLocationRegion() {
+  const prefs = readPrefs()
+  const manualSrc = $('srcConfig')?.value || prefs.srcConfig || 'AUTO'
+  const hooks =
+    (typeof window !== 'undefined' && window.__cametricRegionHooks) || {}
+  const languages =
+    (typeof navigator !== 'undefined' && navigator.languages && [...navigator.languages]) ||
+    (typeof navigator !== 'undefined' && navigator.language ? [navigator.language] : [])
+  const timeZone =
+    (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || ''
+  try {
+    const resolved = await resolveAutoRegion({
+      manualSrc,
+      lang: state.lang || prefs.lang || '',
+      languages,
+      timeZone,
+      geolocation: hooks.geolocation,
+      fetchImpl: hooks.fetchImpl,
+      endpoints: hooks.endpoints,
+      skipGps: !!hooks.skipGps,
+      skipIp: !!hooks.skipIp,
+      gpsResult: hooks.gpsResult,
+      ipResult: hooks.ipResult,
+      ipCountry: hooks.ipCountry,
+      lat: hooks.lat,
+      lng: hooks.lng,
+      ignoreOffline: !!hooks.ignoreOffline,
+    })
+    state.location = resolved
+    if (typeof window !== 'undefined') {
+      window.__cametricLocation = resolved
+    }
+    syncIndustryVisibility()
+    return resolved
+  } catch (err) {
+    const fallback = {
+      region: inferRegionPreset({
+        manualSrc,
+        lang: state.lang || prefs.lang || '',
+        languages,
+        timeZone,
+      }),
+      source: 'locale',
+      country: null,
+      error: String(err?.message || err),
+    }
+    // If locale defaulted US without USCAUK signals, treat as OTHER for gate
+    if (
+      fallback.region === 'US' &&
+      !isUscaukContext({
+        manualSrc: 'AUTO',
+        srcConfig: 'US',
+        lang: state.lang || prefs.lang || '',
+        languages,
+        timeZone,
+      })
+    ) {
+      fallback.region = 'OTHER'
+    }
+    state.location = fallback
+    if (typeof window !== 'undefined') window.__cametricLocation = fallback
+    syncIndustryVisibility()
+    return fallback
+  }
 }
 
 async function onShutter() {
@@ -616,10 +700,17 @@ async function onShutter() {
       image: frozenUrl,
     })
 
-    // R18 C: surface OCR reject / uncertain in the status strip
-    if (ocr.rejected || (ocr.uncertain && !results.length)) {
+    // R18/R19 C: surface OCR reject / uncertain even when some hits exist
+    // (silent-wrong risk: fractions, primes, pack ×, Net wt OCR junk)
+    if (ocr.rejected || ocr.uncertain) {
+      const hitBit = results.length
+        ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
+            '{n}',
+            String(results.length),
+          ) + ' · '
+        : ''
       setStatus(
-        t('ocr_uncertain', 'OCR uncertain — retake or use Manual OCR'),
+        hitBit + t('ocr_uncertain', 'OCR uncertain — retake or use Manual OCR'),
         ocr.rejected ? 'ocr_rejected' : 'ocr_uncertain',
       )
     } else {
@@ -712,7 +803,8 @@ function bindPrefs() {
 
   $('srcConfig')?.addEventListener('change', (e) => {
     writePrefs({ srcConfig: e.target.value })
-    syncIndustryVisibility()
+    // Manual region lock / AUTO re-resolve GPS→IP→locale
+    void refreshLocationRegion().then(() => syncIndustryVisibility())
   })
   $('currencyConfig')?.addEventListener('change', (e) => {
     writePrefs({ currencyConfig: e.target.value })
@@ -850,6 +942,13 @@ async function init() {
     )
     setStatus(t('camera_ready', 'Align label in the box, then snap'), 'camera_ready')
   }
+
+  // R19 region: GPS → free IP → language/TZ (non-blocking for camera)
+  if (typeof window !== 'undefined') {
+    window.__cametricRefreshLocation = refreshLocationRegion
+    window.__cametricGetLocation = () => state.location
+  }
+  await refreshLocationRegion()
 
   $('shutterBtn')?.addEventListener('click', onShutter)
   $('historyBtn')?.addEventListener('click', openHistory)

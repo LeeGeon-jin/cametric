@@ -226,6 +226,8 @@ test('r8-10: npm build stamps SW REV from content hash; CSS rebuild path', () =>
     'js/currencies.js',
     'js/currency-guards.js',
     'js/region-unit-matrix.js',
+    'js/region-locate.js',
+    'js/sign-layout.js',
     'js/camera.js',
     'js/storage.js',
     'js/ocr-worker.js',

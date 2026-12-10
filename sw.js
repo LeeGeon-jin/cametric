@@ -7,7 +7,7 @@ workbox.core.clientsClaim()
 
 workbox.core.setCacheNameDetails({ prefix: 'cametric' })
 
-const REV = 'v2.2.0-4a0b2f5d'
+const REV = 'v2.2.0-27b90833'
 
 // App shell + offline OCR model + local vendor libs
 workbox.precaching.precacheAndRoute([
@@ -60,6 +60,8 @@ workbox.precaching.precacheAndRoute([
   { url: './js/app-engine-options.js', revision: REV },
   { url: './js/fx-status.js', revision: REV },
   { url: './js/region-unit-matrix.js', revision: REV },
+  { url: './js/region-locate.js', revision: REV },
+  { url: './js/sign-layout.js', revision: REV },
   { url: './js/storage.js', revision: REV },
   { url: './assets/icons/icon-192x192.png', revision: REV },
   { url: './assets/icons/icon-512x512.png', revision: REV },

@@ -166,13 +166,13 @@
         )
         cases.push(await run('clean-acre', '1 acre', { fontSize: 56 }, { outside: true, lang: 'de', unit: 'acre' }))
         cases.push(await run('clean-ft', "6'", { fontSize: 72 }, { outside: true, lang: 'de', someLabel: '1|6|m' }))
-        // Real red-circle layout: digit only — bare digit must stay empty (R17 B)
+        // R19 H: real red-circle — assert OCR actual / layout; do not paint LIMIT when unread
         cases.push(
           await run(
             'layout-red-5',
             '5',
-            { fontSize: 72, redCircle: true },
-            { region: 'UK', empty: true },
+            { fontSize: 72, w: 400, h: 400, redCircle: true },
+            { region: 'UK', someLabel: '8\\s*km\\/h|5' },
           ),
         )
         // Degraded: blur+noise — reject/uncertain/empty; dual numeric confidences required (R17 H)

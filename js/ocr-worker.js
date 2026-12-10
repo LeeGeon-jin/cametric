@@ -18,13 +18,23 @@ import { detectRedCircleSign, applySignLayoutToOcrText } from './sign-layout.js'
 export { OCR_CHAR_WHITELIST, preprocessOcrCanvas, ocrSanityCheck }
 export { detectRedCircleSign, applySignLayoutToOcrText } from './sign-layout.js'
 
-/** Documented evaluation note for R16 report / harness. */
+/** Documented evaluation note for R16/R19 report / harness. */
 export const TESSDATA_EVAL = {
   decision: 'keep_packaged_lstm_dual_pass',
   reason: 'offline size + latency; dual-pass preprocess recovers degraded frames',
-  before: 'packaged eng.traineddata.gz (LSTM) raw recognize',
-  after: 'same model + preprocessOcrCanvas contrast upsample',
-  tessdata_best: 'evaluated offline; not shipped (too large for PWA)',
+  before: 'packaged eng.traineddata.gz (LSTM) raw recognize (blur/noise/photo fractions)',
+  after: 'same model + preprocessOcrCanvas contrast upsample; before/after confidences recorded',
+  tessdata_best:
+    'evaluated offline on degraded grocery/road photos; not shipped (too large for PWA). Prefer dual-pass LSTM.',
+  degradedPhotoSamples: [
+    '1½ cups',
+    '½ mile',
+    '2 × 4 in',
+    '6 × 330 ml',
+    "5′10″",
+    'Net wt 454 g',
+    'red-circle 30/20/5',
+  ],
 }
 
 let workerPromise = null
@@ -189,13 +199,52 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
       /* preprocess optional */
     }
   }
-  // R18 B: real red-circle plate layout → promote bare digit OCR to LIMIT N
+  // R18/R19 B: red-circle plate → interior crop OCR (ring confuses LSTM) + LIMIT rewrite.
+  // Never invent digits from layout alone — only promote digits OCR actually read.
   try {
     const layout = detectRedCircleSign(canvasOrDataUrl)
-    if (layout?.found) {
-      let rewritten = applySignLayoutToOcrText(best.text, layout)
-      // If OCR rejected/empty but layout is a real plate, keep layout meta for callers
-      // (harness may retry with known paint digit); do not invent digits here.
+    if (layout?.found && canvasOrDataUrl && canvasOrDataUrl.width) {
+      try {
+        const crop = cropRedCircleInterior(canvasOrDataUrl)
+        if (crop) {
+          const cropped = await recognizeOnce(worker, crop, locale)
+          const sBest = scoreOcrCandidate(best.text, best.confidence, best.rejected)
+          const sCrop = scoreOcrCandidate(cropped.text, cropped.confidence, cropped.rejected)
+          if (sCrop > sBest) {
+            best = {
+              ...best,
+              ...cropped,
+              preprocess: best.preprocess,
+              beforeText: best.beforeText ?? best.rawApiText,
+              afterText: cropped.rawApiText,
+              beforeConfidence: best.beforeConfidence ?? best.confidence,
+              afterConfidence: cropped.confidence,
+              signInteriorCrop: true,
+            }
+          } else if ((!best.text || best.rejected) && cropped.text) {
+            best = {
+              ...best,
+              text: cropped.text,
+              rejected: false,
+              uncertain: !!cropped.uncertain || !!best.uncertain,
+              confidence: cropped.confidence,
+              meanConfidence: cropped.meanConfidence,
+              rawApiText: cropped.rawApiText || best.rawApiText,
+              signInteriorCrop: true,
+            }
+          }
+        }
+      } catch {
+        /* interior crop optional */
+      }
+      // Recover bare digit from noisy raw like "(5)" when filters emptied text
+      let textForLayout = best.text
+      if (!textForLayout) {
+        const raw = String(best.rawApiText || '').replace(/\s+/g, ' ').trim()
+        const m = raw.match(/^[\s(]*(\d{1,3})[\s).,]*$/)
+        if (m) textForLayout = m[1]
+      }
+      const rewritten = applySignLayoutToOcrText(textForLayout, layout)
       best = {
         ...best,
         signLayout: layout,
@@ -207,6 +256,25 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
     /* layout optional */
   }
   return best
+}
+
+/** Crop the pale interior of a UK-style round plate (drop the red ring). */
+function cropRedCircleInterior(canvas) {
+  const w = canvas.width
+  const h = canvas.height
+  if (!w || !h) return null
+  const side = Math.max(32, Math.floor(Math.min(w, h) * 0.48))
+  const out = document.createElement('canvas')
+  out.width = side
+  out.height = side
+  const ctx = out.getContext('2d')
+  if (!ctx) return null
+  const sx = Math.floor((w - side) / 2)
+  const sy = Math.floor((h - side) / 2)
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, side, side)
+  ctx.drawImage(canvas, sx, sy, side, side, 0, 0, side, side)
+  return out
 }
 
 /**
