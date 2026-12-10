@@ -118,14 +118,7 @@ describe('round16', { concurrency: false }, () => {
         lang: 'de',
       })
       for (const raw of REVERSE_SOURCE_CORPUS) {
-        if (/US\$/.test(raw)) {
-          // Explicit US$ may remain USD — must not remap to the locked source
-          assert.ok(
-            !analyzeText(raw, { ...locked, includeCurrencyHits: true }).some((h) => h.unit === code),
-            `${code} remapped ${raw}`,
-          )
-          continue
-        }
+        // R21: US$ also empty under non-USD locks (no exemption)
         assert.ok(
           !analyzeText(raw, { ...locked, includeCurrencyHits: true }).some(
             (h) => h.kind === 'currency' || String(h.kind || '').startsWith('price_per'),

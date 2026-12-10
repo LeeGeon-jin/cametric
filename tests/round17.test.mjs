@@ -179,7 +179,7 @@ describe('round17', { concurrency: false }, () => {
     const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
     assert.match(css, /#manualPanel[\s\S]*visibility:\s*visible/)
     assert.match(css, /#resultsPanel\.has-results[\s\S]*max-height:\s*(?:min\(|(?:20|22|28)vh)/)
-    assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*(?:3\.6|4\.85|5\.55)rem/)
+    assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*(?:3\.6|4\.85|5\.55|5\.9)rem/)
   })
 
   test('r17 permanent corpus fix13–17 every sample', () => {

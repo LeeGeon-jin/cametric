@@ -133,14 +133,14 @@ test('r14-b4: source-currency reverse corpus stays 0 without lock', () => {
       raw,
     )
   }
-  // Locked SGD must not treat foreign US$ as SGD money when longest-prefix disagrees
+  // R21: Locked SGD → US$ yields no money at all (no USD exemption)
   const sgd = appEngineOptions({
     sourceCurrencyConfig: 'SGD',
     currencyConfig: 'USD',
     fxCache: { rates: { USD: 1, SGD: 1.3 }, base: 'USD' },
   })
   assert.ok(
-    !analyzeText('US$ 10', { ...sgd, includeCurrencyHits: true }).some((h) => h.unit === 'SGD'),
+    !analyzeText('US$ 10', { ...sgd, includeCurrencyHits: true }).some((h) => h.kind === 'currency'),
   )
 })
 
@@ -167,7 +167,7 @@ test('r14-b6: $5-10 range; 99p/100g and 990 HUF/kg keep suffixes', () => {
 test('r14-b5: 320 layout — focal intact + results ≥3 lines + overlay ≥152 (Playwright)', { timeout: 120000 }, async () => {
   const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
   assert.match(css, /min-height:\s*152px/)
-  assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*(?:3\.6|4\.85|5\.55)rem/)
+  assert.match(css, /#resultsPanel\.has-results[\s\S]*min-height:\s*(?:3\.6|4\.85|5\.55|5\.9)rem/)
   assert.match(css, /#focalBox[\s\S]*max-width:\s*calc\(100%/)
   let chromium
   try {

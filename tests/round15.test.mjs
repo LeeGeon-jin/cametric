@@ -93,7 +93,9 @@ test('r15-5: source-currency reverse corpus 0 without price context', () => {
     currencyConfig: 'USD',
     fxCache: { rates: { USD: 1, SGD: 1.3 }, base: 'USD' },
   })
-  assert.ok(!analyzeText('US$ 10', { ...sgd, includeCurrencyHits: true }).some((h) => h.unit === 'SGD'))
+  assert.ok(
+    !analyzeText('US$ 10', { ...sgd, includeCurrencyHits: true }).some((h) => h.kind === 'currency'),
+  )
 })
 
 test('r15-6: 2,99 $/lb, 12 Ibs, 6’2”, 12 OZ', () => {

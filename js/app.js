@@ -4,6 +4,7 @@
 
 import { CameraController } from './camera.js'
 import { recognizeImage, mapBoxesToFullFrame } from './ocr-worker.js'
+import { textLooksOcrUncertain } from './ocr-normalize.js'
 import {
   analyzeText,
   fetchFxRates,
@@ -337,7 +338,7 @@ function renderResultsList(results) {
   for (const r of results) {
     const li = document.createElement('li')
     li.className =
-      'rounded-lg bg-slate-800/80 border border-slate-700 px-3 py-2 flex justify-between gap-3 items-start'
+      'rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 flex justify-between gap-2 items-center'
     li.innerHTML = `<span class="text-slate-300 text-sm break-all">${escapeHtml(r.raw || '')}</span>
       <span class="text-emerald-300 font-semibold text-sm text-right">${escapeHtml(r.label || r.metricLabel || '')}</span>`
     list.appendChild(li)
@@ -674,15 +675,6 @@ async function refreshLocationRegion() {
   }
 }
 
-/** Text patterns that often OCR wrong — surface uncertain even when some hits exist. */
-function textLooksOcrUncertain(text = '') {
-  const s = String(text || '')
-  return (
-    /[½¼¾⅓⅔⅛]|[′″]|\d+\s*[×xX]\s*\d+|[\u2018\u2019']\s*\d|2½\s*["\u201D\u2033]|5\s*[′']\s*10|6\s*[’']\s*2|\b[1-9]1\/2\b|\b[1-9]\s+1\/2\b/.test(
-      s,
-    )
-  )
-}
 
 async function onShutter() {
   if (state.busy) return
@@ -723,6 +715,16 @@ async function onShutter() {
       signLayout: ocr.signLayout || null,
       meanConfidence: ocr.meanConfidence ?? null,
     }
+    // R21: expose last shutter OCR for Playwright (fake cam → shutter → Tesseract)
+    if (typeof window !== 'undefined') {
+      window.__cametricLastOcr = {
+        text: ocr.text || '',
+        rejected: !!ocr.rejected,
+        uncertain: !!ocr.uncertain,
+        labels: results.map((r) => r.label),
+        signLayoutApplied: !!ocr.signLayoutApplied,
+      }
+    }
 
     // Canvas = rectangles only; DOM = single chip set (no duplicate labels)
     const rectBoxes = results
@@ -743,9 +745,15 @@ async function onShutter() {
       image: frozenUrl,
     })
 
-    // R18/R20 C: uncertain even with hits (fractions / primes / lumber × / Net wt OCR junk)
+    // R18/R20/R21 C: uncertain even with hits (fractions / primes / lumber × / Net wt OCR junk).
+    // Also inspect dual-pass before/after — LSTM may drop ½ / 2x4In on the winning pass.
     const uncertain =
-      !!ocr.rejected || !!ocr.uncertain || textLooksOcrUncertain(ocr.text || '')
+      !!ocr.rejected ||
+      !!ocr.uncertain ||
+      textLooksOcrUncertain(ocr.text || '') ||
+      textLooksOcrUncertain(ocr.beforeText || '') ||
+      textLooksOcrUncertain(ocr.afterText || '') ||
+      textLooksOcrUncertain(ocr.rawApiText || '')
     if (uncertain) {
       const hitBit = results.length
         ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
