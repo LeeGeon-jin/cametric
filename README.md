@@ -164,8 +164,11 @@ Or open `index.html` behind HTTPS / localhost. Allow camera permission, align a 
 ## Tests
 
 ```bash
-node --test tests/*.mjs
+npm install   # installs playwright (dependency) + Chromium via postinstall
+npm test      # ensure-playwright then full Node test suite (incl. OCR harness)
 ```
+
+`playwright@1.49.1` is a runtime `dependency` (not only dev) so clean `npm ci` / production-style installs still get the module for `r15-ocr-playwright`. Browsers are fetched by `scripts/ensure-playwright.mjs` on `postinstall` and again at the start of `npm test` (no manual `npx playwright install` needed). Set `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` only if you intentionally skip browser fetch.
 
 ## License
 

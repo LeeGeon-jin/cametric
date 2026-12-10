@@ -111,7 +111,15 @@ test('r15-6: 2,99 $/lb, 12 Ibs, 6’2”, 12 OZ', () => {
 })
 
 test('r15-ocr-playwright: degraded vs clean camera frames (before/after)', { timeout: 240000 }, async () => {
-  const { chromium } = await import('playwright')
+  let chromium
+  try {
+    ;({ chromium } = await import('playwright'))
+  } catch (err) {
+    assert.fail(
+      'playwright package missing — run `npm install` (playwright is a dependency) / `npm test` runs scripts/ensure-playwright.mjs first. ' +
+        String(err?.message || err),
+    )
+  }
   assert.ok(fs.existsSync(path.join(root, 'assets/models/eng.traineddata.gz')))
 
   let resolveResult
