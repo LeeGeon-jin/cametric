@@ -182,18 +182,19 @@ test('r5-A6d: pack price + size → unit price', () => {
   assert.ok(analyzed.some((h) => h.fromPack || h.kind === 'price_per_weight'))
 })
 
-test('r5-A7: FX ~60s stale + fallbacks + app wiring', () => {
-  assert.equal(FX_STALE_MS, 60_000)
+test('r5-A7: FX fallbacks + status wiring (R6: daily cache supersedes 60s timer)', () => {
+  assert.ok(FX_STALE_MS >= 60_000)
   assert.ok(FX_API_FALLBACKS.length >= 2)
   assert.ok(FX_API_FALLBACKS.some((u) => /open\.er-api/.test(u)))
   assert.ok(FX_API_FALLBACKS.some((u) => /frankfurter/.test(u)))
-  assert.equal(fxIsFresh({ rates: { CNY: 7 }, fetchedAt: Date.now() - 10_000 }, Date.now()), true)
-  assert.equal(fxIsFresh({ rates: { CNY: 7 }, fetchedAt: Date.now() - 70_000 }, Date.now()), false)
+  assert.equal(
+    fxIsFresh({ rates: { CNY: 7 }, fetchedAt: Date.now() - 10_000, dateKey: new Date().toISOString().slice(0, 10) }, Date.now()),
+    true,
+  )
   const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
-  assert.ok(app.includes('startFxTimer'))
-  assert.ok(app.includes('fxIsFresh'))
   assert.ok(app.includes('updateFxTimeLabel'))
   assert.ok(app.includes('FX_STALE_MS'))
+  assert.ok(!app.includes('startFxTimer'))
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
   assert.ok(/frankfurter|open\.er-api|FX/i.test(readme))
   assert.ok(/paid|Open Exchange|exchangerate-api|currencyapi/i.test(readme))

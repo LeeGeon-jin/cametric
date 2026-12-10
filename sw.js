@@ -7,7 +7,7 @@ workbox.core.clientsClaim()
 
 workbox.core.setCacheNameDetails({ prefix: 'cametric' })
 
-const REV = 'v2.1.0-24c02955'
+const REV = 'v2.1.0-aa9674b7'
 
 // App shell + offline OCR model + local vendor libs
 workbox.precaching.precacheAndRoute([

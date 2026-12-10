@@ -17,8 +17,8 @@
   "error": "エラー",
   "camera_error": "カメラを開けません — HTTPS と許可が必要です",
   "camera_ready": "枠内にラベルを合わせて撮影",
-  "fx_ok": "為替レート準備完了",
-  "fx_stale": "キャッシュ為替を使用",
+  "fx_ok": "FX {d} · {s}",
+  "fx_stale": "キャッシュ FX {d} · {s}",
   "fx_fail": "為替なし — 単位のみ",
   "currency_set": "通貨を更新しました",
   "net_online": "オンライン",
@@ -50,6 +50,10 @@
   "net_label": "ネットワーク",
   "frozen_alt": "凍結キャプチャ",
   "src_ca": "🇨🇦 カナダ（米国液量/CAD）",
-  "fx_time_ok": "FX {t}",
-  "fx_time_stale": "FX {t}（失効）"
+  "fx_time_ok": "FX {d} · {s}",
+  "fx_time_stale": "FX {d} · {s}（失効）",
+  "src_auto": "🌐 地域自動",
+  "industry_weather": "天気",
+  "industry_gas": "燃料",
+  "fx_unavailable": "{code} 利用不可"
 }

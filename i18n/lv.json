@@ -17,8 +17,8 @@
   "error": "Kļūda",
   "camera_error": "Kamera bloķēta — izmantojiet HTTPS / atļaujiet piekļuvi",
   "camera_ready": "Izlīdziniet etiķeti un fotografējiet",
-  "fx_ok": "FX kursi gatavi",
-  "fx_stale": "Izmanto kešotos kursus",
+  "fx_ok": "FX {d} · {s}",
+  "fx_stale": "Using cached FX {d} · {s}",
   "fx_fail": "FX nav pieejams — tikai vienības",
   "currency_set": "Valūta atjaunināta",
   "net_online": "Tiešsaistē",
@@ -50,6 +50,10 @@
   "net_label": "Tīkls",
   "frozen_alt": "Iesaldēts kadrs",
   "src_ca": "🇨🇦 CA (US liquid / CAD)",
-  "fx_time_ok": "FX {t}",
-  "fx_time_stale": "FX {t} (stale)"
+  "fx_time_ok": "FX {d} · {s}",
+  "fx_time_stale": "FX {d} · {s} (stale)",
+  "src_auto": "🌐 Auto region",
+  "industry_weather": "Weather",
+  "industry_gas": "Gas / fuel",
+  "fx_unavailable": "{code} unavailable"
 }

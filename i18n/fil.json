@@ -17,8 +17,8 @@
   "error": "May mali",
   "camera_error": "Hindi mabuksan ang camera — gumamit ng HTTPS / payagan ang permiso",
   "camera_ready": "Ihanay ang label sa kahon, tapos kumuha ng larawan",
-  "fx_ok": "Handa na ang halaga ng palitan",
-  "fx_stale": "Ginagamit ang naka-imbak na halaga ng palitan",
+  "fx_ok": "FX {d} · {s}",
+  "fx_stale": "Using cached FX {d} · {s}",
   "fx_fail": "Walang halaga ng palitan — yunit lang",
   "currency_set": "Na-update ang pera",
   "net_online": "May koneksyon",
@@ -50,6 +50,10 @@
   "net_label": "Koneksyon",
   "frozen_alt": "Naka-freeze na kuha",
   "src_ca": "🇨🇦 CA (US liquid / CAD)",
-  "fx_time_ok": "FX {t}",
-  "fx_time_stale": "FX {t} (stale)"
+  "fx_time_ok": "FX {d} · {s}",
+  "fx_time_stale": "FX {d} · {s} (stale)",
+  "src_auto": "🌐 Auto region",
+  "industry_weather": "Weather",
+  "industry_gas": "Gas / fuel",
+  "fx_unavailable": "{code} unavailable"
 }

@@ -7,9 +7,13 @@ import { recognizeImage, mapBoxesToFullFrame } from './ocr-worker.js'
 import {
   analyzeText,
   fetchFxRates,
-  fxIsFresh,
+  fxRateAvailable,
+  fxSourceName,
   FX_STALE_MS,
+  TARGET_FX_CURRENCIES,
+  currencyOptionLabel,
   getCrossRate,
+  inferRegionPreset,
   resolveBubbleLayout,
   sourceCurrency,
 } from './engine.js'
@@ -33,7 +37,6 @@ const state = {
   lastRawText: '',
   lastBoxes: [],
   statusKey: null,
-  fxTimer: null,
 }
 
 const $ = (id) => document.getElementById(id)
@@ -42,6 +45,28 @@ function industryFromSrc() {
   const industryEl = $('industryMode')
   if (industryEl && industryEl.value) return industryEl.value
   return 'auto'
+}
+
+/** Fill Currency FX select with every language-table ISO code (R6 #16). */
+function populateCurrencySelect(selected) {
+  const sel = $('currencyConfig')
+  if (!sel) return
+  const keep = selected || sel.value || 'OFF'
+  const offLabel = t('currency_off', 'OFF ❌ Off (units only)')
+  sel.innerHTML = ''
+  const off = document.createElement('option')
+  off.value = 'OFF'
+  off.setAttribute('data-i18n', 'currency_off')
+  off.textContent = offLabel
+  sel.appendChild(off)
+  for (const code of TARGET_FX_CURRENCIES) {
+    const opt = document.createElement('option')
+    opt.value = code
+    opt.textContent = currencyOptionLabel(code)
+    sel.appendChild(opt)
+  }
+  if ([...sel.options].some((o) => o.value === keep)) sel.value = keep
+  else sel.value = 'OFF'
 }
 
 async function loadI18n(lang) {
@@ -90,6 +115,7 @@ function applyI18n() {
   const langSelect = $('langSelect')
   if (langSelect) langSelect.value = state.lang
   // Keep selected <option> values; refresh option labels via data-i18n above.
+  populateCurrencySelect($('currencyConfig')?.value || 'OFF')
   showInstallHint()
   setNetworkStatus(navigator.onLine, !!state.fx?.stale)
   refreshDynamicUiAfterLang()
@@ -120,7 +146,7 @@ function refreshDynamicUiAfterLang() {
   }
 
   if (state.lastRawText) {
-    const results = analyzeText(state.lastRawText, engineOptions())
+    const results = analyzeText(state.lastRawText, engineOptions(state.lastRawText))
     state.lastResults = results
     renderResultsList(results)
     if (state.lastBoxes?.length && camera) {
@@ -136,6 +162,7 @@ function i18nStrings() {
     unit_sheng: t('unit_sheng', 'L'),
     apparel_eu_cn: t('apparel_eu_cn', 'EU/CN'),
     apparel_cn: t('apparel_cn', 'CN'),
+    fx_unavailable: t('fx_unavailable', '{code} unavailable'),
   }
 }
 
@@ -219,7 +246,14 @@ function rectsOverlap(a, b, pad = 4) {
   )
 }
 
-/** Place DOM chips; Collision avoidance via measured rects after layout, then pulse. */
+function applyDraftPositions(drafts) {
+  for (const d of drafts) {
+    d.el.style.left = `${d.leftPct}%`
+    d.el.style.top = `${Math.min(88, d.topPct)}%`
+  }
+}
+
+/** Place DOM chips; Collision avoidance via measured rects; re-check after animation. */
 function placeDomBubbles(enriched, fullBoxes) {
   const container = $('overlayContainer')
   if (!container) return
@@ -264,44 +298,63 @@ function placeDomBubbles(enriched, fullBoxes) {
     })
   })
 
-  resolveBubbleLayout(drafts, { width: host.width, height: host.height })
+  const hostBox = { width: host.width, height: host.height }
+  resolveBubbleLayout(drafts, hostBox)
+  applyDraftPositions(drafts)
   for (const d of drafts) {
-    d.el.style.left = `${d.leftPct}%`
-    d.el.style.top = `${Math.min(88, d.topPct)}%`
     d.el.style.visibility = 'visible'
-    // Animate only after measured placement (A2)
     requestAnimationFrame(() => d.el.classList.add('animate-pulse-once'))
   }
+
+  // After animation, remeasure real rects and re-resolve if anything still overlaps.
+  const recheck = () => {
+    const host2 = container.getBoundingClientRect()
+    for (const d of drafts) {
+      const br = d.el.getBoundingClientRect()
+      d.widthPx = br.width || d.widthPx
+      d.heightPx = br.height || d.heightPx
+      d.leftPct = (br.left - host2.left) / Math.max(1, host2.width) * 100
+      d.topPct = (br.top - host2.top) / Math.max(1, host2.height) * 100
+    }
+    resolveBubbleLayout(drafts, { width: host2.width, height: host2.height })
+    applyDraftPositions(drafts)
+  }
+  let pending = drafts.length
+  if (!pending) return
+  for (const d of drafts) {
+    const onEnd = () => {
+      d.el.removeEventListener('animationend', onEnd)
+      pending -= 1
+      if (pending <= 0) recheck()
+    }
+    d.el.addEventListener('animationend', onEnd)
+  }
+  // Fallback if animationend never fires
+  setTimeout(recheck, 800)
 }
 
 let camera
 
-function formatFxLocalTime(fx) {
-  const ts = fx?.fetchedAt
-  if (!ts) return ''
-  try {
-    return new Date(ts).toLocaleTimeString(localeForLang(state.lang), {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-  } catch {
-    return new Date(ts).toLocaleTimeString()
-  }
+function formatFxStatus(fx) {
+  if (!fx) return ''
+  const date = fx.dataDate || fx.dateKey || ''
+  const src = fx.sourceName || fxSourceName(fx.sourceUrl) || (fx.source === 'cache' ? 'cache' : 'fx')
+  return { date, src }
 }
 
 function updateFxTimeLabel(fx) {
   const el = $('fxTimeLabel')
   if (!el) return
-  if (!fx?.fetchedAt) {
+  if (!fx?.rates) {
     el.textContent = ''
     return
   }
-  const when = formatFxLocalTime(fx)
-  el.textContent = fx.stale
-    ? t('fx_time_stale', 'FX {t} (stale)').replace('{t}', when)
-    : t('fx_time_ok', 'FX {t}').replace('{t}', when)
-  el.title = when
+  const { date, src } = formatFxStatus(fx)
+  const tpl = fx.stale
+    ? t('fx_time_stale', 'FX {d} · {s} (stale)')
+    : t('fx_time_ok', 'FX {d} · {s}')
+  el.textContent = tpl.replace('{d}', date || '—').replace('{s}', src)
+  el.title = `${date} ${src}`
 }
 
 async function refreshFx({ force = false } = {}) {
@@ -310,10 +363,18 @@ async function refreshFx({ force = false } = {}) {
     state.fx = fx
     setNetworkStatus(navigator.onLine, !!fx.stale)
     updateFxTimeLabel(fx)
+    const { date, src } = formatFxStatus(fx)
+    const cur = $('currencyConfig')?.value
+    const twdNote =
+      cur === 'TWD' && !fxRateAvailable('TWD', fx)
+        ? ` — ${t('fx_unavailable', '{code} unavailable').replace('{code}', 'TWD')}`
+        : ''
     setStatus(
       fx.stale
-        ? t('fx_stale', 'Using cached FX rates')
-        : t('fx_ok', 'FX rates ready'),
+        ? t('fx_stale', 'Using cached FX {d} · {s}')
+            .replace('{d}', date)
+            .replace('{s}', src) + twdNote
+        : t('fx_ok', 'FX {d} · {s}').replace('{d}', date).replace('{s}', src) + twdNote,
       fx.stale ? 'fx_stale' : 'fx_ok',
     )
   } catch (err) {
@@ -324,31 +385,34 @@ async function refreshFx({ force = false } = {}) {
   }
 }
 
-function startFxTimer() {
-  if (state.fxTimer) clearInterval(state.fxTimer)
-  state.fxTimer = setInterval(() => {
-    if (!navigator.onLine) return
-    if (!fxIsFresh(state.fx, Date.now(), FX_STALE_MS)) {
-      refreshFx({ force: true })
-    }
-  }, FX_STALE_MS)
+function resolvedSrcConfig(text = '') {
+  const prefs = readPrefs()
+  const manual = $('srcConfig')?.value || prefs.srcConfig || 'AUTO'
+  return inferRegionPreset({
+    manualSrc: manual,
+    text,
+    lang: state.lang || prefs.lang || navigator.language || '',
+    timeZone:
+      (typeof Intl !== 'undefined' &&
+        Intl.DateTimeFormat().resolvedOptions().timeZone) ||
+      '',
+  })
 }
 
-function engineOptions() {
+function engineOptions(text = '') {
   const prefs = readPrefs()
   const currencyConfig = $('currencyConfig')?.value || prefs.currencyConfig || 'OFF'
-  const srcConfig = $('srcConfig')?.value || prefs.srcConfig || 'US'
+  const srcConfig = resolvedSrcConfig(text || state.lastRawText || '')
   const src = sourceCurrency(srcConfig)
+  const rate =
+    currencyConfig !== 'OFF' ? getCrossRate(src, currencyConfig, state.fx) : null
   return {
     targetCurrency: currencyConfig,
     sourceCurrency: src,
     srcConfig,
     industryMode: industryFromSrc(),
     fxCache: state.fx,
-    exchangeRate:
-      currencyConfig !== 'OFF'
-        ? getCrossRate(src, currencyConfig, state.fx)
-        : null,
+    exchangeRate: rate,
     includeCurrencyHits: currencyConfig !== 'OFF',
     strings: i18nStrings(),
   }
@@ -361,10 +425,7 @@ async function onShutter() {
   $('shutterBtn')?.setAttribute('disabled', 'true')
   setStatus(t('scanning', 'Scanning…'), 'scanning')
   clearOverlayDom()
-  // A7: refresh FX on snap when stale
-  if (!fxIsFresh(state.fx, Date.now(), FX_STALE_MS)) {
-    await refreshFx({ force: true })
-  }
+  // Daily FX: use cache; no snap force-refresh / 60s timer (R6)
 
   try {
     const { canvas: crop, full, offset } = camera.snapFocalRegion()
@@ -382,7 +443,7 @@ async function onShutter() {
     })
 
     const fullBoxes = mapBoxesToFullFrame(ocr.boxes, offset)
-    const opts = engineOptions()
+    const opts = engineOptions(ocr.text)
     const results = analyzeText(ocr.text, opts)
     state.lastRawText = ocr.text
     state.lastBoxes = fullBoxes
@@ -485,8 +546,8 @@ function bindPrefs() {
   const prefs = migrateLangPrefs()
   const lang = resolveStartupLang()
 
-  if ($('srcConfig')) $('srcConfig').value = prefs.srcConfig || 'US'
-  if ($('currencyConfig')) $('currencyConfig').value = prefs.currencyConfig || 'OFF'
+  if ($('srcConfig')) $('srcConfig').value = prefs.srcConfig || 'AUTO'
+  populateCurrencySelect(prefs.currencyConfig || 'OFF')
   if ($('industryMode')) $('industryMode').value = prefs.industryMode || 'auto'
   if ($('langSelect')) $('langSelect').value = lang
 
@@ -495,7 +556,16 @@ function bindPrefs() {
   })
   $('currencyConfig')?.addEventListener('change', (e) => {
     writePrefs({ currencyConfig: e.target.value })
-    setStatus(t('currency_set', 'Currency updated'), 'currency_set')
+    const code = e.target.value
+    if (code !== 'OFF' && state.fx && !fxRateAvailable(code, state.fx)) {
+      setStatus(
+        t('fx_unavailable', '{code} unavailable').replace('{code}', code),
+        'fx_unavailable',
+      )
+    } else {
+      setStatus(t('currency_set', 'Currency updated'), 'currency_set')
+    }
+    updateFxTimeLabel(state.fx)
   })
   $('industryMode')?.addEventListener('change', (e) => {
     writePrefs({ industryMode: e.target.value })
@@ -635,27 +705,41 @@ async function init() {
 
   $('manualAnalyze')?.addEventListener('click', () => {
     const text = $('manualInput')?.value || ''
-    const results = analyzeText(text, engineOptions())
+    const results = analyzeText(text, engineOptions(text))
     // Manual Analyze: list only — no fake overlay boxes
     state.lastRawText = text
     state.lastBoxes = []
     clearOverlayDom()
     renderResultsList(results)
-    setStatus(
-      results.length
-        ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
-            '{n}',
-            String(results.length),
-          )
-        : t('done_none', 'Scan complete — no units found'),
-      results.length ? 'done_hits' : 'done_none',
-    )
+    // Reflect auto region when src=AUTO
+    if (($('srcConfig')?.value || 'AUTO') === 'AUTO') {
+      const inferred = resolvedSrcConfig(text)
+      // Do not overwrite AUTO selection; status notes region
+      setStatus(
+        results.length
+          ? `${t('done_hits', `Found ${results.length} conversion(s)`).replace(
+              '{n}',
+              String(results.length),
+            )} · ${inferred}`
+          : t('done_none', 'Scan complete — no units found'),
+        results.length ? 'done_hits' : 'done_none',
+      )
+    } else {
+      setStatus(
+        results.length
+          ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
+              '{n}',
+              String(results.length),
+            )
+          : t('done_none', 'Scan complete — no units found'),
+        results.length ? 'done_hits' : 'done_none',
+      )
+    }
   })
 
   bindDoubleSnap()
   showInstallHint()
-  await refreshFx({ force: true })
-  startFxTimer()
+  await refreshFx({ force: false })
 
   if ('serviceWorker' in navigator) {
     try {

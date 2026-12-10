@@ -48,6 +48,7 @@
         class="text-[10px] sm:text-sm bg-slate-800 border border-slate-600 rounded-md px-1 sm:px-2 py-1.5 min-w-0"
         title="Source"
       >
+        <option value="AUTO" data-i18n="src_auto">🌐 Auto region</option>
         <option value="US" data-i18n="src_us">🇺🇸 US (Imperial / USD)</option>
         <option value="UK" data-i18n="src_uk">🇬🇧 UK (Imperial / GBP)</option>
         <option value="CA" data-i18n="src_ca">🇨🇦 CA (US liquid / CAD)</option>
@@ -116,6 +117,8 @@
         <option value="beverage" data-i18n="industry_beverage">Beverage</option>
         <option value="apparel" data-i18n="industry_apparel">Apparel</option>
         <option value="auto_repair" data-i18n="industry_auto_repair">Auto repair</option>
+        <option value="weather" data-i18n="industry_weather">Weather</option>
+        <option value="gas" data-i18n="industry_gas">Gas / fuel</option>
       </select>
       <details id="manualPanel" class="relative shrink-0">
         <summary
@@ -250,10 +253,7 @@
           title="Currency FX"
         >
           <option value="OFF" data-i18n="currency_off">OFF ❌ Off (units only)</option>
-          <option value="CNY" data-i18n="currency_cny">CNY 🇨🇳 On → Yuan (￥)</option>
-          <option value="JPY" data-i18n="currency_jpy">JPY 🇯🇵 On → Yen (¥)</option>
-          <option value="EUR" data-i18n="currency_eur">EUR 🇪🇺 On → Euro (€)</option>
-          <option value="TWD" data-i18n="currency_twd">TWD 🇹🇼 On → NT$ ($)</option>
+          <!-- Remaining FX targets filled by app.js from LANG_REGION_CURRENCIES (R6 #16) -->
         </select>
       </div>
     </footer>

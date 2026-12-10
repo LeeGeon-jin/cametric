@@ -17,8 +17,8 @@
   "error": "Pogreška",
   "camera_error": "Kamera blokirana — koristite HTTPS / dopustite pristup",
   "camera_ready": "Poravnajte naljepnicu i snimite",
-  "fx_ok": "FX tečajevi spremni",
-  "fx_stale": "Koriste se predmemorirani tečajevi",
+  "fx_ok": "FX {d} · {s}",
+  "fx_stale": "Using cached FX {d} · {s}",
   "fx_fail": "FX nedostupan — samo jedinice",
   "currency_set": "Valuta ažurirana",
   "net_online": "Online",
@@ -50,6 +50,10 @@
   "net_label": "Mreža",
   "frozen_alt": "Zamrznuti snimak",
   "src_ca": "🇨🇦 CA (US liquid / CAD)",
-  "fx_time_ok": "FX {t}",
-  "fx_time_stale": "FX {t} (stale)"
+  "fx_time_ok": "FX {d} · {s}",
+  "fx_time_stale": "FX {d} · {s} (stale)",
+  "src_auto": "🌐 Auto region",
+  "industry_weather": "Weather",
+  "industry_gas": "Gas / fuel",
+  "fx_unavailable": "{code} unavailable"
 }
