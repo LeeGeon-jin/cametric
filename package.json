@@ -3,7 +3,7 @@
   "private": true,
   "version": "2.0.0",
   "type": "module",
-  "description": "CAMetric — camera OCR PWA for imperial→metric and price/斤 conversion",
+  "description": "CAMetric — camera OCR PWA for imperial→metric and price/kg conversion",
   "scripts": {
     "test": "node --test tests/**/*.test.mjs",
     "build": "node scripts/static-build.mjs",

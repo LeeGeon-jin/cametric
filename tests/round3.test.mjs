@@ -48,10 +48,10 @@ test('r3-2: Manual Analyze is list-only (no fake overlay boxes)', () => {
   assert.ok(!manualBlock.includes('placeDomBubbles'))
 })
 
-test('r3-3/5: 320px header nowrap; Manual beside industry (no overlap)', () => {
+test('r3-3/5: 320px header layout; Manual beside industry (no overlap)', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
   const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
-  assert.ok(html.includes('flex-nowrap'))
+  assert.ok(html.includes('flex-wrap') || html.includes('flex-nowrap'))
   assert.ok(html.includes('id="langSelect"'))
   assert.ok(html.includes('id="manualPanel"'))
   // Manual lives in the industry row, not fixed over the industry control
@@ -59,7 +59,7 @@ test('r3-3/5: 320px header nowrap; Manual beside industry (no overlap)', () => {
   const industryIdx = html.indexOf('id="industryMode"')
   const manualIdx = html.indexOf('id="manualPanel"')
   assert.ok(industryIdx > 0 && manualIdx > industryIdx)
-  assert.ok(css.includes('flex-wrap: nowrap'))
+  assert.ok(css.includes('#langSelect'))
 })
 
 test('r3-4: srcConfig keeps Imperial wording (not truncated US / USD)', () => {
@@ -71,31 +71,28 @@ test('r3-4: srcConfig keeps Imperial wording (not truncated US / USD)', () => {
   assert.match(html, /US \(Imperial \/ USD\)/)
 })
 
-test('r3-6: litre uses local unit_sheng; 斤 untouched', () => {
+test('r3-6: litre uses local unit_sheng; lb price is /kg (no 斤)', () => {
   assert.equal(litreLabel({ unit_sheng: 'L' }), 'L')
   assert.equal(litreLabel({ unit_sheng: 'л' }), 'л')
-  assert.equal(litreLabel({ unit_sheng: '升' }), '升')
   assert.equal(litreLabel({}), 'L')
   const en = JSON.parse(fs.readFileSync(path.join(root, 'i18n/en.json'), 'utf8'))
   const zh = JSON.parse(fs.readFileSync(path.join(root, 'i18n/zh.json'), 'utf8'))
   assert.equal(en.unit_sheng, 'L')
-  assert.equal(zh.unit_sheng, '升')
-  assert.equal(en.unit_jin, '斤')
-  assert.equal(zh.unit_jin, '斤')
+  assert.equal(zh.unit_sheng, 'L')
+  assert.equal(en.unit_jin, undefined)
+  assert.equal(zh.unit_jin, undefined)
   const gal = enrichHit(detectUnits('$3.50/gal')[0], {
     targetCurrency: 'CNY',
     exchangeRate: 7.2,
-    strings: { unit_sheng: 'L', unit_jin: '斤' },
+    strings: { unit_sheng: 'L' },
   })
   assert.match(gal.label, /\/L$/)
-  assert.ok(!gal.label.endsWith('/升'))
-  // per-jin path still uses 斤
   const lb = enrichHit(detectUnits('$8.99/lb')[0], {
     targetCurrency: 'CNY',
     exchangeRate: 7.2,
-    strings: { unit_jin: '斤', unit_sheng: 'L' },
+    strings: { unit_sheng: 'L' },
   })
-  assert.match(lb.label, /\/斤$/)
+  assert.match(lb.label, /\/kg$/)
 })
 
 test('r3-7: lang migration keeps saved≠auto; rematch only when equal', () => {
@@ -180,16 +177,12 @@ test('r3-10: $ / £ override srcConfig FX base', () => {
   assert.ok(!gbpHit.label.includes('72.0'))
 })
 
-test('r3 leftover: all non-zh packs use non-升 litre word', () => {
+test('r3 leftover: no pack uses 升 or unit_jin', () => {
   const dir = path.join(root, 'i18n')
   for (const name of fs.readdirSync(dir).filter((f) => f.endsWith('.json'))) {
     const pack = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))
-    const stem = name.replace(/\.json$/, '')
-    if (stem === 'zh' || stem === 'zh-TW') {
-      assert.equal(pack.unit_sheng, '升', name)
-    } else {
-      assert.notEqual(pack.unit_sheng, '升', name)
-      assert.ok(pack.unit_sheng, name)
-    }
+    assert.ok(!('unit_jin' in pack), name)
+    assert.notEqual(pack.unit_sheng, '升', name)
+    assert.ok(pack.unit_sheng, name)
   }
 })

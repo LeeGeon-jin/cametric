@@ -23,7 +23,7 @@
   >
     <!-- TOP APP BAR (Q7) -->
     <header
-      class="h-14 shrink-0 px-2 sm:px-3 flex flex-nowrap items-center gap-1 sm:gap-2 border-b border-slate-800 bg-slate-950/90 backdrop-blur z-40 overflow-hidden"
+      class="min-h-14 shrink-0 px-2 sm:px-3 py-1.5 flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-2 border-b border-slate-800 bg-slate-950/90 backdrop-blur z-40"
     >
       <div class="flex items-center gap-1.5 shrink-0 min-w-0">
         <div
@@ -40,13 +40,12 @@
         ></span>
       </div>
 
-      <div class="flex-1 min-w-0"></div>
+      <div class="header-spacer flex-1 min-w-0"></div>
 
-      <div class="flex flex-nowrap items-center gap-1 sm:gap-2 shrink-0 ml-auto">
       <label class="sr-only" for="srcConfig" data-i18n="src_label">Source</label>
       <select
         id="srcConfig"
-        class="max-w-[46vw] sm:max-w-[16rem] text-[10px] sm:text-sm bg-slate-800 border border-slate-600 rounded-md px-1 sm:px-2 py-1.5 shrink min-w-0"
+        class="text-[10px] sm:text-sm bg-slate-800 border border-slate-600 rounded-md px-1 sm:px-2 py-1.5 min-w-0"
         title="Source"
       >
         <option value="US" data-i18n="src_us">🇺🇸 US (Imperial / USD)</option>
@@ -54,11 +53,11 @@
       </select>
 
       <label class="sr-only" for="langSelect" data-i18n="lang_label">Language</label>
-      <div class="relative flex items-center shrink-0">
+      <div id="langSelectWrap" class="relative flex items-center shrink-0">
         <span class="absolute left-1.5 text-slate-400 pointer-events-none text-xs" aria-hidden="true">🌐</span>
         <select
           id="langSelect"
-          class="text-[10px] sm:text-sm bg-slate-800 border border-slate-600 rounded-md pl-6 pr-1 py-1.5 w-[5.75rem] sm:w-auto sm:max-w-[9.5rem]"
+          class="text-[10px] sm:text-sm bg-slate-800 border border-slate-600 rounded-md pl-6 pr-1 py-1.5 min-w-[6.5rem] w-auto max-w-[9.5rem]"
         >
           <option value="en">English</option>
           <option value="bg">Български</option>
@@ -96,7 +95,6 @@
           <option value="fil">Filipino</option>
           <option value="ru">Русский</option>
         </select>
-      </div>
       </div>
     </header>
 
@@ -140,9 +138,9 @@
       </details>
     </div>
 
-    <!-- MAIN VIEWPORT -->
-    <main id="viewport" class="relative flex-1 min-h-0 bg-black">
-      <div class="absolute inset-0 flex items-center justify-center overflow-hidden">
+    <!-- MAIN VIEWPORT: camera stage + non-overlapping results strip -->
+    <main id="viewport" class="relative flex-1 min-h-0 bg-black flex flex-col">
+      <div class="relative flex-1 min-h-0 overflow-hidden">
         <video
           id="videoFeed"
           class="absolute inset-0 w-full h-full object-contain bg-black"
@@ -172,23 +170,29 @@
             >Align Target Label Here</span
           >
         </div>
+
+        <div
+          class="absolute left-0 right-0 bottom-0 p-2 bg-gradient-to-t from-slate-950/90 to-transparent pointer-events-none"
+        >
+          <div class="flex items-center justify-between gap-2 pointer-events-auto">
+            <p id="statusText" class="text-xs text-slate-300 truncate flex-1"></p>
+            <button
+              id="resumeBtn"
+              type="button"
+              class="text-xs px-2 py-1 rounded border border-slate-600 bg-slate-800/80"
+              data-i18n="resume"
+            >
+              Live
+            </button>
+          </div>
+        </div>
       </div>
 
       <div
-        class="absolute left-0 right-0 bottom-0 p-3 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent space-y-2 pointer-events-none"
+        id="resultsPanel"
+        class="hidden shrink-0 max-h-[28vh] overflow-y-auto border-t border-slate-800 bg-slate-950 px-3 py-2"
       >
-        <div class="flex items-center justify-between gap-2 pointer-events-auto">
-          <p id="statusText" class="text-xs text-slate-300 truncate flex-1"></p>
-          <button
-            id="resumeBtn"
-            type="button"
-            class="text-xs px-2 py-1 rounded border border-slate-600 bg-slate-800/80"
-            data-i18n="resume"
-          >
-            Live
-          </button>
-        </div>
-        <ul id="resultsList" class="max-h-28 overflow-y-auto space-y-1.5 pointer-events-auto"></ul>
+        <ul id="resultsList" class="space-y-1.5"></ul>
       </div>
     </main>
 
@@ -231,13 +235,14 @@
         <span class="block w-10 h-10 mx-auto rounded-full bg-blue-500"></span>
       </button>
 
-      <div class="justify-self-end flex flex-col items-stretch gap-1 min-w-[7.5rem] max-w-[11rem]">
+      <div class="justify-self-end flex flex-col items-stretch gap-1 min-w-0 max-w-full w-[min(11rem,42vw)]">
         <label for="currencyConfig" class="text-[10px] text-slate-400 text-right" data-i18n="currency_label"
           >Currency FX</label
         >
         <select
           id="currencyConfig"
-          class="text-[10px] sm:text-xs bg-slate-800 border border-slate-600 rounded-md px-1.5 py-1.5"
+          class="text-[9px] sm:text-xs bg-slate-800 border border-slate-600 rounded-md px-1 sm:px-1.5 py-1.5 w-full min-w-0"
+          title="Currency FX"
         >
           <option value="OFF" data-i18n="currency_off">OFF ❌ Off (units only)</option>
           <option value="CNY" data-i18n="currency_cny">CNY 🇨🇳 On → Yuan (￥)</option>

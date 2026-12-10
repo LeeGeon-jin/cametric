@@ -48,25 +48,36 @@ body {
   pointer-events: none;
 }
 
-/* 320px: keep header single-row; lang stays top-right; src keeps full Imperial wording */
+/* 320px: lang fully visible top-right; src wraps full-width with full option text */
 @media (max-width: 400px) {
   header {
-    flex-wrap: nowrap !important;
+    flex-wrap: wrap;
   }
-  #srcConfig {
-    /* Do not clip option wording like "(Imperial / USD)" — native select shows full text */
-    max-width: min(46vw, 11.5rem);
+  header > .header-spacer {
+    order: 2;
+    flex: 1 1 auto;
+  }
+  #langSelectWrap {
+    order: 3;
+    margin-left: 0;
   }
   #langSelect {
-    max-width: 5.75rem;
     flex-shrink: 0;
+    min-width: 6.75rem;
+    max-width: none;
+    width: auto;
+  }
+  #srcConfig {
+    order: 4;
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
   }
   #manualPanel {
     position: relative;
     top: auto;
     left: auto;
   }
-  /* Keep shutter clear of Currency FX on very narrow docks */
   footer {
     gap: 0.35rem;
     padding-left: 0.5rem;
@@ -76,17 +87,25 @@ body {
     width: 3.5rem;
     height: 3.5rem;
   }
-  footer #currencyConfig,
-  footer [for='currencyConfig'] + select,
+  /* Full currency option text — widen dock cell; native <option> stays complete */
   footer .justify-self-end {
     min-width: 0;
-    max-width: 6.75rem;
+    width: min(11.5rem, 46vw);
+    max-width: 46vw;
+  }
+  #currencyConfig {
+    max-width: none;
+    font-size: 9px;
   }
 }
 
 #manualPanel[open] > div {
   max-height: 40vh;
   overflow: auto;
+}
+
+#resultsPanel.has-results {
+  display: block;
 }
 
 /* Prefer large tap targets on phones */
