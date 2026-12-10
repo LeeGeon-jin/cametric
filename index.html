@@ -50,6 +50,7 @@
       >
         <option value="US" data-i18n="src_us">🇺🇸 US (Imperial / USD)</option>
         <option value="UK" data-i18n="src_uk">🇬🇧 UK (Imperial / GBP)</option>
+        <option value="CA" data-i18n="src_ca">🇨🇦 CA (US liquid / CAD)</option>
       </select>
 
       <label class="sr-only" for="langSelect" data-i18n="lang_label">Language</label>
@@ -190,7 +191,7 @@
 
       <div
         id="resultsPanel"
-        class="hidden shrink-0 max-h-[28vh] overflow-y-auto border-t border-slate-800 bg-slate-950 px-3 py-2"
+        class="hidden shrink-0 max-h-[20vh] overflow-y-auto border-t border-slate-800 bg-slate-950 px-3 py-2"
       >
         <ul id="resultsList" class="space-y-1.5"></ul>
       </div>
@@ -212,36 +213,40 @@
       </button>
     </div>
 
-    <!-- BOTTOM CONTROL DOCK (Q7) -->
+    <!-- BOTTOM CONTROL DOCK (Q7): shutter row + full-width currency -->
     <footer
-      class="h-28 shrink-0 border-t border-slate-800 bg-slate-950 px-2 sm:px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 sm:gap-2"
+      class="shrink-0 border-t border-slate-800 bg-slate-950 px-2 sm:px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 flex flex-col gap-1.5"
     >
-      <button
-        id="historyBtn"
-        type="button"
-        class="justify-self-start flex flex-col items-center gap-1 text-slate-200"
-      >
-        <span class="text-xl" aria-hidden="true">📜</span>
-        <span class="text-[11px] sm:text-xs" data-i18n="history">History Log</span>
-      </button>
+      <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 sm:gap-2 min-h-[4.5rem]">
+        <button
+          id="historyBtn"
+          type="button"
+          class="justify-self-start flex flex-col items-center gap-1 text-slate-200"
+        >
+          <span class="text-xl" aria-hidden="true">📜</span>
+          <span class="text-[11px] sm:text-xs" data-i18n="history">History Log</span>
+        </button>
 
-      <button
-        id="shutterBtn"
-        type="button"
-        class="justify-self-center w-16 h-16 rounded-full bg-white border-4 border-blue-500 shadow-lg shadow-blue-500/30 active:scale-95 transition"
-        aria-label="Snap"
-        data-i18n-aria="snap"
-      >
-        <span class="block w-10 h-10 mx-auto rounded-full bg-blue-500"></span>
-      </button>
+        <button
+          id="shutterBtn"
+          type="button"
+          class="justify-self-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-white border-4 border-blue-500 shadow-lg shadow-blue-500/30 active:scale-95 transition"
+          aria-label="Snap"
+          data-i18n-aria="snap"
+        >
+          <span class="block w-8 h-8 sm:w-10 sm:h-10 mx-auto rounded-full bg-blue-500"></span>
+        </button>
 
-      <div class="justify-self-end flex flex-col items-stretch gap-1 min-w-0 max-w-full w-[min(11rem,42vw)]">
-        <label for="currencyConfig" class="text-[10px] text-slate-400 text-right" data-i18n="currency_label"
+        <div class="justify-self-end text-[10px] text-slate-500 truncate max-w-[6rem] sm:max-w-[9rem]" id="fxTimeLabel"></div>
+      </div>
+
+      <div class="flex items-center gap-2 min-w-0">
+        <label for="currencyConfig" class="text-[10px] text-slate-400 shrink-0" data-i18n="currency_label"
           >Currency FX</label
         >
         <select
           id="currencyConfig"
-          class="text-[9px] sm:text-xs bg-slate-800 border border-slate-600 rounded-md px-1 sm:px-1.5 py-1.5 w-full min-w-0"
+          class="flex-1 min-w-0 text-[10px] sm:text-xs bg-slate-800 border border-slate-600 rounded-md px-1.5 py-1.5"
           title="Currency FX"
         >
           <option value="OFF" data-i18n="currency_off">OFF ❌ Off (units only)</option>

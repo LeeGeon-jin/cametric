@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Static / Vanilla PWA build — no bundler.
- * Hosts that invoke `npm run build` must not fall back to `vite build`.
+ * Static / Vanilla PWA build — rebuild Tailwind + bump SW cache revision.
  */
-import { access, constants } from 'node:fs/promises'
+import { access, constants, readFile, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const required = [
@@ -15,6 +16,7 @@ const required = [
   'js/app.js',
   'js/engine.js',
   'css/styles.css',
+  'css/tailwind-input.css',
 ]
 
 for (const rel of required) {
@@ -27,4 +29,50 @@ for (const rel of required) {
   }
 }
 
-console.log('static-build: OK (Vanilla PWA, no compile step)')
+const tw = spawnSync(
+  'npx',
+  [
+    '--yes',
+    'tailwindcss@3.4.17',
+    '-i',
+    './css/tailwind-input.css',
+    '-o',
+    './css/tailwind.css',
+    '--minify',
+  ],
+  { cwd: root, encoding: 'utf8', shell: false },
+)
+if (tw.status !== 0) {
+  console.error(tw.stderr || tw.stdout || 'tailwind build failed')
+  process.exit(tw.status || 1)
+}
+console.log('static-build: rebuilt css/tailwind.css')
+
+const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
+const hashFiles = [
+  'index.html',
+  'js/app.js',
+  'js/engine.js',
+  'js/camera.js',
+  'js/storage.js',
+  'js/ocr-worker.js',
+  'css/styles.css',
+  'css/tailwind.css',
+  'manifest.json',
+]
+const h = createHash('sha256')
+for (const rel of hashFiles) {
+  h.update(await readFile(path.join(root, rel)))
+}
+const short = h.digest('hex').slice(0, 8)
+const rev = `v${pkg.version}-${short}`
+
+let sw = await readFile(path.join(root, 'sw.js'), 'utf8')
+if (!/const REV = '[^']+'/.test(sw)) {
+  console.error('static-build: could not find REV in sw.js')
+  process.exit(1)
+}
+sw = sw.replace(/const REV = '[^']+'/, `const REV = '${rev}'`)
+await writeFile(path.join(root, 'sw.js'), sw)
+console.log(`static-build: SW REV → ${rev}`)
+console.log('static-build: OK (Vanilla PWA)')

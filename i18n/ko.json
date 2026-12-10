@@ -48,5 +48,8 @@
   "apparel_eu_cn": "EU/CN",
   "apparel_cn": "CN",
   "net_label": "네트워크",
-  "frozen_alt": "고정 캡처"
+  "frozen_alt": "고정 캡처",
+  "src_ca": "🇨🇦 캐나다 (미국 액체/CAD)",
+  "fx_time_ok": "FX {t}",
+  "fx_time_stale": "FX {t} (stale)"
 }

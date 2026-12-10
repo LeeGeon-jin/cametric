@@ -48,5 +48,8 @@
   "apparel_eu_cn": "歐/國",
   "apparel_cn": "國標",
   "net_label": "網路",
-  "frozen_alt": "凍結畫面"
+  "frozen_alt": "凍結畫面",
+  "src_ca": "🇨🇦 所在地：加拿大（美制液體/CAD）",
+  "fx_time_ok": "匯率 {t}",
+  "fx_time_stale": "匯率 {t}（快取）"
 }

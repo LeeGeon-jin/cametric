@@ -48,5 +48,8 @@
   "apparel_eu_cn": "EU/CN",
   "apparel_cn": "CN",
   "net_label": "Réseau",
-  "frozen_alt": "Capture figée"
+  "frozen_alt": "Capture figée",
+  "src_ca": "🇨🇦 CA (liquide US / CAD)",
+  "fx_time_ok": "FX {t}",
+  "fx_time_stale": "FX {t} (stale)"
 }

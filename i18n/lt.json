@@ -48,5 +48,8 @@
   "apparel_eu_cn": "EU/CN",
   "apparel_cn": "CN",
   "net_label": "Tinklas",
-  "frozen_alt": "Užšaldytas kadras"
+  "frozen_alt": "Užšaldytas kadras",
+  "src_ca": "🇨🇦 CA (US liquid / CAD)",
+  "fx_time_ok": "FX {t}",
+  "fx_time_stale": "FX {t} (stale)"
 }

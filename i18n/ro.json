@@ -48,5 +48,8 @@
   "apparel_eu_cn": "EU/CN",
   "apparel_cn": "CN",
   "net_label": "Rețea",
-  "frozen_alt": "Captură înghețată"
+  "frozen_alt": "Captură înghețată",
+  "src_ca": "🇨🇦 CA (US liquid / CAD)",
+  "fx_time_ok": "FX {t}",
+  "fx_time_stale": "FX {t} (stale)"
 }

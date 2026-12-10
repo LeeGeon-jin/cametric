@@ -7,7 +7,10 @@ import { recognizeImage, mapBoxesToFullFrame } from './ocr-worker.js'
 import {
   analyzeText,
   fetchFxRates,
+  fxIsFresh,
+  FX_STALE_MS,
   getCrossRate,
+  resolveBubbleLayout,
   sourceCurrency,
 } from './engine.js'
 import {
@@ -30,6 +33,7 @@ const state = {
   lastRawText: '',
   lastBoxes: [],
   statusKey: null,
+  fxTimer: null,
 }
 
 const $ = (id) => document.getElementById(id)
@@ -215,23 +219,21 @@ function rectsOverlap(a, b, pad = 4) {
   )
 }
 
-/** Place a single set of DOM conversion chips; nudge using real getBoundingClientRect sizes. */
+/** Place DOM chips; Collision avoidance via measured rects after layout, then pulse. */
 function placeDomBubbles(enriched, fullBoxes) {
   const container = $('overlayContainer')
   if (!container) return
   container.innerHTML = ''
   state.lastBoxes = fullBoxes || []
   const host = container.getBoundingClientRect()
-  const placedEls = []
+  const drafts = []
 
   enriched.forEach((hit, i) => {
     const bubble = document.createElement('div')
     bubble.className =
-      'pointer-events-none absolute z-20 max-w-[70%] rounded-md bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-xs sm:text-sm font-semibold px-2 py-1 shadow-lg animate-pulse-once'
+      'pointer-events-none absolute z-20 max-w-[70%] rounded-md bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-xs sm:text-sm font-semibold px-2 py-1 shadow-lg'
     bubble.textContent = hit.label || hit.metricLabel || ''
     bubble.style.visibility = 'hidden'
-    bubble.style.left = '0'
-    bubble.style.top = '0'
     container.appendChild(bubble)
 
     const word = findBoxForHit(hit, fullBoxes)
@@ -248,42 +250,66 @@ function placeDomBubbles(enriched, fullBoxes) {
       leftPct = 52
       topPct = 18 + i * 8
     }
-
-    const placeAt = (lp, tp) => {
-      bubble.style.left = `${lp}%`
-      bubble.style.top = `${Math.min(88, tp)}%`
-      bubble.style.transform = 'translateY(-10%)'
-    }
-
-    placeAt(leftPct, topPct)
-    // Force layout so getBoundingClientRect reflects candidate position/size
+    bubble.style.left = `${leftPct}%`
+    bubble.style.top = `${topPct}%`
+    bubble.style.transform = 'translateY(-10%)'
     void bubble.offsetWidth
-
-    for (let guard = 0; guard < 12; guard++) {
-      const rect = bubble.getBoundingClientRect()
-      const clash = placedEls.some((el) => rectsOverlap(rect, el.getBoundingClientRect()))
-      if (!clash) break
-      topPct += Math.max(3, (rect.height / Math.max(1, host.height)) * 100 + 1.5)
-      if (topPct > 86) {
-        topPct = Math.min(88, topPct)
-        leftPct = Math.max(4, leftPct - 12)
-      }
-      placeAt(leftPct, topPct)
-      void bubble.offsetWidth
-    }
-
-    bubble.style.visibility = 'visible'
-    placedEls.push(bubble)
+    const br = bubble.getBoundingClientRect()
+    drafts.push({
+      el: bubble,
+      leftPct,
+      topPct,
+      widthPx: br.width || 80,
+      heightPx: br.height || 28,
+    })
   })
+
+  resolveBubbleLayout(drafts, { width: host.width, height: host.height })
+  for (const d of drafts) {
+    d.el.style.left = `${d.leftPct}%`
+    d.el.style.top = `${Math.min(88, d.topPct)}%`
+    d.el.style.visibility = 'visible'
+    // Animate only after measured placement (A2)
+    requestAnimationFrame(() => d.el.classList.add('animate-pulse-once'))
+  }
 }
 
 let camera
 
-async function refreshFx() {
+function formatFxLocalTime(fx) {
+  const ts = fx?.fetchedAt
+  if (!ts) return ''
   try {
-    const fx = await fetchFxRates()
+    return new Date(ts).toLocaleTimeString(localeForLang(state.lang), {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+  } catch {
+    return new Date(ts).toLocaleTimeString()
+  }
+}
+
+function updateFxTimeLabel(fx) {
+  const el = $('fxTimeLabel')
+  if (!el) return
+  if (!fx?.fetchedAt) {
+    el.textContent = ''
+    return
+  }
+  const when = formatFxLocalTime(fx)
+  el.textContent = fx.stale
+    ? t('fx_time_stale', 'FX {t} (stale)').replace('{t}', when)
+    : t('fx_time_ok', 'FX {t}').replace('{t}', when)
+  el.title = when
+}
+
+async function refreshFx({ force = false } = {}) {
+  try {
+    const fx = await fetchFxRates({ force, maxAgeMs: FX_STALE_MS })
     state.fx = fx
     setNetworkStatus(navigator.onLine, !!fx.stale)
+    updateFxTimeLabel(fx)
     setStatus(
       fx.stale
         ? t('fx_stale', 'Using cached FX rates')
@@ -292,9 +318,20 @@ async function refreshFx() {
     )
   } catch (err) {
     setNetworkStatus(navigator.onLine, true)
+    updateFxTimeLabel(state.fx)
     setStatus(t('fx_fail', 'FX unavailable — units only'), 'fx_fail')
     console.warn(err)
   }
+}
+
+function startFxTimer() {
+  if (state.fxTimer) clearInterval(state.fxTimer)
+  state.fxTimer = setInterval(() => {
+    if (!navigator.onLine) return
+    if (!fxIsFresh(state.fx, Date.now(), FX_STALE_MS)) {
+      refreshFx({ force: true })
+    }
+  }, FX_STALE_MS)
 }
 
 function engineOptions() {
@@ -324,6 +361,10 @@ async function onShutter() {
   $('shutterBtn')?.setAttribute('disabled', 'true')
   setStatus(t('scanning', 'Scanning…'), 'scanning')
   clearOverlayDom()
+  // A7: refresh FX on snap when stale
+  if (!fxIsFresh(state.fx, Date.now(), FX_STALE_MS)) {
+    await refreshFx({ force: true })
+  }
 
   try {
     const { canvas: crop, full, offset } = camera.snapFocalRegion()
@@ -613,7 +654,8 @@ async function init() {
 
   bindDoubleSnap()
   showInstallHint()
-  await refreshFx()
+  await refreshFx({ force: true })
+  startFxTimer()
 
   if ('serviceWorker' in navigator) {
     try {
