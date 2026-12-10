@@ -1,9 +1,10 @@
 /**
  * R21: offline point-in-polygon for US / CA / UK (+ IE/MX as OTHER).
  * Packed milli-degree delta rings from Natural Earth 10m (simplified).
- * US rings include CONUS + AK + HI (Natural Earth admin-0). Territory policy deferred.
+ * US rings include CONUS + AK + HI. Overseas territories: see region-territories.js.
  */
 import { PACKED_REGION_POLYS } from './region-polygons-data.js'
+import { matchTerritory } from './region-territories.js'
 
 function decodeRing(deltas) {
   const ring = []
@@ -83,12 +84,16 @@ function inVancouverIslandArea(la, lo) {
 
 /**
  * Classify lat/lng → US | CA | UK | OTHER using real offline polygons.
+ * Territories checked first (GU→US units, PR/UM→OTHER, …).
  * No city bounding boxes.
  */
 export function regionFromPolygons(lat, lng) {
   const la = Number(lat)
   const lo = Number(lng)
   if (!Number.isFinite(la) || !Number.isFinite(lo)) return 'OTHER'
+
+  const terr = matchTerritory(la, lo)
+  if (terr) return terr.region
 
   // Western 49th parallel (Pacific → Lake of the Woods), excl. Vancouver Island
   if (lo >= -124.8 && lo <= -95.0 && la >= 47.8 && la <= 50.2) {
@@ -143,6 +148,28 @@ export function regionFromPolygons(lat, lng) {
     return best
   }
   return 'OTHER'
+}
+
+/**
+ * Full GPS classify: unit region + ISO when a territory matched (for currency gating).
+ * Mainland → country US|CA|UK|null; territory → GU|KY|UM|…
+ */
+export function classifyLatLng(lat, lng) {
+  const la = Number(lat)
+  const lo = Number(lng)
+  if (!Number.isFinite(la) || !Number.isFinite(lo)) {
+    return { region: 'OTHER', country: null, territory: false }
+  }
+  const terr = matchTerritory(la, lo)
+  if (terr) {
+    return { region: terr.region, country: terr.iso, territory: true }
+  }
+  const region = regionFromPolygons(la, lo)
+  return {
+    region,
+    country: region === 'OTHER' ? null : region,
+    territory: false,
+  }
 }
 
 export { POLYS as REGION_POLYGONS }

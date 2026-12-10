@@ -1,8 +1,23 @@
 /**
  * Round 19–21 region: GPS → free IP → language/timezone.
  * R21: real offline US/CA/UK polygons (no city patch boxes); free IP country only.
+ * Territories: unit maps + no auto currency; UM → OTHER.
  */
-import { regionFromPolygons } from './region-polygons.js'
+import { regionFromPolygons, classifyLatLng } from './region-polygons.js'
+import {
+  mapTerritoryIsoToUnitRegion,
+  TERRITORY_GPS_FIXTURES,
+  TERRITORY_IP_FIXTURES,
+  territoryBlocksCurrencyAuto,
+} from './region-territories.js'
+
+export {
+  TERRITORY_GPS_FIXTURES,
+  TERRITORY_IP_FIXTURES,
+  territoryBlocksCurrencyAuto,
+  mapTerritoryIsoToUnitRegion,
+}
+export { classifyLatLng }
 
 /** Free IP country endpoints (CORS, no API key). First success wins. */
 export const FREE_IP_COUNTRY_ENDPOINTS = [
@@ -25,7 +40,9 @@ const GPS_TIMEOUT_MS = 8000
 const IP_TIMEOUT_MS = 4500
 
 /**
- * Map ISO-ish country codes to CAMetric region buckets.
+ * Map ISO-ish country codes to CAMetric **unit** region buckets.
+ * Territories: GU/VI/MP/AS→US; FK/SH/JE/GG/IM/KY/AI/MS/TC→UK; PR/VG/…/UM→OTHER.
+ * UM (Wake/Midway) is OTHER (not US). Auto currency gated separately via ISO.
  * @returns {'US'|'CA'|'UK'|'OTHER'}
  */
 export function mapCountryToRegion(country) {
@@ -33,14 +50,16 @@ export function mapCountryToRegion(country) {
     .toUpperCase()
     .trim()
   if (!c) return 'OTHER'
-  if (c === 'US' || c === 'USA' || c === 'UM') return 'US'
+  if (c === 'US' || c === 'USA') return 'US'
   if (c === 'CA' || c === 'CAN') return 'CA'
-  if (c === 'GB' || c === 'UK' || c === 'GG' || c === 'JE' || c === 'IM') return 'UK'
+  if (c === 'GB' || c === 'UK') return 'UK'
+  const terr = mapTerritoryIsoToUnitRegion(c)
+  if (terr) return terr
   return 'OTHER'
 }
 
 /**
- * Offline real polygons (R21) — replaces R20 city patch boxes + coarse boxes.
+ * Offline real polygons (R21) + territory footprints.
  */
 export function countryFromLatLng(lat, lng) {
   return regionFromPolygons(lat, lng)
@@ -128,12 +147,13 @@ export async function detectGpsRegion(opts = {}) {
     )
     const lat = pos?.coords?.latitude
     const lng = pos?.coords?.longitude
-    const region = countryFromLatLng(lat, lng)
+    const classified = classifyLatLng(lat, lng)
     return {
       ok: true,
       source: 'gps',
-      region,
-      country: region === 'OTHER' ? null : region,
+      region: classified.region,
+      country: classified.country,
+      territory: !!classified.territory,
       lat,
       lng,
     }
@@ -190,23 +210,37 @@ export async function resolveAutoRegion(options = {}) {
       region: options.gpsResult.region,
       source: 'gps',
       country: options.gpsResult.country || options.gpsResult.region,
+      territory: !!options.gpsResult.territory,
     }
   }
   if (options.skipGps) {
     /* fall through */
   } else if (options.lat != null && options.lng != null) {
-    const country = countryFromLatLng(options.lat, options.lng)
-    return { region: country, source: 'gps', country }
+    const classified = classifyLatLng(options.lat, options.lng)
+    return {
+      region: classified.region,
+      source: 'gps',
+      country: classified.country,
+      territory: !!classified.territory,
+    }
   } else {
     const gps = await detectGpsRegion(options)
     if (gps.ok && gps.region) {
-      return { region: gps.region, source: 'gps', country: gps.country, lat: gps.lat, lng: gps.lng }
+      return {
+        region: gps.region,
+        source: 'gps',
+        country: gps.country,
+        territory: !!gps.territory,
+        lat: gps.lat,
+        lng: gps.lng,
+      }
     }
   }
 
   if (options.ipCountry) {
-    const region = mapCountryToRegion(options.ipCountry)
-    return { region, source: 'ip', country: String(options.ipCountry).toUpperCase() }
+    const iso = String(options.ipCountry).toUpperCase()
+    const region = mapCountryToRegion(iso)
+    return { region, source: 'ip', country: iso, territory: territoryBlocksCurrencyAuto(iso) }
   }
   if (options.ipResult?.ok && options.ipResult.region) {
     return {
@@ -284,7 +318,7 @@ export const REGION_CITY_FIXTURES = [
   { id: 'dundalk-ie', lat: 54.0, lng: -6.4167, expect: 'OTHER' },
   { id: 'point-roberts', lat: 48.99, lng: -123.065, expect: 'US' },
   { id: 'blaine-wa', lat: 48.9937, lng: -122.7471, expect: 'US' },
-  // Hawaii (state) still US — overseas territories deferred (no territories→OTHER policy yet)
+  // Hawaii (state) still US; overseas territories via region-territories.js
   { id: 'honolulu', lat: 21.3069, lng: -157.8583, expect: 'US' },
 ]
 

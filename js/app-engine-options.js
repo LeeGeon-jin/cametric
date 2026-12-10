@@ -26,6 +26,8 @@ export function appEngineOptions({
   timeZone = '',
   locationRegion = '',
   locationSource = '',
+  locationCountry = '',
+  locationTerritory = false,
   fxCache = null,
   strings = null,
 } = {}) {
@@ -38,6 +40,10 @@ export function appEngineOptions({
     locationRegion,
     geoRegion: locationRegion,
     locationSource,
+    locationCountry,
+    country: locationCountry,
+    locationTerritory: !!locationTerritory,
+    territory: !!locationTerritory,
   }
   const fxSrc = resolveFxSourceOptions({
     ...gateOpts,
@@ -65,6 +71,10 @@ export function appEngineOptions({
     locationRegion: locationRegion || undefined,
     geoRegion: locationRegion || undefined,
     locationSource: locationSource || undefined,
+    locationCountry: locationCountry || undefined,
+    country: locationCountry || undefined,
+    locationTerritory: locationTerritory ? true : undefined,
+    territory: locationTerritory ? true : undefined,
     industryMode: occ.industryMode,
     occasion: occ.occasion,
     hideIndustryUi: !!occ.hideIndustryUi,
