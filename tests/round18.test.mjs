@@ -18,6 +18,7 @@ import { detectRedCircleSign, applySignLayoutToOcrText } from '../js/sign-layout
 import { REGRESSION_FIX13_16, REVERSE_SOURCE_CORPUS } from './regression-fix13-16.mjs'
 import { REGRESSION_FIX17 } from './regression-fix17.mjs'
 import { REGRESSION_FIX18 } from './regression-fix18.mjs'
+import { installTestLocation, DEFAULT_TEST_LOCATION } from './playwright-location.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -316,16 +317,7 @@ describe('round18', { concurrency: false }, () => {
       const browser = await chromium.launch({ headless: true })
       try {
         const page = await browser.newPage({ viewport: { width: 320, height: 568 } })
-        await page.addInitScript(() => {
-          navigator.mediaDevices = {
-            getUserMedia: async () => {
-              const c = document.createElement('canvas')
-              c.width = 640
-              c.height = 480
-              return c.captureStream(1)
-            },
-          }
-        })
+        await installTestLocation(page, DEFAULT_TEST_LOCATION)
         await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle', timeout: 60000 })
 
         // Clickable: open manual panel, type, analyze

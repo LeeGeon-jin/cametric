@@ -145,15 +145,15 @@ test('r12-5: manual-source local forms; reverse short corpus still 0 without mat
     ),
   )
 
-  // Short P only when BWP locked
+  // R20: short P never money — even when BWP locked
   const bwp = appEngineOptions({
     sourceCurrencyConfig: 'BWP',
     currencyConfig: 'USD',
     fxCache: { rates: { USD: 1, BWP: 13 }, base: 'USD' },
   })
   assert.ok(
-    analyzeText('P 50', { ...bwp, includeCurrencyHits: true }).some(
-      (h) => h.unit === 'BWP' && h.value === 50,
+    !analyzeText('P 50', { ...bwp, includeCurrencyHits: true }).some(
+      (h) => h.kind === 'currency',
     ),
   )
   const noSrc = appEngineOptions({

@@ -121,7 +121,8 @@ test('r13-3: manual-source tokens longest-prefix; reverse foreign corpus 0', () 
     currencyConfig: 'USD',
     fxCache: { rates: { USD: 1, ZAR: 18 }, base: 'USD' },
   })
-  assert.ok(analyzeText('R 99', { ...zar, includeCurrencyHits: true }).some((h) => h.unit === 'ZAR'))
+  // R20: banned short tokens never money — even with matching locked source
+  assert.ok(!analyzeText('R 99', { ...zar, includeCurrencyHits: true }).some((h) => h.kind === 'currency'))
   for (const raw of ['Kr 50', 'Fr 50', 'Rp 50', 'RM 50', 'R$ 10']) {
     assert.ok(
       !analyzeText(raw, { ...zar, includeCurrencyHits: true }).some((h) => h.kind === 'currency'),
@@ -137,6 +138,7 @@ test('r13-3: manual-source tokens longest-prefix; reverse foreign corpus 0', () 
   assert.ok(
     !analyzeText('Q3 2024', { ...gtq, includeCurrencyHits: true }).some((h) => h.kind === 'currency'),
   )
+  assert.ok(!analyzeText('Q 4', { ...gtq, includeCurrencyHits: true }).some((h) => h.kind === 'currency'))
 
   const hnl = appEngineOptions({
     sourceCurrencyConfig: 'HNL',
@@ -152,11 +154,7 @@ test('r13-3: manual-source tokens longest-prefix; reverse foreign corpus 0', () 
     currencyConfig: 'USD',
     fxCache: { rates: { USD: 1, ZMW: 20 }, base: 'USD' },
   })
-  assert.ok(
-    analyzeText('K 50', { ...zmw, includeCurrencyHits: true }).some(
-      (h) => h.unit === 'ZMW' && h.value === 50,
-    ),
-  )
+  assert.ok(!analyzeText('K 50', { ...zmw, includeCurrencyHits: true }).some((h) => h.kind === 'currency'))
 
   const reverse = [
     'Vitamin D 1000', 'P 50', 'D 100', 'K 20', '50 L', 'Q3 2024', 'R 99', 'Le 500',
@@ -191,22 +189,7 @@ test('r13-3: manual-source tokens longest-prefix; reverse foreign corpus 0', () 
       fxCache: null,
     })
     for (const raw of reverse) {
-      // Matching short token for that source is allowed (e.g. ZMW+K, BWP+P)
-      const tokAllow =
-        (code === 'BWP' && /^P\s/i.test(raw)) ||
-        (code === 'GMD' && /^D\s/i.test(raw)) ||
-        (code === 'PGK' && /^K\s/i.test(raw)) ||
-        (code === 'ZMW' && /^K\s/i.test(raw)) ||
-        (code === 'HNL' && /^L\s/i.test(raw) && !/ml/i.test(raw)) ||
-        (code === 'GTQ' && /^Q\s/i.test(raw) && !/Q3/i.test(raw)) ||
-        (code === 'ZAR' && /^R\s/i.test(raw)) ||
-        (code === 'SLE' && /^Le\s/i.test(raw)) ||
-        (code === 'MZN' && /\bMT\b/i.test(raw)) ||
-        (code === 'SRD' && /^Sr\s/i.test(raw)) ||
-        (code === 'GNF' && /^FG\s/i.test(raw)) ||
-        (code === 'KMF' && /^KM\s/i.test(raw)) ||
-        (code === 'ETB' && /^Br\s/i.test(raw))
-      if (tokAllow) continue
+      // R20: delete lock exemptions — short tokens stay 0 even when ISO matches
       assert.ok(
         !analyzeText(raw, { ...locked, includeCurrencyHits: true }).some(
           (h) => h.kind === 'currency' || h.kind?.startsWith('price_per'),

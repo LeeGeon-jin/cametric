@@ -78,10 +78,10 @@ export function normalizeOcrText(raw) {
     '$1 × $2 ml',
   )
 
-  // Lumber `2 × 4 in` → both dimensions in inches (R19 C silent-wrong fix)
+  // R20: keep lumber as one `N × M in` token (engine emits single `a × b cm` label)
   s = s.replace(
-    /\b(\d+(?:\.\d+)?)\s*[×xX]\s*(\d+(?:\.\d+)?)\s*(?:inches|inch|ins?\.?|["\u201D\u2033])\b/gi,
-    '$1 in × $2 in',
+    /\b(\d+(?:\.\d+)?)\s*[xX]\s*(\d+(?:\.\d+)?)\s*(?:inches|inch|ins?\.?|["\u201D\u2033])\b/gi,
+    '$1 × $2 in',
   )
 
   // Drop × / x ONLY before distance miles/mph — never eat pack `6 × 330 ml` or lumber dims
@@ -102,6 +102,11 @@ export function normalizeOcrText(raw) {
   s = s.replace(/(?:^|[^\w])[×xX]\s*(\d+(?:[.,]\d+)?)\s*mi\b/gi, (full, n) =>
     full.replace(/mi\b/i, 'ml'),
   )
+
+  // R20 C: glued mixed-fraction OCR (`11/2 cups` / `21/2"`) → unicode half (engine parses `2½"`)
+  s = s.replace(/\b([1-9])\s*1\s*\/\s*2\b/g, '$1½')
+  s = s.replace(/\b([1-9])1\/2\b/g, '$1½')
+  s = s.replace(/\b([1-9])-1\/2\b/g, '$1½')
 
   // Collapse odd OCR spaces inside mixed fractions: 1 ½ → 1½ (engine accepts both)
   s = s.replace(new RegExp(`(\\d)\\s+([${UNICODE_FRAC_CLASS}])`, 'g'), '$1$2')
@@ -236,23 +241,34 @@ export function ocrSanityCheck(text, hit = null, options = {}) {
     return { reject: true, reason: 'times_distance', uncertain: true }
   }
 
-  // Pack-size OCR (6 330 mi / 6 × 330 mi) must not become silent long-distance miles
+  // Pack-size OCR (`6 × 330 mi` / `6 330 mi`) must not become silent long-distance miles.
+  // Require × or a real space between count and volume so FR `12 500 miles` (12500) and
+  // glued `12500 miles` are NOT rejected (R20).
   if (
     (unit === 'mi' || unit === 'mile' || unit === 'miles') &&
-    /\b\d{1,2}\s*[×xX]?\s*(?:250|330|355|375|440|500|750)\s*(?:mi|miles?)\b/i.test(rawText || raw)
+    /\b(?:[1-9]|1[0-2])\s*[×xX]\s*(?:250|330|355|375|440|500|750)\s*(?:mi|miles?)\b|\b[1-9]\s+(?:250|330|355|375|440|500|750)\s*(?:mi|miles?)\b/i.test(
+      rawText || raw,
+    )
   ) {
     return { reject: true, reason: 'pack_ml_as_miles', uncertain: true }
   }
 
-  // Fractions / primes must not become wild integers (½ → 12 style)
+  // Fractions / primes must not become wild integers (½ → 12 / 2½" → 21" → 0.53 m)
   if (
     hit &&
     /[½¼¾⅓⅔⅛′″]/.test(raw) &&
     Number.isFinite(value) &&
-    value >= 50 &&
     unit !== 'speed_limit'
   ) {
-    return { reject: true, reason: 'fraction_misread', uncertain: true }
+    if (value >= 50) return { reject: true, reason: 'fraction_misread', uncertain: true }
+    // Inch fractions: 2½" is 2.5 — values ≥10" with a half glyph are OCR merges
+    if (
+      (unit === 'in' || unit === 'height_in' || /["\u201D\u2033]/.test(raw)) &&
+      value >= 10 &&
+      /[½¼¾]/.test(raw)
+    ) {
+      return { reject: true, reason: 'fraction_inch_misread', uncertain: true }
+    }
   }
 
   return { reject: false }

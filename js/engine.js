@@ -582,6 +582,7 @@ const EXPLICIT_IMPERIAL_UNITS = new Set([
   'ft',
   'in',
   'height_in',
+  'lumber_in',
   'mi',
   'mile',
   'miles',
@@ -1117,6 +1118,11 @@ export function convertUnit(rawValue, unitType, options = {}) {
       if (Math.abs(m) >= 0.5) return make(m, 'm', { category: 'length' })
       if (Math.abs(m) >= 0.01) return make(m * 100, 'cm', { category: 'length' })
       return make(m * 1000, 'mm', { category: 'length' })
+    }
+    case 'lumber_in': {
+      // Pair handled in enrichHit (needs both dims)
+      const m = value * IN_M
+      return make(m * 100, 'cm', { category: 'length' })
     }
     default:
       return make(value, unit || '?', { category: 'unknown' })
@@ -1758,6 +1764,15 @@ export const DETECTION_RULES = [
     unit: 'ft',
     regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:feet|foot|ft\\.?)\\b`, 'gi'),
   },
+  // R20: lumber / board `2 × 4 in` → one dim-pair hit (before bare inches)
+  {
+    kind: 'unit',
+    unit: 'lumber_in',
+    multi: true,
+    lumber: true,
+    regex:
+      /\b(\d+(?:\.\d+)?)\s*[×xX]\s*(\d+(?:\.\d+)?)\s*(?:inches|inch|ins?\.?|["\u201D\u2033])\b/gi,
+  },
   {
     kind: 'unit',
     unit: 'in',
@@ -2045,6 +2060,23 @@ export function detectUnits(text, options = {}) {
         }
       }
 
+      if (rule.lumber || rule.unit === 'lumber_in') {
+        const a = parseNumber(match[1], { numberLocale })
+        const b = parseNumber(match[2], { numberLocale })
+        if (a == null || b == null) continue
+        hits.push({
+          start,
+          end,
+          raw: match[0].trim(),
+          value: a,
+          valueB: b,
+          unit: 'lumber_in',
+          kind: 'unit',
+          dimA: a,
+          dimB: b,
+        })
+        continue
+      }
       if (rule.unit === 'height_ft_in' || rule.multi) {
         const feet = parseNumber(match[1])
         const inches = parseNumber(match[2])
@@ -2811,6 +2843,23 @@ export function enrichHit(hit, options = {}) {
     (unitResolved === 'gal' || hit.unit === 'gal') &&
     /\b(?:paint|stain|primer|varnish|latex)\b/i.test(window)
 
+  // R20: lumber `2 × 4 in` → one `5.08 × 10.16 cm` label
+  if (hit.unit === 'lumber_in' || unitResolved === 'lumber_in') {
+    const aIn = Number(hit.dimA ?? hit.value)
+    const bIn = Number(hit.dimB ?? hit.valueB)
+    const fmt = (inches) => {
+      const cm = inches * IN_M * 100
+      return formatNumber(cm, 2, {
+        numberLocale: options.numberLocale || options.lang || '',
+        keepTrailingZeros: false,
+      })
+    }
+    if (Number.isFinite(aIn) && Number.isFinite(bIn)) {
+      const label = `${fmt(aIn)} × ${fmt(bIn)} cm`
+      return { ...hit, unitResolved: 'lumber_in', label, metricLabel: label }
+    }
+  }
+
   // "$3.99 5 lb" → weight alone; do NOT attach nearby standalone $ as unit price.
   // Only price_per_* patterns carry unit prices.
   const label = getConversionResult(hit.value, unitResolved, null, {
@@ -2923,7 +2972,11 @@ export function isSpeedLimitMphContext(text, hit) {
     return false
   }
   const hitRaw = String(hit?.raw || '')
-  // R18 supplement: multiline uppercase `N MPH` is OCR list text → exact km/h
+  // R20 supplement: multiline with SPEED LIMIT → posted table (45→70, 35→60)
+  if (/\bspeed\s*limits?\b/i.test(rawText) && /\b\d+(?:\.\d+)?\s*MPH\b/i.test(hitRaw)) {
+    return true
+  }
+  // R18 supplement: multiline uppercase `N MPH` without SPEED LIMIT → exact km/h
   // (must not inherit table from a sibling MAX SPEED line).
   if (/\r|\n/.test(rawText) && /\b\d+(?:\.\d+)?\s*MPH\b/.test(hitRaw)) {
     return false
@@ -3072,6 +3125,7 @@ export function analyzeText(text, options = {}) {
     String(options.sourceCurrency).toUpperCase() !== 'OFF'
       ? String(options.sourceCurrency).toUpperCase()
       : String(options.manualSourceCurrency || options.sourceCurrencyConfig || 'OFF').toUpperCase()
+  // R20: do not remap banned short tokens (Q/MT/K/…) to locked ISO — those stay non-money.
   const withSourceRemap = hits.map((h) => {
     if (h.kind !== 'currency' || !lockedSrc || lockedSrc === 'OFF') return h
     const raw = String(h.raw || '')
@@ -3083,23 +3137,7 @@ export function analyzeText(text, options = {}) {
     ) {
       return { ...h, unit: 'INR', sourceHint: 'INR' }
     }
-    const m = raw.match(
-      /^(?:(\d+(?:[.,]\d+)?)\s*([A-Za-z]{1,3})|([A-Za-z]{1,3})\s*(\d+(?:[.,]\d+)?))$/,
-    )
-    const tok = m ? (m[2] || m[3] || '').trim() : ''
-    if (!tok) return h
-    const map = {
-      P: 'BWP', D: 'GMD', K: 'PGK', L: 'HNL', Q: 'GTQ', R: 'ZAR',
-      Le: 'SLE', LE: 'SLE', MT: 'MZN', Mt: 'MZN', Sr: 'SRD', SR: 'SRD',
-      FG: 'GNF', KM: 'KMF', Br: 'ETB', BR: 'ETB', ZK: 'ZMW', MK: 'MWK',
-    }
-    const primary = map[tok] || map[tok.toUpperCase()]
-    const alts = { K: ['ZMW', 'PGK'] }
-    const ok =
-      primary === lockedSrc ||
-      (alts[tok] || alts[tok.toUpperCase()] || []).includes(lockedSrc)
-    if (!ok) return h
-    return { ...h, unit: lockedSrc, sourceHint: lockedSrc }
+    return h
   })
 
   return filterHitsForRegionPolicy(withSourceRemap, text, regionOpts)

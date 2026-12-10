@@ -2,13 +2,18 @@
  * Round 11–13: gate currency OCR — no short-symbol false money; align with manual source FX.
  */
 
-/** Never treat these lone / short tokens as money unless that ISO is the locked source. */
+/**
+ * Never treat these lone / short / ambiguous tokens as money — R20: even when that ISO is locked
+ * (`Q`+GTQ, `lei`+RON, `kr`+SEK, … → no money).
+ */
 export const BANNED_SHORT_CURRENCY_TOKENS = new Set([
   'P', 'D', 'K', 'L', 'l', 'Q', 'R', 'E', 'Le', 'LE', 'Mt', 'MT', 'Sr', 'SR',
   'FG', 'KM', 'Br', 'BR', 'Nu', 'Rf', 'MK', 'ZK', 'VT', 'Ar',
+  // R20 reverse FX — ambiguous words never money even with matching lock
+  'lei', 'LEI', 'kr', 'KR', 'Kr',
 ])
 
-/** Short token → ISO when (and only when) that source is manually locked. */
+/** Short token → ISO (historical map; R20 shortTokenAllowed always false). */
 export const SHORT_TOKEN_SOURCE_MAP = {
   P: 'BWP',
   D: 'GMD',
@@ -43,7 +48,7 @@ const EXPLICIT_FOREIGN_RE =
   /(?:€|R\$|¥|￥|₹|zł|Kč|₽|₩|₫|₱|₺|₴|฿|₦|₪|元|円|FCFA|(?<![A-Za-z])CFA\b)/i
 
 const FALSE_MONEY_CONTEXT_RE =
-  /\b(?:vitamin|vitamins|page|pages|pg\.?|grade|grades|zip(?:\s*code)?|postal|quarter|quarters|room|apt|apartment|highway|hwy|route|rt\.?|model|size|chapter|ch\.?|section|sec\.?|version|ver\.?|level|lvl|class|type|group|team|gate|dock|bay|aisle|row|seat|table|flight)\b/i
+  /\b(?:vitamin|vitamins|page|pages|pg\.?|grade|grades|zip(?:\s*code)?|postal|quarter|quarters|room|apt|apartment|highway|hwy|route|rt\.?|model|size|chapter|ch\.?|section|sec\.?|version|ver\.?|level|lvl|class|type|group|team|gate|dock|bay|aisle|row|seat|table|flight|tall|years?|stars?|dec(?:ember)?)\b/i
 
 const VIDEO_RES_PENCE_RE = /^(?:480|720|1080|1440|2160)p$/i
 
@@ -142,13 +147,12 @@ function extractShortToken(raw) {
   return (m[2] || m[3] || '').trim() || null
 }
 
-function shortTokenAllowed(tok, lockedSource) {
-  const src = String(lockedSource || '').toUpperCase()
-  if (!src || !tok) return false
-  const primary = SHORT_TOKEN_SOURCE_MAP[tok] || SHORT_TOKEN_SOURCE_MAP[tok.toUpperCase()]
-  if (primary && primary === src) return true
-  const alts = SHORT_TOKEN_ALT[tok] || SHORT_TOKEN_ALT[tok.toUpperCase()] || []
-  return alts.includes(src)
+/**
+ * R20: banned short tokens never become money — even when that ISO is the locked source
+ * (`Q 4` + GTQ, `MT 59601` + MZN, `K 50` + ZMW → no money).
+ */
+function shortTokenAllowed(_tok, _lockedSource) {
+  return false
 }
 
 function rawUsesBannedShortToken(raw, lockedSource) {
@@ -178,6 +182,19 @@ export function rawMatchesSymbol(raw, sym) {
   }
   if (token === 'K') {
     return /(?<![A-Za-z])K(?![A-Za-z])/.test(s)
+  }
+  if (token === 'L' || token === 'l') {
+    // HNL/LSL short L — must not match inside `lei`
+    return /(?<![A-Za-z])[Ll](?![A-Za-z])/.test(s)
+  }
+  if (token === 'D') {
+    return /(?<![A-Za-z])D(?![A-Za-z])/.test(s)
+  }
+  if (token === 'Q') {
+    return /(?<![A-Za-z])Q(?![A-Za-z])/.test(s)
+  }
+  if (token === 'E') {
+    return /(?<![A-Za-z])E(?![A-Za-z])/.test(s)
   }
   if (token === 'P') {
     // Prefix P (BWP) — not UK 99p
