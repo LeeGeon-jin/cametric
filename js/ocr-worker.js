@@ -26,6 +26,8 @@ export const TESSDATA_EVAL = {
 }
 
 let workerPromise = null
+/** Active UI/OCR locale (de/fr → eng model + locale for sanity; only eng.traineddata ships). */
+let workerLocale = 'en'
 
 function resolveAsset(path) {
   const rel = String(path || '').replace(/^\.\//, '')
@@ -41,12 +43,26 @@ function resolveAsset(path) {
   return new URL(rel, document.baseURI).toString()
 }
 
-export async function getOcrWorker(onProgress) {
+/**
+ * Map app UI language → Tesseract pack. Offline PWA ships eng only;
+ * de/fr share Latin eng weights but keep locale for number/sanity (R17 D).
+ */
+export function resolveOcrTessLang(lang = 'en') {
+  const l = String(lang || 'en').toLowerCase().replace(/_/g, '-')
+  if (l.startsWith('de') || l.startsWith('fr')) {
+    return { tess: 'eng', locale: l.slice(0, 2), uiLang: l }
+  }
+  return { tess: 'eng', locale: l.startsWith('en') ? l : 'en', uiLang: l }
+}
+
+export async function getOcrWorker(onProgress, options = {}) {
+  const resolved = resolveOcrTessLang(options.lang || options.locale || workerLocale)
+  workerLocale = resolved.locale
   if (workerPromise) return workerPromise
   workerPromise = (async () => {
     if (!window.Tesseract) throw new Error('Tesseract.js not loaded')
     const { createWorker } = window.Tesseract
-    const worker = await createWorker('eng', 1, {
+    const worker = await createWorker(resolved.tess, 1, {
       langPath: resolveAsset('assets/models'),
       workerPath: resolveAsset('vendor/tesseract/worker.min.js'),
       corePath: resolveAsset('vendor/tesseract'),
@@ -60,6 +76,7 @@ export async function getOcrWorker(onProgress) {
       preserve_interword_spaces: '1',
       tessedit_pageseg_mode: '6',
     })
+    worker.__cametricLocale = resolved.locale
     return worker
   })()
   return workerPromise
@@ -73,7 +90,7 @@ function scoreOcrCandidate(text, confidence, rejected) {
   return score
 }
 
-async function recognizeOnce(worker, canvasOrDataUrl) {
+async function recognizeOnce(worker, canvasOrDataUrl, locale = 'en') {
   const result = await worker.recognize(canvasOrDataUrl)
   const width = result?.data?.imageWidth || canvasOrDataUrl.width || 1
   const height = result?.data?.imageHeight || canvasOrDataUrl.height || 1
@@ -91,11 +108,14 @@ async function recognizeOnce(worker, canvasOrDataUrl) {
     uncertain = false
     rawText = normalizeOcrText(apiText)
   }
-  // R16: pass word/mean confidence into sanity
+  // R16/R17: pass word/mean confidence + UI locale into sanity (de/fr keep 2.500)
   const sanity = ocrSanityCheck(rawText, null, {
     meanConfidence: filtered.meanConfidence ?? result?.data?.confidence ?? null,
     wordConfidence: filtered.minWordConfidence ?? null,
     minWordConfidence: filtered.minWordConfidence ?? null,
+    lang: locale,
+    numberLocale: locale,
+    locale,
   })
   if (sanity.reject) {
     rejected = true
@@ -124,22 +144,31 @@ async function recognizeOnce(worker, canvasOrDataUrl) {
     width,
     height,
     rawApiText: apiText,
+    ocrLocale: locale,
   }
 }
 
 /**
  * Recognize image/canvas. Dual-pass on canvas: raw + contrast upsample; pick better.
  * Low-confidence / sanity failures → empty text (no silent wrong conversion).
+ * options.lang: UI language (de/fr → eng tess + locale sanity) (R17 D).
  */
-export async function recognizeImage(canvasOrDataUrl, onProgress) {
-  const worker = await getOcrWorker(onProgress)
-  const first = await recognizeOnce(worker, canvasOrDataUrl)
+export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) {
+  const opts =
+    typeof onProgress === 'object' && onProgress && !options.lang
+      ? onProgress
+      : options
+  const progress = typeof onProgress === 'function' ? onProgress : opts.onProgress
+  const resolved = resolveOcrTessLang(opts.lang || opts.locale || workerLocale)
+  const worker = await getOcrWorker(progress, { lang: resolved.uiLang })
+  const locale = worker.__cametricLocale || resolved.locale
+  const first = await recognizeOnce(worker, canvasOrDataUrl, locale)
   let best = first
   // Second pass only when we have a canvas-like source
   if (canvasOrDataUrl && typeof canvasOrDataUrl === 'object' && canvasOrDataUrl.width) {
     try {
       const pre = preprocessOcrCanvas(canvasOrDataUrl)
-      const second = await recognizeOnce(worker, pre)
+      const second = await recognizeOnce(worker, pre, locale)
       const s1 = scoreOcrCandidate(first.text, first.confidence, first.rejected)
       const s2 = scoreOcrCandidate(second.text, second.confidence, second.rejected)
       const dualMeta = {
@@ -147,7 +176,10 @@ export async function recognizeImage(canvasOrDataUrl, onProgress) {
         afterText: second.rawApiText,
         beforeConfidence: first.confidence,
         afterConfidence: second.confidence,
+        beforeMeanConfidence: first.meanConfidence,
+        afterMeanConfidence: second.meanConfidence,
         tessdataEval: TESSDATA_EVAL,
+        ocrLocale: locale,
       }
       if (s2 > s1) best = { ...second, preprocess: true, ...dualMeta }
       else best = { ...first, preprocess: false, ...dualMeta }
@@ -187,6 +219,7 @@ if (typeof window !== 'undefined') {
   window.CAMetricOcr = {
     getOcrWorker,
     recognizeImage,
+    resolveOcrTessLang,
     mapBoxesToFullFrame,
     terminateOcr,
     normalizeOcrText,

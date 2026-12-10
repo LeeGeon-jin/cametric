@@ -30,8 +30,9 @@ const SPEED_FORMATS = [
   (n) => `${n} mph zone`,
   (n) => `Limit ${n} mph`,
   (n) => `posted ${n} mph`,
-  (n) => `red circle ${n}`,
-  (n) => `square ${n}`,
+  // R17: free-text red circle/square dropped; LIMIT plate covers UK/US signs
+  (n) => `LIMIT ${n}`,
+  (n) => `Limit ${n}`,
 ]
 
 test('r13-1: every table mph × formats → integer km/h; wind precise', () => {
@@ -57,7 +58,7 @@ test('r13-1: every table mph × formats → integer km/h; wind precise', () => {
   assert.ok(analyzeText('Speed limit 100', { srcConfig: 'CA' }).some((h) => h.label === '100 km/h'))
 })
 
-test('r13-speed-low: 5/10/15 + US square + UK red-circle (R15: no bare digits)', () => {
+test('r13-speed-low: 5/10/15 + LIMIT plate (R17: no free-text red-circle)', () => {
   const samples = [
     ['Speed limit 5 mph', 'US', '8 km/h'],
     ['10 mph zone', 'US', '15 km/h'],
@@ -65,9 +66,9 @@ test('r13-speed-low: 5/10/15 + US square + UK red-circle (R15: no bare digits)',
     ['5 mph zone', 'US', '8 km/h'],
     ['Max 5', 'UK', '8 km/h'],
     ['Limit 10', 'US', '15 km/h'],
-    ['red circle 5', 'UK', '8 km/h'],
-    ['square 10', 'US', '15 km/h'],
-    ['red circle 15', 'UK', '25 km/h'],
+    ['LIMIT 5', 'UK', '8 km/h'],
+    ['Limit 10', 'US', '15 km/h'],
+    ['LIMIT 15', 'UK', '25 km/h'],
   ]
   for (const [raw, region, expect] of samples) {
     const hits = analyzeText(raw, { srcConfig: region })

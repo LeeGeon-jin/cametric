@@ -589,6 +589,9 @@ const EXPLICIT_IMPERIAL_UNITS = new Set([
   'psi',
   'kn',
   'gas_mark',
+  'acre',
+  'acres',
+  'sq_ft',
 ])
 
 /**
@@ -613,7 +616,7 @@ export function isExplicitImperialHit(hit, text = '') {
   if (EXPLICIT_IMPERIAL_UNITS.has(unit)) return true
   // Raw text must show a clear imperial token for ambiguous leftovers
   const raw = String(hit.raw || '')
-  return /(?:lbs?|oz|fl\.?\s*oz|ft|feet|foot|in(?:ch(?:es)?)?|mi(?:les?)?|mph|°\s*F\b|Fahrenheit|\bgals?|cups?|tsps?|tbsps?|yards?|psi|mpg)\b/i.test(
+  return /(?:lbs?|oz|fl\.?\s*oz|ft|feet|foot|in(?:ch(?:es)?)?|mi(?:les?)?|mph|°\s*F\b|℉|Fahrenheit|\bgals?|cups?|tsps?|tbsps?|yards?|psi|mpg|acres?|sq\.?\s*ft)\b/i.test(
     raw,
   )
 }
@@ -1023,6 +1026,20 @@ export function convertUnit(rawValue, unitType, options = {}) {
       // Already SI — identity
       return make(value, 't', { category: 'weight', kg: value * 1000, metric: true })
     }
+    case 'g':
+    case 'gram':
+    case 'grams': {
+      // Metric mass — promote to kg when ≥500 g (R17 Limit/Max + unit)
+      const kg = value / 1000
+      if (Math.abs(value) >= 500) return make(kg, 'kg', { category: 'weight', kg, metric: true })
+      return make(value, 'g', { category: 'weight', kg, metric: true })
+    }
+    case 'kg':
+    case 'kilogram':
+    case 'kilograms': {
+      // Already SI — identity (like tonne); keep bubble so Limit/Max + kg 必换
+      return make(value, 'kg', { category: 'weight', kg: value, metric: true })
+    }
     case 'mph': {
       // Wind / general mph — precise; do NOT use speed-limit lookup table
       return make(value * MI_KM, 'km/h', { category: 'speed' })
@@ -1091,6 +1108,12 @@ export const DETECTION_RULES = [
     unit: 'height_ft_in',
     regex: /(\d+)['\u2019\u2032]\s*(\d+(?:\.\d+)?)["\u201D\u2033]?/g,
     multi: true,
+  },
+  // Bare feet mark: 6' / 6′ (R17 外区) — not followed by inches digits
+  {
+    kind: 'unit',
+    unit: 'ft',
+    regex: /(\d+(?:\.\d+)?)['\u2019\u2032](?!\s*\d)/g,
   },
   // Bare inches: 12" / 2½" / ½"
   {
@@ -1423,9 +1446,15 @@ export const DETECTION_RULES = [
     kind: 'unit',
     unit: 'fahrenheit',
     regex: new RegExp(
-      `${NUMBER_CAPTURE}\\s*(?:°\\s*[Ff]|degrees?\\s*(?:F|Fahrenheit)|Fahrenheit)\\b`,
+      `${NUMBER_CAPTURE}\\s*(?:°\\s*[Ff]|℉|degrees?\\s*(?:F|Fahrenheit)|Fahrenheit)\\b`,
       'gi',
     ),
+  },
+  {
+    kind: 'unit',
+    unit: 'fahrenheit',
+    // Unicode DEGREE FAHRENHEIT (U+2109) glued or spaced: 72℉
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*\\u2109`, 'g'),
   },
   {
     kind: 'unit',
@@ -1464,6 +1493,18 @@ export const DETECTION_RULES = [
     unit: 'tonne',
     regex: /(-?\d+(?:\.\d+)?)\s*(?:tonnes?|metric\s*tons?)\b/gi,
   },
+  // Metric mass BEFORE Max/Limit speed (R17: Limit/Max + g/kg 必换)
+  {
+    kind: 'unit',
+    unit: 'kg',
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:kg|kilograms?|kilos?)\\b`, 'gi'),
+  },
+  {
+    kind: 'unit',
+    unit: 'g',
+    // Plain g / gram(s); avoid matching "g" inside "kg" via negative lookbehind
+    regex: new RegExp(`${NUMBER_CAPTURE}\\s*(?:grams?|(?<![kK])g)\\b`, 'gi'),
+  },
   // Speed-limit OCR shapes — table conversion only for posted-limit phrasing (R15)
   {
     kind: 'unit',
@@ -1493,6 +1534,20 @@ export const DETECTION_RULES = [
     regex:
       /\b(?:Cars?|Vehicles?|Auto(?:motive)?)\s+Max(?:imum)?(?:\s+speeds?)?\s*:?\s*(-?\d+(?:\.\d+)?)\s*(?:mph|mi\/h)?\b/gi,
   },
+  // All-caps road-sign MAX SPEED / MAXIMUM SPEED → limit table (R16); case-sensitive (R17)
+  {
+    kind: 'unit',
+    unit: 'speed_limit',
+    regex:
+      /\b(?<!(?:Car|Cars|Vehicle|Vehicles|Automotive)\s)MAX(?:IMUM)?\s+SPEEDS?\s*:?\s*(-?\d+(?:\.\d+)?)\b/g,
+  },
+  // Title/mixed "Max speed" / "Maximum speed" → precise mph (R17; not the plate table)
+  {
+    kind: 'unit',
+    unit: 'mph',
+    regex:
+      /\b(?<!(?:Car|Cars|Vehicle|Vehicles|Automotive)\s)Max(?:imum)?\s+speeds?\s*:?\s*(-?\d+(?:\.\d+)?)\s*(?:mph|mi\/h)?\b/gi,
+  },
   {
     kind: 'unit',
     unit: 'speed_limit',
@@ -1501,22 +1556,17 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'speed_limit',
+    // R17: LIMIT / Limit / Posted (any case) + mph
     regex: /\b(?:Limit|Posted)\s+(-?\d+(?:\.\d+)?)\s*mph\b/gi,
   },
-  // Bare Max/Limit/MAXIMUM N → table (R15/R16); skip mass/volume OR purchase caps
+  // Bare Max/Limit/MAXIMUM/LIMIT N → table (R15–R17); skip mass/volume OR purchase caps
   // (per/each/items/pack/customer/household) — those are not posted speed limits.
+  // R17: case-insensitive LIMIT/Limit/limit (LIMIT 25 → table).
   {
     kind: 'unit',
     unit: 'speed_limit',
     regex:
-      /\b(?<!(?:Car|Cars|Vehicle|Vehicles|Automotive)\s)(?:MAX(?:IMUM)?|Max(?:imum)?|Limit|Posted)\s*:?\s*(-?\d+(?:\.\d+)?)(?!\d)(?!\s*(?:[Tt]\b|kg\b|g\b|lbs?\b|oz\b|tons?|tonnes?|ml\b|L\b|mph\b|SPEED\b|per\b|each\b|items?\b|packs?\b|customers?\b|households?\b))/g,
-  },
-  // Road-sign MAX SPEED / MAXIMUM SPEED → limit table (R16)
-  {
-    kind: 'unit',
-    unit: 'speed_limit',
-    regex:
-      /\b(?<!(?:Car|Cars|Vehicle|Vehicles|Automotive)\s)MAX(?:IMUM)?\s+SPEEDS?\s*:?\s*(-?\d+(?:\.\d+)?)\b/gi,
+      /\b(?<!(?:Car|Cars|Vehicle|Vehicles|Automotive)\s)(?:max(?:imum)?|limit|posted)\s*:?\s*(-?\d+(?:\.\d+)?)(?!\d)(?!\s*(?:[Tt]\b|kg\b|g\b|lbs?\b|oz\b|tons?|tonnes?|ml\b|L\b|mph\b|speeds?\b|per\b|each\b|items?\b|packs?\b|customers?\b|households?\b))/gi,
   },
   {
     kind: 'unit',
@@ -1524,18 +1574,8 @@ export const DETECTION_RULES = [
     regex:
       /\b(?:Winds?|Gusts?|Walk|Hurricane|Storm|Gale|Breezes?)\s*:?\s*(-?\d+(?:\.\d+)?)\s*(?:mph|mi\/h)?\b/gi,
   },
-  // US square / UK red-circle OCR cues (R13/R16) — digits; trailing " junk ignored via inch suppress
-  {
-    kind: 'unit',
-    unit: 'speed_limit',
-    regex:
-      /\b(?:(?:red\s*)?circles?|squares?|speed\s*signs?|road\s*signs?|sign(?:age)?)\s*:?\s*(-?\d{1,3})\b/gi,
-  },
-  {
-    kind: 'unit',
-    unit: 'speed_limit',
-    regex: /\b(-?\d{1,3})\s*(?:(?:red\s*)?circles?|squares?|mph\s*signs?)\b/gi,
-  },
+  // R17: 红圈仅真实版式 — no free-text "red circle"/"square" OCR cues.
+  // Real UK/US signs arrive as LIMIT / Speed limit / N mph / MAX SPEED via OCR.
   {
     kind: 'unit',
     unit: 'mpg',
@@ -2845,18 +2885,20 @@ export function isSpeedLimitMphContext(text, hit) {
   ) {
     return false
   }
-  // R16: road-sign MAX SPEED / MAXIMUM SPEED uses the table
-  if (/\bmax(?:imum)?\s+speeds?\b/i.test(blob)) return true
+  // R17: all-caps road-sign MAX SPEED uses the table; title-case Max speed is precise
+  if (/\bMAX(?:IMUM)?\s+SPEEDS?\b/.test(rawText) || /\bMAX(?:IMUM)?\s+SPEEDS?\b/.test(win)) {
+    return true
+  }
+  if (/\bmax(?:imum)?\s+speeds?\b/i.test(blob)) return false
   // R16: standalone `N MPH` / `N mph` plate → table
   if (/^\s*-?\d+(?:\.\d+)?\s*(?:mph|mi\/h)\s*$/i.test(rawText.trim())) return true
   return (
     /\bspeed\s*limits?\b/i.test(win) ||
     /\b(?:posted\s+)?(?:speed\s*)?limits?\b/i.test(win) ||
-    /\b(?:Limit|Posted)\s+\d+/i.test(win) ||
+    /\b(?:Limit|LIMIT|Posted)\s+\d+/i.test(win) ||
     /\b(?:MAX(?:IMUM)?|Max(?:imum)?)\s+\d+/i.test(win) ||
     /\bmph\s*(?:speed\s*)?limits?\b/i.test(win) ||
-    /\bmph\s*zones?\b/i.test(win) ||
-    /\b(?:(?:red\s*)?circles?|squares?|speed\s*signs?|road\s*signs?)\b/i.test(win)
+    /\bmph\s*zones?\b/i.test(win)
   )
 }
 
@@ -2935,20 +2977,27 @@ export function analyzeText(text, options = {}) {
     }
     return h
   })
-  // R16: red-circle / square digits are speed limits — never bare inches
+  // R17: posted-sign digits beat bare inches; red-circle/square OCR " junk ≠ inches (R16)
   const signSpeedSpans = remapped
     .filter((h) => h.unit === 'speed_limit')
     .map((h) => [h.start, h.end])
   const withoutSignInches = remapped.filter((h) => {
     if (h.unit !== 'in' && h.unit !== 'height_in') return true
-    if (!/\b(?:(?:red\s*)?circles?|squares?|speed\s*signs?|road\s*signs?)\b/i.test(text)) {
+    const win = text.slice(Math.max(0, h.start - 28), h.end + 12)
+    // OCR often adds " on UK red-circle / US square plates — never treat as inches
+    if (/\b(?:(?:red\s*)?circles?|squares?)\b/i.test(win) || /\b(?:(?:red\s*)?circles?|squares?)\b/i.test(text)) {
+      return false
+    }
+    if (
+      !/\b(?:speed\s*limits?|LIMIT|Limit|Posted|MAX\s+SPEED|MAXIMUM\s+SPEED|mph\s*zones?)\b/i.test(
+        text,
+      )
+    ) {
       return true
     }
-    // Drop inch hits that overlap a sign-digit span or sit next to circle/square cue
+    // Drop inch hits that overlap a sign-digit span
     const overlaps = signSpeedSpans.some(([a, b]) => h.start < b && h.end > a)
     if (overlaps) return false
-    const win = text.slice(Math.max(0, h.start - 24), h.end + 24)
-    if (/\b(?:(?:red\s*)?circles?|squares?)\b/i.test(win)) return false
     return true
   })
   const hits = withoutSignInches

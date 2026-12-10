@@ -68,7 +68,9 @@ describe('round16', { concurrency: false }, () => {
     const car = analyzeText('Car Max 120 mph', us)
     assert.ok(car.some((h) => h.unit === 'mph' && /193/.test(h.label)))
     assert.ok(!car.some((h) => h.unit === 'speed_limit'))
-    assert.ok(analyzeText('red circle 5"', { srcConfig: 'UK', manualSrc: 'UK' }).some((h) => h.label === '8 km/h'))
+    // R17: free-text red circle empty; LIMIT plate still tables
+    assert.deepEqual(analyzeText('red circle 5"', { srcConfig: 'UK', manualSrc: 'UK' }), [])
+    assert.ok(analyzeText('LIMIT 5', { srcConfig: 'UK', manualSrc: 'UK' }).some((h) => h.label === '8 km/h'))
   })
 
   test('r16-3: OCR word confidence into sanity; ×ml≠mi; fractions; de/fr 2.500', () => {

@@ -34,7 +34,8 @@ test('r15-2: speed table only for signs; weather/walk/max speed precise', () => 
   assert.ok(analyzeText('Limit 30', { srcConfig: 'US' }).some((h) => h.label === '50 km/h'))
   assert.ok(analyzeText('MAXIMUM 70', { srcConfig: 'UK' }).some((h) => h.label === '110 km/h'))
   assert.ok(analyzeText('30 mph zone', { srcConfig: 'US' }).some((h) => h.label === '50 km/h'))
-  assert.ok(analyzeText('red circle 5', { srcConfig: 'UK' }).some((h) => h.label === '8 km/h'))
+  assert.ok(analyzeText('LIMIT 5', { srcConfig: 'UK' }).some((h) => h.label === '8 km/h'))
+  assert.deepEqual(analyzeText('red circle 5', { srcConfig: 'UK' }), [])
 
   for (const raw of ['Gusts 40 mph', 'Winds 25 mph', 'Walk 3 mph', 'Hurricane 120 mph']) {
     const hits = analyzeText(raw, { srcConfig: 'US', manualSrc: 'US' })
@@ -56,8 +57,9 @@ test('r15-3: restore bare Max/Limit; units after Max/Limit skipped', () => {
   assert.ok(analyzeText('Max 30', { srcConfig: 'US' }).some((h) => h.label === '50 km/h'))
   assert.ok(analyzeText('Limit 55', { srcConfig: 'US' }).some((h) => h.label === '90 km/h'))
   assert.ok(analyzeText('Max 7.5T', { srcConfig: 'UK' }).some((h) => h.unit === 'tonne'))
-  assert.deepEqual(analyzeText('Limit 500 g', { srcConfig: 'US' }), [])
-  assert.deepEqual(analyzeText('Max 2 kg', { srcConfig: 'UK' }), [])
+  // R17 A: Limit/Max + unit convert (not empty, not speed)
+  assert.ok(analyzeText('Limit 500 g', { srcConfig: 'US' }).some((h) => h.label === '0.5 kg'))
+  assert.ok(analyzeText('Max 2 kg', { srcConfig: 'UK' }).some((h) => h.label === '2 kg'))
 })
 
 test('r15-4: bare numbers never speed limits', () => {
