@@ -12,6 +12,7 @@ import {
   ocrSanityCheck,
   preprocessOcrCanvas,
   textLooksOcrUncertain,
+  ocrLooksUncertain,
   OCR_CHAR_WHITELIST,
 } from './ocr-normalize.js'
 import { detectRedCircleSign, applySignLayoutToOcrText } from './sign-layout.js'
@@ -260,18 +261,9 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
   } catch {
     /* layout optional */
   }
-  // R21: keep uncertain when any dual-pass / raw text still has fraction·prime·Liberation glyphs,
-  // even if the winning pass normalized them away (2½"→22", 2x4In→2 × 4 in).
-  if (
-    textLooksOcrUncertain(best.text || '') ||
-    textLooksOcrUncertain(best.beforeText || '') ||
-    textLooksOcrUncertain(best.afterText || '') ||
-    textLooksOcrUncertain(best.rawApiText || '')
-  ) {
-    best.uncertain = true
-  }
-  // Bare two-digit inch OCR with no feet marker is a common ½-merge (21"/22"/25") — uncertain.
-  if (/^\s*\d{2}"\s*$/.test(String(best.text || '').trim())) {
+  // R22: confidence / dual-pass number mismatch (not “½ still in OCR text”).
+  // Correct `1½ cups` / `24"` stay certain when the winning read is stable.
+  if (ocrLooksUncertain(best)) {
     best.uncertain = true
   }
   return best

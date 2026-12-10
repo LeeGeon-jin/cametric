@@ -1,7 +1,7 @@
 /**
- * R21: offline point-in-polygon for US / CA / UK (+ IE/MX as OTHER).
- * Packed milli-degree delta rings from Natural Earth 10m (simplified).
- * US rings include CONUS + AK + HI. Overseas territories: see region-territories.js.
+ * R22: offline point-in-polygon for US / CA / UK (+ IE/MX as OTHER).
+ * NE 10m admin-0 packed milli-degree delta rings — no 49°/Detroit/Niagara rect heuristics.
+ * Overseas territories: see region-territories.js.
  */
 import { PACKED_REGION_POLYS } from './region-polygons-data.js'
 import { matchTerritory } from './region-territories.js'
@@ -51,41 +51,37 @@ export function pointInPolys(lat, lng, polys) {
   return false
 }
 
-function snapDistance(lat, lng, polys, d = 0.05) {
+/** Approx degree distance to nearest ring edge/vertex (for exclusive coastal snap). */
+function distToPolys(lat, lng, polys) {
   if (pointInPolys(lat, lng, polys)) return 0
-  const offs = [
-    [d, 0],
-    [-d, 0],
-    [0, d],
-    [0, -d],
-    [d, d],
-    [d, -d],
-    [-d, d],
-    [-d, -d],
-  ]
   let best = Infinity
-  for (const [dy, dx] of offs) {
-    if (pointInPolys(lat + dy, lng + dx, polys)) {
-      const dist = Math.hypot(dy, dx)
-      if (dist < best) best = dist
+  for (const ring of polys) {
+    for (let i = 0; i < ring.length; i++) {
+      const [x1, y1] = ring[i]
+      const [x2, y2] = ring[(i + 1) % ring.length]
+      // point-segment distance in deg (adequate near borders)
+      const dx = x2 - x1
+      const dy = y2 - y1
+      const len2 = dx * dx + dy * dy
+      let t = len2 > 0 ? ((lng - x1) * dx + (lat - y1) * dy) / len2 : 0
+      if (t < 0) t = 0
+      else if (t > 1) t = 1
+      const px = x1 + t * dx
+      const py = y1 + t * dy
+      const d = Math.hypot(lng - px, lat - py)
+      if (d < best) best = d
     }
   }
   return best
 }
 
-/** Vancouver Island + Gulf Islands (CA south of 49°). */
-function inVancouverIslandArea(la, lo) {
-  if (lo < -128.7 || lo > -123.15) return false
-  if (la < 48.25 || la > 51.0) return false
-  // Keep US mainland / Point Roberts / Blaine east of ~-123.05
-  if (la < 49.05 && lo > -123.05) return false
-  return true
-}
+/** ~0.015° ≈ 1.7km — harbor / riverfront centers that sit just offshore in NE water (e.g. Québec). */
+const COASTAL_SNAP_DEG = 0.015
+const COASTAL_MARGIN_DEG = 0.0003
 
 /**
- * Classify lat/lng → US | CA | UK | OTHER using real offline polygons.
- * Territories checked first (GU→US units, PR/UM→OTHER, …).
- * No city bounding boxes.
+ * Classify lat/lng → US | CA | UK | OTHER using NE 10m polygons only.
+ * No 49°N / Detroit River / Niagara rectangle heuristics.
  */
 export function regionFromPolygons(lat, lng) {
   const la = Number(lat)
@@ -94,18 +90,6 @@ export function regionFromPolygons(lat, lng) {
 
   const terr = matchTerritory(la, lo)
   if (terr) return terr.region
-
-  // Western 49th parallel (Pacific → Lake of the Woods), excl. Vancouver Island
-  if (lo >= -124.8 && lo <= -95.0 && la >= 47.8 && la <= 50.2) {
-    if (!inVancouverIslandArea(la, lo)) {
-      return la < 49.0 ? 'US' : 'CA'
-    }
-  }
-
-  // Detroit River / Windsor–Detroit micro-corridor (simplified coasts often leave a gap)
-  if (la >= 42.25 && la <= 42.42 && lo >= -83.15 && lo <= -82.9) {
-    return lo >= -83.04 ? 'CA' : 'US'
-  }
 
   const us = pointInPolys(la, lo, POLYS.US)
   const ca = pointInPolys(la, lo, POLYS.CA)
@@ -121,38 +105,33 @@ export function regionFromPolygons(lat, lng) {
   if (us && !ca && !mx) return 'US'
   if (ca && !us) return 'CA'
   if (us && ca) {
-    if (la >= 42.9 && la <= 43.3 && lo >= -79.2 && lo <= -78.9) return lo >= -79.06 ? 'US' : 'CA'
-    return la < 49.0 ? 'US' : 'CA'
+    // Rare simplify overlap — closer boundary wins (not a lat=49 rect)
+    const du = distToPolys(la, lo, POLYS.US)
+    const dc = distToPolys(la, lo, POLYS.CA)
+    return du <= dc ? 'US' : 'CA'
   }
   if (mx) return 'OTHER'
 
-  // Coastal snap when city center sits in water on simplified coasts (Miami, Quebec…)
+  // Exclusive coastal snap (harbor centers); require unique nearest country
   const dists = {
-    UK: snapDistance(la, lo, POLYS.UK),
-    IE: snapDistance(la, lo, POLYS.IE),
-    US: snapDistance(la, lo, POLYS.US),
-    CA: snapDistance(la, lo, POLYS.CA),
-    MX: snapDistance(la, lo, POLYS.MX),
+    US: distToPolys(la, lo, POLYS.US),
+    CA: distToPolys(la, lo, POLYS.CA),
+    UK: distToPolys(la, lo, POLYS.UK),
+    IE: distToPolys(la, lo, POLYS.IE),
+    MX: distToPolys(la, lo, POLYS.MX),
   }
-  let best = null
-  let bestD = Infinity
-  for (const [k, d] of Object.entries(dists)) {
-    if (d < bestD) {
-      bestD = d
-      best = k
-    }
-  }
-  if (best && bestD < Infinity) {
-    if (best === 'UK') return 'UK'
-    if (best === 'IE' || best === 'MX') return 'OTHER'
-    return best
+  const ordered = Object.entries(dists).sort((a, b) => a[1] - b[1])
+  const [bestK, bestD] = ordered[0]
+  const secondD = ordered[1][1]
+  if (bestD <= COASTAL_SNAP_DEG && secondD - bestD >= COASTAL_MARGIN_DEG) {
+    if (bestK === 'IE' || bestK === 'MX') return 'OTHER'
+    return bestK
   }
   return 'OTHER'
 }
 
 /**
  * Full GPS classify: unit region + ISO when a territory matched (for currency gating).
- * Mainland → country US|CA|UK|null; territory → GU|KY|UM|…
  */
 export function classifyLatLng(lat, lng) {
   const la = Number(lat)

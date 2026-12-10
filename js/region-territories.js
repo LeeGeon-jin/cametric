@@ -101,12 +101,29 @@ export const TERRITORY_POLYS = {
     ],
   ],
   AS: [
+    // Tutuila (Pago Pago)
     [
       [-170.9, -14.4],
       [-170.5, -14.4],
       [-170.5, -14.15],
       [-170.9, -14.15],
       [-170.9, -14.4],
+    ],
+    // Ta'ū (R22 must-pass)
+    [
+      [-169.55, -14.28],
+      [-169.42, -14.28],
+      [-169.42, -14.21],
+      [-169.55, -14.21],
+      [-169.55, -14.28],
+    ],
+    // Ofu-Olosega
+    [
+      [-169.69, -14.2],
+      [-169.62, -14.2],
+      [-169.62, -14.15],
+      [-169.69, -14.15],
+      [-169.69, -14.2],
     ],
   ],
   FK: [
@@ -379,6 +396,7 @@ export const TERRITORY_GPS_FIXTURES = [
   { id: 'terr-vi', iso: 'VI', lat: 18.3381, lng: -64.93, expect: 'US' },
   { id: 'terr-mp', iso: 'MP', lat: 15.1784, lng: 145.748, expect: 'US' },
   { id: 'terr-as', iso: 'AS', lat: -14.2756, lng: -170.702, expect: 'US' },
+  { id: 'terr-as-tau', iso: 'AS', lat: -14.233, lng: -169.514, expect: 'US' },
   { id: 'terr-fk', iso: 'FK', lat: -51.6971, lng: -57.8568, expect: 'UK' },
   { id: 'terr-sh', iso: 'SH', lat: -15.9266, lng: -5.7199, expect: 'UK' },
   { id: 'terr-je', iso: 'JE', lat: 49.188, lng: -2.107, expect: 'UK' },

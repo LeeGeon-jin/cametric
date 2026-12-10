@@ -87,6 +87,13 @@ export function symbolsForCurrency(code) {
     AUD: ['A$', 'AU$', 'AUD', '$'],
     NZD: ['NZ$', 'NZD', '$'],
     MXN: ['MXN$', 'MX$', 'MXN', '$', '＄'],
+    KYD: ['CI$', 'KYD', '$', '＄'],
+    BMD: ['BD$', 'BMD', '$', '＄'],
+    BSD: ['B$', 'BSD', '$', '＄'],
+    CVE: ['$', '＄', 'CVE'],
+    FKP: ['£', 'FKP'],
+    GIP: ['£', 'GIP'],
+    SHP: ['£', 'SHP'],
     HKD: ['HK$', 'HKD'],
     TWD: ['NT$', 'TWD'],
     SGD: ['S$', 'SGD'],
@@ -334,16 +341,17 @@ export function currencyHitAllowed(hit, options = {}, text = '') {
       }
       // GTQ: quarter context already filtered; also reject Q3-style
       if (src === 'GTQ' && /\bQ\d\b/i.test(raw)) return false
-      // Foreign ISO unit under a different lock — allow shared `$` family (CAD/AUD/…)
-      // and shared yen glyphs (¥/￥) when locked to JPY or CNY (patterns split half/fullwidth).
+      // Foreign ISO unit under a different lock — allow shared `$` / `£` / yen glyphs
+      // when the locked currency lists that bare symbol (R22 locked-symbol).
       if (unit && /^[A-Z]{3}$/.test(unit) && unit !== src) {
         const dollarFamily = syms.some((sy) => sy === '$' || sy === '＄')
         const bareDollar = /(?<![A-Za-z])(?:\$|＄)/.test(raw) && !/[A-Za-z](?:\$|＄)/.test(raw)
+        const poundFamily = syms.some((sy) => sy === '£') && unit === 'GBP' && /£/.test(raw)
         const yenFamily =
           (src === 'JPY' || src === 'CNY') &&
           (unit === 'JPY' || unit === 'CNY') &&
           /[¥￥円元]/.test(raw)
-        if (!(dollarFamily && bareDollar) && !yenFamily) return false
+        if (!(dollarFamily && bareDollar) && !poundFamily && !yenFamily) return false
       }
       return true
     }

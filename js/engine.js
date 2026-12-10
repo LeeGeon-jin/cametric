@@ -3152,6 +3152,35 @@ export function analyzeText(text, options = {}) {
     ) {
       return { ...h, unit: 'INR', sourceHint: 'INR' }
     }
+    // R22 locked-symbol: bare `$`/`£`/`¥` remap unit to locked ISO when that lock uses the symbol
+    if (h.unit && h.unit !== lockedSrc) {
+      const bareDollar = /(?<![A-Za-z])(?:\$|＄)/.test(raw) && !/[A-Za-z](?:\$|＄)/.test(raw)
+      const barePound = /£/.test(raw) && !/\b(?:GBP|FKP|GIP|SHP)\b/i.test(raw)
+      const bareYen = /[¥￥]/.test(raw)
+      // Only currencies that list bare `$` in symbolsForCurrency (not SGD S$ / HKD HK$ / …)
+      const dollarLocks = new Set([
+        'USD',
+        'CAD',
+        'AUD',
+        'NZD',
+        'MXN',
+        'KYD',
+        'BMD',
+        'BSD',
+        'CVE',
+      ])
+      const poundLocks = new Set(['GBP', 'FKP', 'GIP', 'SHP'])
+      const yenLocks = new Set(['JPY', 'CNY'])
+      if (bareDollar && dollarLocks.has(lockedSrc)) {
+        return { ...h, unit: lockedSrc, sourceHint: lockedSrc }
+      }
+      if (barePound && poundLocks.has(lockedSrc) && (h.unit === 'GBP' || poundLocks.has(h.unit))) {
+        return { ...h, unit: lockedSrc, sourceHint: lockedSrc }
+      }
+      if (bareYen && yenLocks.has(lockedSrc) && yenLocks.has(h.unit)) {
+        return { ...h, unit: lockedSrc, sourceHint: lockedSrc }
+      }
+    }
     return h
   })
 
