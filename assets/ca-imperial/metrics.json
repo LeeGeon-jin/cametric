@@ -1,64 +1,267 @@
 {
-  "holdout_accuracy": 0.8614232209737828,
-  "selection_score": 0.8185302352641721,
-  "holdout_n": 267,
-  "train_n": 1544,
+  "version": "2",
+  "holdout_accuracy": 0.1641025641025641,
+  "holdout_binary_accuracy": 0.7512820512820513,
+  "holdout_neg_accuracy": 0.38686131386861317,
+  "holdout_n": 390,
+  "train_n": 1694,
+  "val_n": 364,
+  "val_score": 0.5915611562350693,
   "img_size": 96,
   "onnx": "assets/ca-imperial/ca_imperial_clf.onnx",
-  "onnx_bytes": 318269,
-  "params": 79073,
-  "by_situation_holdout": {
-    "C1": {
+  "onnx_bytes": 324325,
+  "classes": [
+    "price_lb",
+    "recipe",
+    "lumber",
+    "package_net",
+    "nutrition",
+    "oven_f",
+    "real_estate",
+    "clearance",
+    "scale",
+    "psi",
+    "height",
+    "misc_imperial",
+    "metric_other"
+  ],
+  "preprocess": "stretch_resize_96",
+  "architecture": "dual_head_staged",
+  "test_report": {
+    "per_class": {
+      "price_lb": {
+        "n": 25,
+        "acc": 0.0
+      },
+      "recipe": {
+        "n": 17,
+        "acc": 0.0
+      },
+      "lumber": {
+        "n": 22,
+        "acc": 0.0
+      },
+      "package_net": {
+        "n": 12,
+        "acc": 0.0
+      },
+      "nutrition": {
+        "n": 19,
+        "acc": 0.0
+      },
+      "oven_f": {
+        "n": 19,
+        "acc": 0.0
+      },
+      "real_estate": {
+        "n": 29,
+        "acc": 0.0
+      },
+      "clearance": {
+        "n": 19,
+        "acc": 0.0
+      },
+      "scale": {
+        "n": 19,
+        "acc": 0.0
+      },
+      "psi": {
+        "n": 13,
+        "acc": 0.6923076923076923
+      },
+      "height": {
+        "n": 31,
+        "acc": 0.06451612903225806
+      },
+      "misc_imperial": {
+        "n": 28,
+        "acc": 0.0
+      },
+      "metric_other": {
+        "n": 137,
+        "acc": 0.38686131386861317
+      }
+    },
+    "imperial_recall": 0.9486166007905138,
+    "metric_other_acc": 0.38686131386861317,
+    "n": 390
+  },
+  "real_photo_n": 148,
+  "real_photo_accuracy": 0.19594594594594594,
+  "real_photo_binary_accuracy": 0.8716216216216216,
+  "real_photo_clean_n": 120,
+  "real_photo_clean_accuracy": 0.24166666666666667,
+  "real_photo_report": {
+    "per_class": {
+      "price_lb": {
+        "n": 9,
+        "acc": 0.0
+      },
+      "recipe": {
+        "n": 8,
+        "acc": 0.0
+      },
+      "lumber": {
+        "n": 6,
+        "acc": 0.0
+      },
+      "package_net": {
+        "n": 4,
+        "acc": 0.0
+      },
+      "nutrition": {
+        "n": 3,
+        "acc": 0.0
+      },
+      "oven_f": {
+        "n": 9,
+        "acc": 0.0
+      },
+      "real_estate": {
+        "n": 13,
+        "acc": 0.0
+      },
+      "clearance": {
+        "n": 15,
+        "acc": 0.2
+      },
+      "scale": {
+        "n": 13,
+        "acc": 0.0
+      },
+      "psi": {
+        "n": 18,
+        "acc": 0.2222222222222222
+      },
+      "height": {
+        "n": 18,
+        "acc": 0.5555555555555556
+      },
+      "misc_imperial": {
+        "n": 16,
+        "acc": 0.0625
+      },
+      "metric_other": {
+        "n": 16,
+        "acc": 0.6875
+      }
+    },
+    "imperial_recall": 0.8939393939393939,
+    "metric_other_acc": 0.6875,
+    "n": 148
+  },
+  "real_photo_clean_report": {
+    "per_class": {
+      "price_lb": {
+        "n": 7,
+        "acc": 0.0
+      },
+      "recipe": {
+        "n": 4,
+        "acc": 0.0
+      },
+      "lumber": {
+        "n": 1,
+        "acc": 0.0
+      },
+      "package_net": {
+        "n": 4,
+        "acc": 0.0
+      },
+      "nutrition": {
+        "n": 3,
+        "acc": 0.0
+      },
+      "oven_f": {
+        "n": 6,
+        "acc": 0.0
+      },
+      "real_estate": {
+        "n": 9,
+        "acc": 0.0
+      },
+      "clearance": {
+        "n": 9,
+        "acc": 0.3333333333333333
+      },
+      "scale": {
+        "n": 13,
+        "acc": 0.0
+      },
+      "psi": {
+        "n": 16,
+        "acc": 0.25
+      },
+      "height": {
+        "n": 16,
+        "acc": 0.625
+      },
+      "misc_imperial": {
+        "n": 16,
+        "acc": 0.0625
+      },
+      "metric_other": {
+        "n": 16,
+        "acc": 0.6875
+      }
+    },
+    "imperial_recall": 0.9326923076923077,
+    "metric_other_acc": 0.6875,
+    "n": 120
+  },
+  "by_class_holdout": {
+    "price_lb": {
+      "n": 25,
+      "acc": 0.0
+    },
+    "recipe": {
       "n": 17,
-      "acc": 1.0
+      "acc": 0.0
     },
-    "C10": {
-      "n": 15,
-      "acc": 0.9333333333333333
+    "lumber": {
+      "n": 22,
+      "acc": 0.0
     },
-    "C11": {
-      "n": 11,
-      "acc": 1.0
-    },
-    "C12": {
-      "n": 20,
-      "acc": 0.85
-    },
-    "C2": {
-      "n": 14,
-      "acc": 0.9285714285714286
-    },
-    "C3": {
-      "n": 8,
-      "acc": 1.0
-    },
-    "C4": {
-      "n": 18,
-      "acc": 0.8888888888888888
-    },
-    "C5": {
+    "package_net": {
       "n": 12,
-      "acc": 1.0
+      "acc": 0.0
     },
-    "C6": {
-      "n": 15,
-      "acc": 1.0
+    "nutrition": {
+      "n": 19,
+      "acc": 0.0
     },
-    "C7": {
-      "n": 16,
-      "acc": 0.9375
+    "oven_f": {
+      "n": 19,
+      "acc": 0.0
     },
-    "C8": {
-      "n": 8,
-      "acc": 1.0
+    "real_estate": {
+      "n": 29,
+      "acc": 0.0
     },
-    "C9": {
-      "n": 10,
-      "acc": 1.0
+    "clearance": {
+      "n": 19,
+      "acc": 0.0
     },
-    "NEG": {
-      "n": 103,
-      "acc": 0.7184466019417476
+    "scale": {
+      "n": 19,
+      "acc": 0.0
+    },
+    "psi": {
+      "n": 13,
+      "acc": 0.6923076923076923
+    },
+    "height": {
+      "n": 31,
+      "acc": 0.06451612903225806
+    },
+    "misc_imperial": {
+      "n": 28,
+      "acc": 0.0
+    },
+    "metric_other": {
+      "n": 137,
+      "acc": 0.38686131386861317
     }
-  }
+  },
+  "notes": "Honest metrics. Staged binary then situation. stretch-resize train\u2261infer. Hard white-card metric negs included."
 }

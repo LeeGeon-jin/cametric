@@ -13,15 +13,17 @@ The optional CA pack is **lazy / on-demand** (CacheFirst via Service Worker). Pa
 
 ## Training downloads (logged)
 
-See **`assets/ca-imperial/ATTRIBUTIONS.csv`** for every attempted download:
+See **`assets/ca-imperial/ATTRIBUTIONS.csv`** for every download:
 
-- `source_url`, `file_url`, `final_url`
-- `licence` (or `unknown`)
-- `situation` (C1–C12 data priority, not a model class id)
-- `hand_check_oz` / `oz_on_pack` for package photos
-- `download_ok` / `error`
+- `source_url` + `licence` (required; `unknown` only if Commons had none)
+- `situation` (C1–C12 data priority) + `class` (model label)
+- `split` (train/val/test)
+- `notes` (incl. attribution corrections)
+- `download_ok`
 
-Synthetic images are generated in-repo (`ml/ca_imperial/synthesize.py`) and marked `licence=generated-CC0-equivalent` in the synth manifest (not shipped).
+Synthetic images are generated in-repo (`ml/ca_imperial/synthesize.py`) and marked `licence=generated` in the synth manifest (not shipped).
+
+**Attribution fixes (Fix1):** Canadian canned dual-label photo → **CC BY-SA 4.0** (was 3.0); tire pressure gauge → **Public domain** (was unknown).
 
 ## ShareAlike reminder
 

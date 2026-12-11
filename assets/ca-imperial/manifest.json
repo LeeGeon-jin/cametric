@@ -1,12 +1,28 @@
 {
-  "id": "ca-imperial-v1",
+  "id": "ca-imperial-v2",
   "region": "CA",
-  "version": 1,
+  "version": 2,
   "imgSize": 96,
   "models": {
     "classifier": "ca_imperial_clf.onnx"
   },
-  "threshold": 0.5,
+  "classes": [
+    "price_lb",
+    "recipe",
+    "lumber",
+    "package_net",
+    "nutrition",
+    "oven_f",
+    "real_estate",
+    "clearance",
+    "scale",
+    "psi",
+    "height",
+    "misc_imperial",
+    "metric_other"
+  ],
+  "threshold": 0.4,
   "runtime": "onnxruntime-web",
-  "notes": "Content-trained imperial-relevant detector; not a hand category taxonomy."
+  "preprocess": "stretch_resize_96",
+  "notes": "Multi-class dual-head drives OCR whitelist/PSM. Pack URLs versioned (?v=). First offline miss \u2192 Tesseract fallback."
 }

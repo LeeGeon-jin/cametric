@@ -457,6 +457,7 @@ export function ocrLooksUncertain(ocr = {}) {
   const digitDrift = !!(bDig && aDig && bDig !== aDig && winDig && winDig !== bDig && winDig !== aDig)
 
   // Per-character / word confidence — never short-circuit as “clean form certain”
+  // (R28 isHighConfTrustedMeasure already covers 79¢/lb when minSymbol ≥ 65)
   if (Number.isFinite(conf) && conf > 0 && conf < 40 && win) {
     if (digitDrift || glyphLost || textLooksOcrUncertain(win) || !looksMeasureLike(win)) {
       return true
