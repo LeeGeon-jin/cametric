@@ -473,6 +473,14 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
       }
     }
   }
+  // Soft postProcess from ocrAssist (e.g. digit-fraction pack): head may rewrite text.
+  if (typeof ocrAssist?.postProcess === 'function' && canvasOrDataUrl?.width) {
+    try {
+      best = (await ocrAssist.postProcess(best, canvasOrDataUrl)) || best
+    } catch {
+      /* assist optional — keep Tesseract path */
+    }
+  }
   // R27: final uncertain from per-char confidence / glyph / incomplete digits
   best.uncertain = !!best.rejected || !!best.uncertain || ocrLooksUncertain(best)
   if (caHint) best.caHint = caHint

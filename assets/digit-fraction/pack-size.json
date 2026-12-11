@@ -1,0 +1,42 @@
+{
+  "files": [
+    {
+      "path": "assets/digit-fraction/digit_fraction_ctc.onnx",
+      "bytes": 200171
+    },
+    {
+      "path": "assets/digit-fraction/manifest.json",
+      "bytes": 380
+    },
+    {
+      "path": "assets/digit-fraction/metrics.json",
+      "bytes": 1744
+    },
+    {
+      "path": "assets/digit-fraction/charset.json",
+      "bytes": 297
+    },
+    {
+      "path": "assets/digit-fraction/ATTRIBUTIONS.csv",
+      "bytes": 21842
+    },
+    {
+      "path": "vendor/onnxruntime-web/ort.wasm.min.mjs",
+      "bytes": 48904
+    },
+    {
+      "path": "vendor/onnxruntime-web/ort-wasm-simd-threaded.mjs",
+      "bytes": 24618
+    },
+    {
+      "path": "vendor/onnxruntime-web/ort-wasm-simd-threaded.wasm.gz",
+      "bytes": 2961303
+    }
+  ],
+  "total_bytes": 3259259,
+  "total_mb": 3.108,
+  "model_only_bytes": 200171,
+  "model_only_mb": 0.191,
+  "budget_mb": 10,
+  "notes": "ORT wasm.gz shared with CA pack when both loaded; counted once in combined budget."
+}

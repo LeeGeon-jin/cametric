@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Train tiny digit/fraction reader (column-aligned slots) → ONNX."""
+from __future__ import annotations
+
+import csv
+import json
+import random
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn as nn
+from PIL import Image
+from torch.utils.data import DataLoader, Dataset
+
+from charset import (
+    BLANK,
+    NUM_CLASSES,
+    charset_json,
+    decode_slots,
+    encode_label,
+    normalize_label,
+)
+from preprocess import H, W, to_model_array
+
+ROOT = Path(__file__).resolve().parents[2]
+SYNTH = ROOT / "ml" / "digit_fraction" / "data" / "synth"
+PACK = ROOT / "assets" / "digit-fraction"
+ATTR = PACK / "ATTRIBUTIONS.csv"
+MAX_LEN = 8
+
+
+class TinySlot(nn.Module):
+    """CNN width-aligned → MAX_LEN slots."""
+
+    def __init__(self, num_classes: int = NUM_CLASSES) -> None:
+        super().__init__()
+        self.features = nn.Sequential(
+            nn.Conv2d(1, 48, 3, padding=1),
+            nn.BatchNorm2d(48),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d((2, 2)),  # 16x64
+            nn.Conv2d(48, 80, 3, padding=1),
+            nn.BatchNorm2d(80),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d((2, 2)),  # 8x32
+            nn.Conv2d(80, 128, 3, padding=1),
+            nn.BatchNorm2d(128),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d((2, 2)),  # 4x16
+            nn.Conv2d(128, 160, 3, padding=1),
+            nn.BatchNorm2d(160),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d((2, 2)),  # 2x8
+            nn.Conv2d(160, 192, 3, padding=1),
+            nn.BatchNorm2d(192),
+            nn.ReLU(inplace=True),
+            nn.AvgPool2d((2, 1)),  # 1x8
+        )
+        self.head = nn.Conv2d(192, num_classes, 1)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        feat = self.features(x)
+        return self.head(feat).squeeze(2).permute(0, 2, 1)
+
+
+def load_rows() -> list[dict]:
+    rows: list[dict] = []
+    man = SYNTH / "manifest.csv"
+    if man.is_file():
+        with man.open(encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                r["gt_text"] = normalize_label(r["gt_text"])
+                if r["gt_text"]:
+                    rows.append(r)
+    if ATTR.is_file():
+        with ATTR.open(encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                if str(r.get("download_ok")).lower() not in {"1", "true", "yes"}:
+                    continue
+                path = r.get("path") or ""
+                if not path or not (ROOT / path).is_file():
+                    continue
+                gt = normalize_label(r.get("gt_text") or "")
+                if not gt:
+                    continue
+                if path.lower().endswith(".svg"):
+                    continue
+                rows.append(
+                    {
+                        "path": path,
+                        "split": "holdout",
+                        "gt_text": gt,
+                        "kind": r.get("kind") or "download",
+                        "source": "download",
+                        "licence": r.get("licence") or "unknown",
+                        "source_url": r.get("source_url") or "",
+                    }
+                )
+    return rows
+
+
+def label_to_slots(text: str) -> torch.Tensor:
+    ids = encode_label(text)[:MAX_LEN]
+    slots = [BLANK] * MAX_LEN
+    for i, v in enumerate(ids):
+        slots[i] = v
+    return torch.tensor(slots, dtype=torch.long)
+
+
+class RoiDS(Dataset):
+    def __init__(self, rows: list[dict], train: bool) -> None:
+        self.rows = [r for r in rows if 0 < len(encode_label(r["gt_text"])) <= MAX_LEN]
+        self.train = train
+        self.rng = random.Random(1)
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    def __getitem__(self, i: int):
+        r = self.rows[i]
+        img = Image.open(ROOT / r["path"]).convert("RGB")
+        arr = to_model_array(img)
+        if self.train and self.rng.random() < 0.25:
+            arr = np.clip(arr + np.random.randn(*arr.shape).astype(np.float32) * 0.04, 0, 1)
+        x = torch.from_numpy(arr).unsqueeze(0)
+        return x, label_to_slots(r["gt_text"]), r["gt_text"]
+
+
+@torch.no_grad()
+def eval_exact(model: nn.Module, loader: DataLoader, device: torch.device):
+    model.eval()
+    ok = total = 0
+    details = []
+    for x, _y, texts in loader:
+        pred_idx = model(x.to(device)).argmax(-1).cpu().numpy()
+        for i, gt in enumerate(texts):
+            pred = decode_slots(pred_idx[i])
+            hit = pred == gt
+            ok += int(hit)
+            total += 1
+            details.append({"gt": gt, "pred": pred, "ok": bool(hit)})
+    return ok / max(1, total), details
+
+
+def main() -> None:
+    rows = load_rows()
+    train_rows = [r for r in rows if r["split"] == "train"]
+    hold_rows = [r for r in rows if r["split"] == "holdout"]
+    assert train_rows, "run synthesize.py first"
+
+    device = torch.device("cpu")
+    model = TinySlot().to(device)
+    opt = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=40)
+    weights = torch.ones(NUM_CLASSES, device=device)
+    weights[BLANK] = 0.2
+    loss_fn = nn.CrossEntropyLoss(weight=weights)
+
+    train_loader = DataLoader(RoiDS(train_rows, True), batch_size=64, shuffle=True)
+    hold_loader = DataLoader(RoiDS(hold_rows, False), batch_size=64)
+
+    best_acc, best_state = -1.0, None
+    for epoch in range(40):
+        model.train()
+        loss_sum = n_batches = 0
+        for x, y, _ in train_loader:
+            x, y = x.to(device), y.to(device)
+            logits = model(x)
+            loss = loss_fn(logits.reshape(-1, NUM_CLASSES), y.reshape(-1))
+            opt.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+            opt.step()
+            loss_sum += float(loss.item())
+            n_batches += 1
+        sched.step()
+        acc, _ = eval_exact(model, hold_loader, device)
+        print(f"epoch {epoch+1} loss={loss_sum/max(1,n_batches):.4f} holdout_exact={acc:.4f}")
+        if acc >= best_acc:
+            best_acc = acc
+            best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
+
+    if best_state:
+        model.load_state_dict(best_state)
+    model.eval()
+
+    PACK.mkdir(parents=True, exist_ok=True)
+    onnx_path = PACK / "digit_fraction_ctc.onnx"
+    for stale in PACK.glob("digit_fraction_ctc.onnx*"):
+        stale.unlink()
+    torch.onnx.export(
+        model,
+        torch.randn(1, 1, H, W),
+        str(onnx_path),
+        input_names=["input"],
+        output_names=["logits"],
+        dynamic_axes={"input": {0: "batch"}, "logits": {0: "batch"}},
+        opset_version=17,
+        dynamo=False,
+    )
+    try:
+        import onnx
+        from onnxruntime.quantization import QuantType, quantize_dynamic
+
+        m = onnx.load(str(onnx_path))
+        onnx.save_model(m, str(onnx_path), save_as_external_data=False)
+        qpath = PACK / "digit_fraction_ctc.int8.onnx"
+        quantize_dynamic(str(onnx_path), str(qpath), weight_type=QuantType.QUInt8)
+        if qpath.stat().st_size < onnx_path.stat().st_size:
+            onnx_path.unlink()
+            qpath.rename(onnx_path)
+        elif qpath.is_file():
+            qpath.unlink()
+    except Exception as e:  # noqa: BLE001
+        print("onnx quantize note:", e)
+
+    acc, details = eval_exact(model, hold_loader, device)
+    real_rows = [r for r in hold_rows if r.get("source") == "download" and "-roi" in (r.get("path") or "")]
+    if not real_rows:
+        real_rows = [r for r in hold_rows if r.get("source") == "download"]
+    real_acc, details_real, real_n = None, [], 0
+    if real_rows:
+        ds = RoiDS(real_rows, False)
+        real_n = len(ds)
+        if real_n:
+            real_loader = DataLoader(ds, batch_size=16)
+            real_acc, details_real = eval_exact(model, real_loader, device)
+
+    confs = []
+    with torch.no_grad():
+        for x, _y, _t in hold_loader:
+            p = torch.softmax(model(x.to(device)), dim=-1)
+            confs.append(float(p.max(-1).values.mean().item()))
+
+    model_name = "digit_fraction_ctc.onnx"
+    metrics = {
+        "holdout_exact_accuracy": acc,
+        "holdout_n": len(RoiDS(hold_rows, False)),
+        "train_n": len(RoiDS(train_rows, False)),
+        "real_photo_exact_accuracy": real_acc,
+        "real_photo_n": real_n,
+        "real_photo_details": details_real[:40],
+        "mean_token_confidence_proxy": float(np.mean(confs)) if confs else None,
+        "img_h": H,
+        "img_w": W,
+        "max_len": MAX_LEN,
+        "decoder": "fixed_slots_stop_on_blank",
+        "preprocess": "ink_bbox_left_align_32x128",
+        "num_classes": NUM_CLASSES,
+        "onnx": f"assets/digit-fraction/{model_name}",
+        "onnx_bytes": onnx_path.stat().st_size,
+        "params": sum(p.numel() for p in model.parameters()),
+        "notes": (
+            "Exact-match after normalize_label. Real-photo = ROI crops with known GT. "
+            "Filename keeps _ctc; decoder is fixed-slot CE. Train/infer share ink-bbox preprocess."
+        ),
+    }
+    (PACK / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    (PACK / "charset.json").write_text(json.dumps(charset_json(), indent=2), encoding="utf-8")
+    (PACK / "manifest.json").write_text(
+        json.dumps(
+            {
+                "id": "digit-fraction-v1",
+                "regions": ["US", "CA", "UK"],
+                "version": 1,
+                "imgH": H,
+                "imgW": W,
+                "maxLen": MAX_LEN,
+                "models": {"ctc": model_name},
+                "charset": "charset.json",
+                "highConf": 0.75,
+                "midConf": 0.45,
+                "preprocess": "ink_bbox_left_align",
+                "runtime": "onnxruntime-web",
+                "notes": "Separate on-demand pack for US+CA+UK digit/fraction/prime ROI reader.",
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    ort_files = [
+        "vendor/onnxruntime-web/ort.wasm.min.mjs",
+        "vendor/onnxruntime-web/ort-wasm-simd-threaded.mjs",
+        "vendor/onnxruntime-web/ort-wasm-simd-threaded.wasm.gz",
+    ]
+    files = []
+    for rel in [
+        f"assets/digit-fraction/{model_name}",
+        "assets/digit-fraction/manifest.json",
+        "assets/digit-fraction/metrics.json",
+        "assets/digit-fraction/charset.json",
+        "assets/digit-fraction/ATTRIBUTIONS.csv",
+        *ort_files,
+    ]:
+        p = ROOT / rel
+        if p.is_file():
+            files.append({"path": rel, "bytes": p.stat().st_size})
+    total = sum(f["bytes"] for f in files)
+    (PACK / "pack-size.json").write_text(
+        json.dumps(
+            {
+                "files": files,
+                "total_bytes": total,
+                "total_mb": round(total / (1024 * 1024), 3),
+                "model_only_bytes": onnx_path.stat().st_size,
+                "model_only_mb": round(onnx_path.stat().st_size / (1024 * 1024), 3),
+                "budget_mb": 10,
+                "notes": "ORT wasm.gz shared with CA pack when both loaded.",
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(json.dumps({k: v for k, v in metrics.items() if k != "real_photo_details"}, indent=2))
+    for d in details[:12]:
+        print("sample", d)
+    print("real", details_real[:8])
+
+
+if __name__ == "__main__":
+    main()

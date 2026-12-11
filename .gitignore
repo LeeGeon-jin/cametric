@@ -9,5 +9,7 @@ dist/
 
 # CA imperial training data (regenerate via ml/ca_imperial/*.py)
 ml/ca_imperial/data/
+# Digit/fraction training data (regenerate via ml/digit_fraction/*.py)
+ml/digit_fraction/data/
 *.pyc
 __pycache__/

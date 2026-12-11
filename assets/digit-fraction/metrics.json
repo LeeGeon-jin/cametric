@@ -1,0 +1,99 @@
+{
+  "holdout_exact_accuracy": 0.07883817427385892,
+  "holdout_n": 482,
+  "train_n": 3150,
+  "real_photo_exact_accuracy": 0.0,
+  "real_photo_n": 16,
+  "real_photo_details": [
+    {
+      "gt": "8'11\"",
+      "pred": "95",
+      "ok": false
+    },
+    {
+      "gt": "45",
+      "pred": "3",
+      "ok": false
+    },
+    {
+      "gt": "50",
+      "pred": "7",
+      "ok": false
+    },
+    {
+      "gt": "50",
+      "pred": "4",
+      "ok": false
+    },
+    {
+      "gt": "40",
+      "pred": "5",
+      "ok": false
+    },
+    {
+      "gt": "40",
+      "pred": "1",
+      "ok": false
+    },
+    {
+      "gt": "30",
+      "pred": "20",
+      "ok": false
+    },
+    {
+      "gt": "30",
+      "pred": "7",
+      "ok": false
+    },
+    {
+      "gt": "20",
+      "pred": "3",
+      "ok": false
+    },
+    {
+      "gt": "20",
+      "pred": "7",
+      "ok": false
+    },
+    {
+      "gt": "20",
+      "pred": "7",
+      "ok": false
+    },
+    {
+      "gt": "20",
+      "pred": "5",
+      "ok": false
+    },
+    {
+      "gt": "20",
+      "pred": "9",
+      "ok": false
+    },
+    {
+      "gt": "20",
+      "pred": "7",
+      "ok": false
+    },
+    {
+      "gt": "20",
+      "pred": "1",
+      "ok": false
+    },
+    {
+      "gt": "30",
+      "pred": "5",
+      "ok": false
+    }
+  ],
+  "mean_token_confidence_proxy": 0.722375325858593,
+  "img_h": 32,
+  "img_w": 128,
+  "max_len": 8,
+  "decoder": "fixed_slots_stop_on_blank",
+  "num_classes": 37,
+  "onnx": "assets/digit-fraction/digit_fraction_ctc.onnx",
+  "onnx_bytes": 200171,
+  "params": 190341,
+  "notes": "Exact-match string accuracy. Real-photo metrics use downloaded ROI crops with filename-derived GT where known. Model filename keeps _ctc for pack stability; decoder is fixed-slot CE (not CTC)."
+}

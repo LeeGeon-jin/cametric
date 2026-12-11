@@ -26,6 +26,11 @@ import {
   scoreImperialCrop,
   shouldUseCaImperialPack,
 } from './ca-imperial.js'
+import {
+  ensureDigitFractionPack,
+  shouldUseDigitFractionPack,
+  digitFractionOcrAssist,
+} from './digit-fraction.js'
 import { appEngineOptions } from './app-engine-options.js'
 import { formatFxStatusMessage as formatFxStatusMessagePure } from './fx-status.js'
 import {
@@ -718,11 +723,14 @@ async function onShutter() {
     setStatus(t('ocr_running', 'OCR running…'), 'ocr_running')
 
     // CA imperial pack: lazy on-demand only when Canada region / CA source applies.
-    // On failure or non-CA, fall through to existing Tesseract path unchanged.
+    // Digit/fraction pack: separate on-demand for US+CA+UK (not inside CA pack).
+    // On failure, fall through to existing Tesseract path unchanged.
     let caImperial = null
+    let digitAssist = null
     const prefsSnap = readPrefs()
     const srcNow = $('srcConfig')?.value || prefsSnap.srcConfig || 'AUTO'
-    if (shouldUseCaImperialPack(locationRegionForOpts(), srcNow)) {
+    const regionNow = locationRegionForOpts()
+    if (shouldUseCaImperialPack(regionNow, srcNow)) {
       try {
         const pack = await ensureCaImperialPack()
         if (pack.ok) {
@@ -733,6 +741,20 @@ async function onShutter() {
       } catch (err) {
         if (typeof window !== 'undefined') {
           window.__cametricCaImperial = { ok: false, reason: String(err?.message || err) }
+        }
+      }
+    }
+    if (shouldUseDigitFractionPack(regionNow, srcNow)) {
+      try {
+        const pack = await ensureDigitFractionPack()
+        if (pack.ok) {
+          digitAssist = digitFractionOcrAssist()
+        } else if (typeof window !== 'undefined') {
+          window.__cametricDigitFraction = { ok: false, reason: pack.reason }
+        }
+      } catch (err) {
+        if (typeof window !== 'undefined') {
+          window.__cametricDigitFraction = { ok: false, reason: String(err?.message || err) }
         }
       }
     }
@@ -751,6 +773,8 @@ async function onShutter() {
         lang: state.lang || prefsSnap.lang || 'en',
         // Classifier output drives OCR whitelist/PSM + skips UK LIMIT when imperial class
         caHint: caImperial,
+        // Soft digit-fraction assist (postProcess: head wins + uncertain on conflict)
+        ocrAssist: digitAssist,
       },
     )
 
@@ -780,6 +804,7 @@ async function onShutter() {
       minSymbolConfidence: ocr.minSymbolConfidence ?? null,
       conversionText,
       caImperial,
+      digitHead: ocr.digitHead || null,
     }
     // R21/R27: expose last shutter OCR; text === conversion text
     if (typeof window !== 'undefined') {
@@ -791,8 +816,10 @@ async function onShutter() {
         signLayoutApplied: !!ocr.signLayoutApplied,
         incompletePostedDigit: !!ocr.incompletePostedDigit,
         caImperial,
+        digitHead: ocr.digitHead || null,
       }
       if (caImperial) window.__cametricCaImperial = { ok: true, ...caImperial }
+      if (ocr.digitHead) window.__cametricDigitFraction = { ok: true, ...ocr.digitHead }
     }
 
     // Canvas = rectangles only; DOM = single chip set (no duplicate labels)
@@ -924,8 +951,12 @@ function bindPrefs() {
     // Manual region lock / AUTO re-resolve GPS→IP→locale
     void refreshLocationRegion().then(() => {
       syncIndustryVisibility()
-      if (shouldUseCaImperialPack(locationRegionForOpts(), e.target.value)) {
+      const region = locationRegionForOpts()
+      if (shouldUseCaImperialPack(region, e.target.value)) {
         void ensureCaImperialPack()
+      }
+      if (shouldUseDigitFractionPack(region, e.target.value)) {
+        void ensureDigitFractionPack()
       }
     })
   })
@@ -1075,8 +1106,12 @@ async function init() {
   void refreshLocationRegion().then(() => {
     // Prefetch CA pack in background when already in Canada (does not block UI)
     const src = $('srcConfig')?.value || readPrefs().srcConfig || 'AUTO'
-    if (shouldUseCaImperialPack(locationRegionForOpts(), src)) {
+    const region = locationRegionForOpts()
+    if (shouldUseCaImperialPack(region, src)) {
       void ensureCaImperialPack()
+    }
+    if (shouldUseDigitFractionPack(region, src)) {
+      void ensureDigitFractionPack()
     }
   })
 
