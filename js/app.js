@@ -21,11 +21,6 @@ import {
   isUscaukContext,
 } from './engine.js'
 import { resolveAutoRegion, regionFromLocaleTz } from './region-locate.js'
-import {
-  ensureCaImperialPack,
-  scoreImperialCrop,
-  shouldUseCaImperialPack,
-} from './ca-imperial.js'
 import { appEngineOptions } from './app-engine-options.js'
 import { formatFxStatusMessage as formatFxStatusMessagePure } from './fx-status.js'
 import {
@@ -717,23 +712,14 @@ async function onShutter() {
     const frozenUrl = camera.showFrozen(full || crop)
     setStatus(t('ocr_running', 'OCR running…'), 'ocr_running')
 
-    // CA imperial pack: lazy on-demand only when Canada region / CA source applies.
-    // On failure or non-CA, fall through to existing Tesseract path unchanged.
-    let caImperial = null
+    // CA imperial classifier runtime is disabled — stock Tesseract OCR only
+    // (no pack download/load, no whitelist/PSM/red-circle intervention from CA pack).
     const prefsSnap = readPrefs()
-    const srcNow = $('srcConfig')?.value || prefsSnap.srcConfig || 'AUTO'
-    if (shouldUseCaImperialPack(locationRegionForOpts(), srcNow)) {
-      try {
-        const pack = await ensureCaImperialPack()
-        if (pack.ok) {
-          caImperial = await scoreImperialCrop(crop)
-        } else if (typeof window !== 'undefined') {
-          window.__cametricCaImperial = { ok: false, reason: pack.reason }
-        }
-      } catch (err) {
-        if (typeof window !== 'undefined') {
-          window.__cametricCaImperial = { ok: false, reason: String(err?.message || err) }
-        }
+    if (typeof window !== 'undefined') {
+      window.__cametricCaImperial = {
+        ok: false,
+        disabled: true,
+        reason: 'ca_imperial_runtime_disabled',
       }
     }
 
@@ -749,23 +735,18 @@ async function onShutter() {
       },
       {
         lang: state.lang || prefsSnap.lang || 'en',
-        // Classifier output drives OCR whitelist/PSM + skips UK LIMIT when imperial class
-        caHint: caImperial,
       },
     )
 
     const fullBoxes = mapBoxesToFullFrame(ocr.boxes, offset)
-    const skipUkLimit =
-      !!caImperial?.imperialRelevant || !!caImperial?.ocrHints?.skipRedCircle
     const opts = {
       ...engineOptions(ocr.text),
       // R23: rule-layer posted-digit promotion when red-circle layout found
-      signLayout: skipUkLimit ? null : ocr.signLayout || null,
-      redCircleSign: !!ocr.signLayout?.found && !skipUkLimit,
+      signLayout: ocr.signLayout || null,
+      redCircleSign: !!ocr.signLayout?.found,
       incompletePostedDigit: !!ocr.incompletePostedDigit,
       minSymbolConfidence: ocr.minSymbolConfidence ?? null,
       minWordConfidence: ocr.minWordConfidence ?? null,
-      caSituation: caImperial?.topClass || null,
     }
     // R27: UI OCR text MUST equal the string used for conversion
     const conversionText = resolveConversionText(ocr.text || '', opts)
@@ -779,7 +760,6 @@ async function onShutter() {
       meanConfidence: ocr.meanConfidence ?? null,
       minSymbolConfidence: ocr.minSymbolConfidence ?? null,
       conversionText,
-      caImperial,
     }
     // R21/R27: expose last shutter OCR; text === conversion text
     if (typeof window !== 'undefined') {
@@ -790,9 +770,7 @@ async function onShutter() {
         labels: results.map((r) => r.label),
         signLayoutApplied: !!ocr.signLayoutApplied,
         incompletePostedDigit: !!ocr.incompletePostedDigit,
-        caImperial,
       }
-      if (caImperial) window.__cametricCaImperial = { ok: true, ...caImperial }
     }
 
     // Canvas = rectangles only; DOM = single chip set (no duplicate labels)
@@ -924,9 +902,6 @@ function bindPrefs() {
     // Manual region lock / AUTO re-resolve GPS→IP→locale
     void refreshLocationRegion().then(() => {
       syncIndustryVisibility()
-      if (shouldUseCaImperialPack(locationRegionForOpts(), e.target.value)) {
-        void ensureCaImperialPack()
-      }
     })
   })
   $('currencyConfig')?.addEventListener('change', (e) => {
@@ -1072,13 +1047,7 @@ async function init() {
     window.__cametricGetLocation = () => state.location
   }
   seedLocationFromLocale()
-  void refreshLocationRegion().then(() => {
-    // Prefetch CA pack in background when already in Canada (does not block UI)
-    const src = $('srcConfig')?.value || readPrefs().srcConfig || 'AUTO'
-    if (shouldUseCaImperialPack(locationRegionForOpts(), src)) {
-      void ensureCaImperialPack()
-    }
-  })
+  void refreshLocationRegion()
 
   $('shutterBtn')?.addEventListener('click', onShutter)
   $('historyBtn')?.addEventListener('click', openHistory)
