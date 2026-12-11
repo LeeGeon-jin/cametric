@@ -1,28 +1,23 @@
 {
-  "holdout_exact_accuracy": 0.4604051565377532,
-  "holdout_n": 1086,
-  "train_n": 9649,
-  "real_photo_exact_accuracy": 0.6666666666666666,
-  "real_photo_n": 6,
+  "holdout_exact_accuracy": 0.44821264894592117,
+  "holdout_n": 1091,
+  "train_n": 7695,
+  "real_photo_exact_accuracy": 0.2727272727272727,
+  "real_photo_n": 11,
   "real_photo_details": [
     {
       "gt": "50",
-      "pred": "",
-      "ok": false
-    },
-    {
-      "gt": "30",
-      "pred": "30",
+      "pred": "50",
       "ok": true
     },
     {
-      "gt": "40",
-      "pred": "c0",
+      "gt": "30",
+      "pred": "20",
       "ok": false
     },
     {
-      "gt": "30",
-      "pred": "30",
+      "gt": "40",
+      "pred": "40",
       "ok": true
     },
     {
@@ -32,11 +27,48 @@
     },
     {
       "gt": "50",
-      "pred": "50",
-      "ok": true
+      "pred": "30",
+      "ok": false
+    },
+    {
+      "gt": "8'11\"",
+      "pred": "55",
+      "ok": false
+    },
+    {
+      "gt": "10'-9\"",
+      "pred": "20",
+      "ok": false
+    },
+    {
+      "gt": "1/3 cup",
+      "pred": "3",
+      "ok": false
+    },
+    {
+      "gt": "12 FL OZ 355 mL",
+      "pred": "5",
+      "ok": false
+    },
+    {
+      "gt": "SPEED LIMIT 25",
+      "pred": "10t.",
+      "ok": false
+    },
+    {
+      "gt": "540 mL",
+      "pred": "5",
+      "ok": false
     }
   ],
-  "mean_token_confidence_proxy": 0.9596923344275531,
+  "real_photo_kinds": {
+    "red_circle": 5,
+    "height": 2,
+    "fraction": 1,
+    "volume": 2,
+    "limit": 1
+  },
+  "mean_token_confidence_proxy": 0.9718561934100257,
   "img_h": 32,
   "img_w": 192,
   "max_len": 24,
@@ -45,9 +77,12 @@
   "scope": "numbers_and_units",
   "num_classes": 79,
   "onnx": "assets/digit-fraction/digit_fraction_ctc.onnx",
-  "onnx_bytes": 619046,
+  "onnx_bytes": 619047,
   "params": 605023,
-  "notes": "Exact-match; real-photo=image-disjoint curated verified roiv2; checkpoint selected by synth holdout only.",
-  "real_photo_split": "image_disjoint_roiv2_curated",
-  "best_epoch": 22
+  "notes": "Exact-match; curated image-disjoint diverse real holdout (digits+height+volume+fraction+LIMIT); checkpoint by synth holdout only; train mix real-heavy (~85% real overs).",
+  "real_photo_split": "image_disjoint_roiv2_curated_diverse",
+  "best_epoch": 4,
+  "train_real_unique": 433,
+  "train_real_oversample": 15,
+  "train_synth_in_mix": 1200
 }

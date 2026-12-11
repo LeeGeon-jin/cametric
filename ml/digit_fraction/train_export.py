@@ -159,11 +159,12 @@ def main() -> None:
     train_rows = [r for r in rows if r["split"] == "train"]
     hold_rows = [r for r in rows if r["split"] == "holdout"]
     assert train_rows, "run synthesize.py first"
-    # Oversample real train ROIs so photo domain is learned (image-disjoint from real holdout)
+    # Oversample real train ROIs so photo domain is learned (image-disjoint from real holdout).
+    # Prefer a large real-photo mix (not synth-only); synth remains for coverage.
     real_train = [r for r in train_rows if r.get("source") == "download"]
     if real_train:
-        train_rows = train_rows + real_train * 12
-        print(f"oversample real train x12 → {len(real_train)} unique, train_rows={len(train_rows)}")
+        train_rows = train_rows + real_train * 15
+        print(f"oversample real train x15 → {len(real_train)} unique, train_rows={len(train_rows)}")
 
     device = torch.device("cpu")
     model = TinySlot().to(device)

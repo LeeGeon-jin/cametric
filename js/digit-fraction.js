@@ -315,13 +315,14 @@ export function mergeDigitHeadWithTesseract(head, tessText) {
     !(span && normalizeDigitString(span) === normHead)
 
   // Model wins: prefer full head measure string (numbers+units).
-  // Preserve LIMIT N when Tesseract/sign-layout already promoted a posted digit.
+  // When sign-layout already promoted LIMIT N and head agrees (same digit), keep LIMIT N
+  // so UK mph→km/h conversion still fires (bare "5" alone yields no hits).
   let text = headText
   const lim = tess.match(/\bLIMIT\s+(\d{1,3})\b/i)
-  if (lim && /^\d{1,3}$/.test(headText)) {
+  if (lim && /^\d{1,3}$/.test(headText) && headText === lim[1]) {
     text = `LIMIT ${headText}`
-  } else if (/^\d{1,3}\)?$/.test(headText) && lim) {
-    text = `LIMIT ${headText.replace(/\D/g, '')}`
+  } else if (lim && /^\d{1,3}\)?$/.test(headText) && headText.replace(/\D/g, '') === lim[1]) {
+    text = `LIMIT ${lim[1]}`
   }
   const uncertain = conflict || midOrLow || conf < mid || !!head?.uncertain
   return {
@@ -445,11 +446,13 @@ export function looksLikeMeasureHead(text) {
   if (!t) return false
   if (/[½¼¾⅓⅔⅛]/.test(t)) return true
   if (/['′″"]/.test(t)) return true
-  if (/\b(lb|oz|cups?|ft|in|mph|miles?|tbsp|tsp|psi|fl|LIMIT|Max)\b/i.test(t)) return true
-  if (/°\s*F|\dF\b/i.test(t)) return true
+  if (/\b(lb|oz|cups?|ft|in|mph|miles?|tbsp|tsp|psi|fl|mL|ml|LIMIT|Max)\b/i.test(t)) return true
+  // Require degree mark for °F — bare "626F" is junk, not oven
+  if (/°\s*F\b|\d+\s*°\s*F\b/i.test(t)) return true
   if (/\$|\/lb/i.test(t)) return true
   if (/^\d{1,3}$/.test(t)) return true // posted red-circle digit OK
   if (/^LIMIT\s+\d{1,3}$/i.test(t)) return true
+  if (/^SPEED\s+LIMIT\s+\d{1,3}$/i.test(t)) return true
   return false
 }
 
@@ -474,8 +477,19 @@ export async function applyDigitHeadPostProcess(best, canvas) {
     const tess = String(best?.text || '')
     const headClean = String(head.text || '').replace(/[)\].,;:]+$/g, '').trim()
     head.text = headClean
+    const priceLikeTess = /\$|\/\s*lb|\/lb|¢/i.test(tess)
+    const layoutLim = tess.match(/\bLIMIT\s+(\d{1,3})\b/i)
+    // Red-circle geometric LIMIT N from sign-layout: bare-digit head that disagrees
+    // is a model miss — keep layout (tess) + uncertain rather than wiping posted mph.
+    const disagreePosted =
+      !!best?.signLayoutApplied &&
+      !!layoutLim &&
+      /^\d{1,3}$/.test(headClean) &&
+      headClean !== layoutLim[1]
     const weakBare =
       !looksLikeMeasureHead(headClean) ||
+      disagreePosted ||
+      (priceLikeTess && !/\$|\/lb|¢/i.test(headClean)) ||
       (/^\d{2,}$/.test(headClean) &&
         !red &&
         !/\bLIMIT\b/i.test(tess) &&
@@ -488,7 +502,7 @@ export async function applyDigitHeadPostProcess(best, canvas) {
         digitHead: {
           ...head,
           used: false,
-          reason: 'head_weak_fallback_tess',
+          reason: disagreePosted ? 'head_disagree_sign_layout' : 'head_weak_fallback_tess',
         },
       }
     }

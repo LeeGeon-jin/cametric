@@ -19,5 +19,7 @@
   "preprocess": "ink_bbox_left_align",
   "scope": "numbers_and_units",
   "runtime": "onnxruntime-web",
-  "notes": "US+CA+UK on-demand measure head (numbers+units). Fail\u2192Tesseract+uncertain."
+  "notes": "US+CA+UK on-demand measure head (numbers+units). Fail\u2192Tesseract+uncertain.",
+  "metrics_holdout_exact": 0.44821264894592117,
+  "metrics_real_photo_exact": 0.2727272727272727
 }
