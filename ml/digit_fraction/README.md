@@ -12,7 +12,11 @@ Reads **numbers and units** that appear: `0–9`, fractions, primes, plus unit w
 ```bash
 python3 ml/digit_fraction/synthesize.py
 python3 ml/digit_fraction/download_images.py   # logs every source_url + licence
+python3 ml/digit_fraction/expand_real_rois.py  # tight ROIv2 + image-disjoint split
 python3 ml/digit_fraction/train_export.py      # writes assets/digit-fraction/
 ```
 
 Downloads: any licence OK; every row logged in `assets/digit-fraction/ATTRIBUTIONS.csv`.
+
+Real-photo holdout is **image-disjoint** (no same-photo augs in train). Prefer
+hand-verified digit crops over automatic center crops; junk GTs must be cleared.

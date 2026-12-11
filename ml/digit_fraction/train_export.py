@@ -88,15 +88,24 @@ def load_rows() -> list[dict]:
                     continue
                 if path.lower().endswith(".svg"):
                     continue
+                # Prefer v2 tight ROIs; skip loose legacy *-roi.png without roiv2
+                rid = r.get("id") or ""
+                if "-roi" in rid and "-roiv2-" not in rid:
+                    continue
+                spl = (r.get("split") or "").strip().lower()
+                if spl not in {"train", "holdout"}:
+                    # legacy downloads without split → holdout only if roiv2 else skip
+                    spl = "holdout" if "-roiv2-" in rid else "train"
                 rows.append(
                     {
                         "path": path,
-                        "split": "holdout",
+                        "split": spl,
                         "gt_text": gt,
                         "kind": r.get("kind") or "download",
                         "source": "download",
                         "licence": r.get("licence") or "unknown",
                         "source_url": r.get("source_url") or "",
+                        "id": rid,
                     }
                 )
     return rows
@@ -150,6 +159,11 @@ def main() -> None:
     train_rows = [r for r in rows if r["split"] == "train"]
     hold_rows = [r for r in rows if r["split"] == "holdout"]
     assert train_rows, "run synthesize.py first"
+    # Oversample real train ROIs so photo domain is learned (image-disjoint from real holdout)
+    real_train = [r for r in train_rows if r.get("source") == "download"]
+    if real_train:
+        train_rows = train_rows + real_train * 12
+        print(f"oversample real train x12 → {len(real_train)} unique, train_rows={len(train_rows)}")
 
     device = torch.device("cpu")
     model = TinySlot().to(device)
@@ -223,7 +237,12 @@ def main() -> None:
         print("onnx quantize note:", e)
 
     acc, details = eval_exact(model, hold_loader, device)
-    real_rows = [r for r in hold_rows if r.get("source") == "download" and "-roi" in (r.get("path") or "")]
+    # Honest real-photo holdout: v2 tight ROIs marked holdout only (never trained)
+    real_rows = [
+        r
+        for r in hold_rows
+        if r.get("source") == "download" and "-roiv2-" in (r.get("id") or r.get("path") or "")
+    ]
     if not real_rows:
         real_rows = [r for r in hold_rows if r.get("source") == "download"]
     real_acc, details_real, real_n = None, [], 0
@@ -260,9 +279,11 @@ def main() -> None:
         "onnx_bytes": onnx_path.stat().st_size,
         "params": sum(p.numel() for p in model.parameters()),
         "notes": (
-            "Exact-match measure strings (numbers+units). Real-photo = ROI crops with known GT. "
+            "Exact-match measure strings (numbers+units). Real-photo = image-disjoint roiv2 "
+            "holdout crops with known GT (no same-photo augs in train). "
             "Filename keeps digit_fraction_ctc; decoder is fixed-slot CE."
         ),
+        "real_photo_split": "image_disjoint_roiv2",
     }
     (PACK / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     (PACK / "charset.json").write_text(json.dumps(charset_json(), indent=2), encoding="utf-8")

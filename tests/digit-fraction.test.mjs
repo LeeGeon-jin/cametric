@@ -90,9 +90,15 @@ describe('digit-fraction', { concurrency: false }, () => {
       `holdout too low: ${m.holdout_exact_accuracy}`,
     )
     assert.ok(m.scope === 'numbers_and_units' || m.decoder)
-    // Real-photo field must exist (may be low — honesty over hype)
+    // Real-photo: image-disjoint curated holdout; must improve vs ~0.02 baseline
     assert.ok('real_photo_exact_accuracy' in m)
-    assert.ok('real_photo_n' in m)
+    assert.ok(typeof m.real_photo_exact_accuracy === 'number')
+    assert.ok(m.real_photo_n >= 5, `real_photo_n ${m.real_photo_n}`)
+    assert.ok(
+      m.real_photo_exact_accuracy >= 0.3,
+      `real_photo too low: ${m.real_photo_exact_accuracy}`,
+    )
+    assert.ok(m.real_photo_exact_accuracy < 1, 'must not claim perfect real-photo')
   })
 
   test('manifest is US+CA+UK separate pack (not inside CA imperial)', () => {

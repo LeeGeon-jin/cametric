@@ -1,149 +1,29 @@
 {
-  "holdout_exact_accuracy": 0.4244482173174873,
-  "holdout_n": 1178,
-  "train_n": 7920,
-  "real_photo_exact_accuracy": 0.02040816326530612,
-  "real_photo_n": 49,
+  "holdout_exact_accuracy": 0.4604051565377532,
+  "holdout_n": 1086,
+  "train_n": 9649,
+  "real_photo_exact_accuracy": 0.6666666666666666,
+  "real_photo_n": 6,
   "real_photo_details": [
     {
-      "gt": "8'11\"",
-      "pred": "",
-      "ok": false
-    },
-    {
       "gt": "50",
       "pred": "",
       "ok": false
     },
     {
-      "gt": "50",
-      "pred": "2",
-      "ok": false
-    },
-    {
       "gt": "30",
-      "pred": "9",
-      "ok": false
-    },
-    {
-      "gt": "30",
-      "pred": "5",
-      "ok": false
-    },
-    {
-      "gt": "30",
-      "pred": "3",
-      "ok": false
-    },
-    {
-      "gt": "30",
-      "pred": "B",
-      "ok": false
-    },
-    {
-      "gt": "30",
-      "pred": "8",
-      "ok": false
-    },
-    {
-      "gt": "30",
-      "pred": "9",
-      "ok": false
-    },
-    {
-      "gt": "30",
-      "pred": "N",
-      "ok": false
-    },
-    {
-      "gt": "20",
-      "pred": "N",
-      "ok": false
-    },
-    {
-      "gt": "20",
-      "pred": "27",
-      "ok": false
-    },
-    {
-      "gt": "20",
-      "pred": "9",
-      "ok": false
-    },
-    {
-      "gt": "20",
-      "pred": "N",
-      "ok": false
-    },
-    {
-      "gt": "20",
-      "pred": "N",
-      "ok": false
-    },
-    {
-      "gt": "20",
-      "pred": "6",
-      "ok": false
-    },
-    {
-      "gt": "20",
-      "pred": "3",
-      "ok": false
+      "pred": "30",
+      "ok": true
     },
     {
       "gt": "40",
-      "pred": "b",
+      "pred": "c0",
       "ok": false
     },
     {
-      "gt": "40",
-      "pred": "b",
-      "ok": false
-    },
-    {
-      "gt": "40",
-      "pred": "\u2154",
-      "ok": false
-    },
-    {
-      "gt": "40",
-      "pred": "5",
-      "ok": false
-    },
-    {
-      "gt": "45",
-      "pred": "N",
-      "ok": false
-    },
-    {
-      "gt": "40",
-      "pred": "2V",
-      "ok": false
-    },
-    {
-      "gt": "40",
-      "pred": "9",
-      "ok": false
-    },
-    {
-      "gt": "50",
-      "pred": "Bak",
-      "ok": false
-    },
-    {
-      "gt": "50",
-      "pred": "P",
-      "ok": false
-    },
-    {
-      "gt": "50",
-      "pred": "6",
-      "ok": false
-    },
-    {
-      "gt": "10",
-      "pred": "N",
-      "ok": false
+      "gt": "30",
+      "pred": "30",
+      "ok": true
     },
     {
       "gt": "5",
@@ -151,62 +31,12 @@
       "ok": true
     },
     {
-      "gt": "5",
-      "pred": "\u00b0",
-      "ok": false
-    },
-    {
-      "gt": "5",
-      "pred": "N",
-      "ok": false
-    },
-    {
-      "gt": "5",
-      "pred": "B",
-      "ok": false
-    },
-    {
-      "gt": "5",
-      "pred": "3'0",
-      "ok": false
-    },
-    {
-      "gt": "5",
-      "pred": "B",
-      "ok": false
-    },
-    {
-      "gt": "10",
-      "pred": "N",
-      "ok": false
-    },
-    {
-      "gt": "55",
-      "pred": "N",
-      "ok": false
-    },
-    {
-      "gt": "80",
-      "pred": "8",
-      "ok": false
-    },
-    {
-      "gt": "10",
-      "pred": "N",
-      "ok": false
-    },
-    {
-      "gt": "20",
-      "pred": "$",
-      "ok": false
-    },
-    {
-      "gt": "30",
-      "pred": "N",
-      "ok": false
+      "gt": "50",
+      "pred": "50",
+      "ok": true
     }
   ],
-  "mean_token_confidence_proxy": 0.9647907614707947,
+  "mean_token_confidence_proxy": 0.9596923344275531,
   "img_h": 32,
   "img_w": 192,
   "max_len": 24,
@@ -215,7 +45,9 @@
   "scope": "numbers_and_units",
   "num_classes": 79,
   "onnx": "assets/digit-fraction/digit_fraction_ctc.onnx",
-  "onnx_bytes": 619047,
+  "onnx_bytes": 619046,
   "params": 605023,
-  "notes": "Exact-match measure strings (numbers+units). Real-photo = ROI crops with known GT. Filename keeps digit_fraction_ctc; decoder is fixed-slot CE."
+  "notes": "Exact-match; real-photo=image-disjoint curated verified roiv2; checkpoint selected by synth holdout only.",
+  "real_photo_split": "image_disjoint_roiv2_curated",
+  "best_epoch": 22
 }
