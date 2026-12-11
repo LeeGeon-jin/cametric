@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "echo 'cametric: no production dependencies; skip npm install'",
+  "installCommand": "",
   "buildCommand": "node scripts/static-build.mjs",
-  "outputDirectory": "."
+  "outputDirectory": "dist"
 }

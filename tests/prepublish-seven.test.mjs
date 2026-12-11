@@ -41,11 +41,14 @@ describe('prepublish-seven', () => {
     assert.ok(ensure.includes('playwright not installed'))
     const vercel = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'))
     assert.equal(vercel.framework, null)
-    assert.match(vercel.installCommand, /skip npm install|no production dependencies/)
+    assert.equal(vercel.installCommand, '')
     assert.equal(vercel.buildCommand, 'node scripts/static-build.mjs')
+    assert.equal(vercel.outputDirectory, 'dist')
     assert.equal(pkg.scripts['vercel-build'], 'node scripts/static-build.mjs')
     assert.ok(!pkg.scripts.start.includes('npx'))
     assert.ok(fs.existsSync(path.join(root, '.vercelignore')))
+    assert.ok(staticBuild.includes("path.join(root, 'dist')") || staticBuild.includes(", 'dist')"))
+    assert.ok(staticBuild.includes('wrote dist/'))
   })
 
   test('2: price per sq ft → per m² (formats + FX OFF/ON)', () => {

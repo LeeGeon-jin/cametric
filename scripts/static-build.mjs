@@ -1,18 +1,23 @@
 #!/usr/bin/env node
 /**
- * Static / Vanilla PWA build — bump SW cache revision.
+ * Static / Vanilla PWA build — bump SW cache revision and emit clean `dist/`.
  *
  * Uses committed css/tailwind.css by default so publish hosts stay under the
  * 10-minute build limit (local Tailwind rebuild can take minutes). Regenerate
  * CSS with `npm run build:css` or FORCE_TAILWIND_REBUILD=1.
+ *
+ * `dist/` is the only deploy output (vercel.json outputDirectory). That keeps
+ * node_modules / tests / ml out of the published artifact even if a host runs
+ * a full npm install before build.
  */
-import { access, constants, readFile, writeFile } from 'node:fs/promises'
+import { access, constants, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const dist = path.join(root, 'dist')
 const required = [
   'index.html',
   'manifest.json',
@@ -124,4 +129,37 @@ if (!/const REV = '[^']+'/.test(sw)) {
 sw = sw.replace(/const REV = '[^']+'/, `const REV = '${rev}'`)
 await writeFile(path.join(root, 'sw.js'), sw)
 console.log(`static-build: SW REV → ${rev}`)
+
+/** Runtime-only paths copied into dist/ (never node_modules, tests, ml, docs). */
+const distEntries = [
+  'index.html',
+  'manifest.json',
+  'sw.js',
+  'css/styles.css',
+  'css/tailwind.css',
+  'js',
+  'i18n',
+  'assets/icons',
+  'assets/models',
+  'assets/ca-imperial',
+  'vendor/tesseract',
+  'vendor/workbox',
+]
+
+await rm(dist, { recursive: true, force: true })
+await mkdir(dist, { recursive: true })
+for (const rel of distEntries) {
+  const from = path.join(root, rel)
+  const to = path.join(dist, rel)
+  try {
+    await access(from, constants.R_OK)
+  } catch {
+    console.error(`static-build: missing dist entry: ${rel}`)
+    process.exit(1)
+  }
+  await mkdir(path.dirname(to), { recursive: true })
+  await cp(from, to, { recursive: true })
+}
+
+console.log('static-build: wrote dist/ (clean static output)')
 console.log('static-build: OK (Vanilla PWA)')

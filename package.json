@@ -9,7 +9,7 @@
     "build:css": "node ./node_modules/tailwindcss/lib/cli.js -i ./css/tailwind-input.css -o ./css/tailwind.css --minify",
     "build": "node scripts/static-build.mjs",
     "vercel-build": "node scripts/static-build.mjs",
-    "start": "python3 -m http.server 5173 --bind 127.0.0.1"
+    "start": "python3 -m http.server 5173 --bind 127.0.0.1 --directory dist"
   },
   "license": "Apache-2.0",
   "devDependencies": {

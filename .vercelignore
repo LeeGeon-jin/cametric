@@ -1,6 +1,7 @@
-# Keep Grok Build / Vercel packs small and under the publish time limit.
+# Keep publish packs small. Deployed output is dist/ only (see vercel.json).
 node_modules
 .git
+dist
 tests
 ml
 *.log
@@ -11,3 +12,4 @@ PROMPT_SPEC.md
 THIRD_PARTY_NOTICES.md
 LICENSE
 README.md
+package-lock.json
