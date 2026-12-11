@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 /**
- * Static / Vanilla PWA build — rebuild Tailwind + bump SW cache revision.
+ * Static / Vanilla PWA build — bump SW cache revision.
+ *
+ * Uses committed css/tailwind.css by default so publish hosts stay under the
+ * 10-minute build limit (local Tailwind rebuild can take minutes). Regenerate
+ * CSS with `npm run build:css` or FORCE_TAILWIND_REBUILD=1.
  */
 import { access, constants, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -31,6 +35,7 @@ for (const rel of required) {
 
 const twCli = path.join(root, 'node_modules', 'tailwindcss', 'lib', 'cli.js')
 const twOut = path.join(root, 'css', 'tailwind.css')
+const forceTw = process.env.FORCE_TAILWIND_REBUILD === '1'
 let twCliOk = false
 try {
   await access(twCli, constants.R_OK)
@@ -38,7 +43,8 @@ try {
 } catch {
   /* omit=dev / no tailwindcss installed */
 }
-if (twCliOk) {
+
+if (forceTw && twCliOk) {
   const tw = spawnSync(
     process.execPath,
     [twCli, '-i', './css/tailwind-input.css', '-o', './css/tailwind.css', '--minify'],
@@ -48,19 +54,34 @@ if (twCliOk) {
     console.error(tw.stderr || tw.stdout || 'tailwind build failed')
     process.exit(tw.status || 1)
   }
-  console.log('static-build: rebuilt css/tailwind.css')
+  console.log('static-build: rebuilt css/tailwind.css (FORCE_TAILWIND_REBUILD=1)')
 } else {
   try {
     await access(twOut, constants.R_OK)
   } catch {
-    console.error(
-      'static-build: tailwindcss CLI missing and css/tailwind.css not present — run full `npm install` then rebuild',
-    )
-    process.exit(1)
+    if (twCliOk) {
+      const tw = spawnSync(
+        process.execPath,
+        [twCli, '-i', './css/tailwind-input.css', '-o', './css/tailwind.css', '--minify'],
+        { cwd: root, encoding: 'utf8', shell: false },
+      )
+      if (tw.status !== 0) {
+        console.error(tw.stderr || tw.stdout || 'tailwind build failed')
+        process.exit(tw.status || 1)
+      }
+      console.log('static-build: generated missing css/tailwind.css')
+    } else {
+      console.error(
+        'static-build: css/tailwind.css missing and tailwindcss CLI absent — run `npm install` then `npm run build:css`',
+      )
+      process.exit(1)
+    }
   }
-  console.log(
-    'static-build: tailwindcss CLI absent (omit=dev) — using committed css/tailwind.css',
-  )
+  if (!forceTw) {
+    console.log(
+      'static-build: using committed css/tailwind.css (set FORCE_TAILWIND_REBUILD=1 to regenerate)',
+    )
+  }
 }
 
 const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))

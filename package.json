@@ -8,7 +8,8 @@
     "test": "node scripts/ensure-playwright.mjs && node --test --test-concurrency=1 --test-timeout=300000 tests/**/*.test.mjs",
     "build:css": "node ./node_modules/tailwindcss/lib/cli.js -i ./css/tailwind-input.css -o ./css/tailwind.css --minify",
     "build": "node scripts/static-build.mjs",
-    "start": "npx --yes serve -l 5173 ."
+    "vercel-build": "node scripts/static-build.mjs",
+    "start": "python3 -m http.server 5173 --bind 127.0.0.1"
   },
   "license": "Apache-2.0",
   "devDependencies": {

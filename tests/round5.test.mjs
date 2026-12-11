@@ -92,7 +92,8 @@ test('r5-A3/A4: camera min-height + currency full OFF text', () => {
 test('r5-A5: SW REV auto-bump on build', () => {
   const build = fs.readFileSync(path.join(root, 'scripts/static-build.mjs'), 'utf8')
   assert.ok(build.includes("path.join(root, 'node_modules', 'tailwindcss'"))
-  assert.ok(build.includes('using committed css/tailwind.css') || build.includes('omit=dev'))
+  assert.ok(build.includes('using committed css/tailwind.css'))
+  assert.ok(build.includes('FORCE_TAILWIND_REBUILD'))
   assert.ok(build.includes("const REV = '"))
   assert.ok(build.includes('sha256') || build.includes('createHash'))
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))

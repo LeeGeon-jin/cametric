@@ -1,0 +1,13 @@
+# Keep Grok Build / Vercel packs small and under the publish time limit.
+node_modules
+.git
+tests
+ml
+*.log
+.DS_Store
+.vscode
+.idea
+PROMPT_SPEC.md
+THIRD_PARTY_NOTICES.md
+LICENSE
+README.md
