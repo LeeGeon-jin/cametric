@@ -1,0 +1,35 @@
+{
+  "files": [
+    {
+      "path": "assets/ca-imperial/ca_imperial_clf.onnx",
+      "bytes": 318269
+    },
+    {
+      "path": "assets/ca-imperial/manifest.json",
+      "bytes": 279
+    },
+    {
+      "path": "assets/ca-imperial/metrics.json",
+      "bytes": 1000
+    },
+    {
+      "path": "assets/ca-imperial/ATTRIBUTIONS.csv",
+      "bytes": 5514
+    },
+    {
+      "path": "vendor/onnxruntime-web/ort.wasm.min.mjs",
+      "bytes": 48904
+    },
+    {
+      "path": "vendor/onnxruntime-web/ort-wasm-simd-threaded.mjs",
+      "bytes": 24618
+    },
+    {
+      "path": "vendor/onnxruntime-web/ort-wasm-simd-threaded.wasm.gz",
+      "bytes": 2961303
+    }
+  ],
+  "total_bytes": 3359887,
+  "total_mb": 3.204,
+  "budget_mb": 10
+}

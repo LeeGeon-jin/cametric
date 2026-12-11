@@ -1,0 +1,155 @@
+/**
+ * Canada imperial pack — ONNX Runtime Web, lazy on-demand when CA region applies.
+ * Classifier is content-trained from synth/downloads (C1–C12 priorities are data only).
+ */
+
+const PACK_BASE = 'assets/ca-imperial'
+const ORT_BASE = 'vendor/onnxruntime-web'
+const WASM_GZ = `${ORT_BASE}/ort-wasm-simd-threaded.wasm.gz`
+
+let loadPromise = null
+let session = null
+let manifest = null
+let ortApi = null
+
+function resolveAsset(path) {
+  const rel = String(path || '').replace(/^\.\//, '')
+  try {
+    const href = typeof location !== 'undefined' ? location.href : document.baseURI
+    if (/^https?:/i.test(href)) {
+      return new URL('/' + rel, location.origin).toString()
+    }
+  } catch {
+    /* fall through */
+  }
+  return new URL(rel, document.baseURI).toString()
+}
+
+async function gunzipToUint8Array(buf) {
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('DecompressionStream unavailable — cannot unpack ORT wasm.gz')
+  }
+  const ds = new DecompressionStream('gzip')
+  const stream = new Response(buf).body.pipeThrough(ds)
+  const ab = await new Response(stream).arrayBuffer()
+  return new Uint8Array(ab)
+}
+
+async function ensureOrt() {
+  if (ortApi) return ortApi
+  const url = resolveAsset(`${ORT_BASE}/ort.wasm.min.mjs`)
+  const mod = await import(url)
+  const ort = {
+    InferenceSession: mod.InferenceSession,
+    Tensor: mod.Tensor,
+    env: mod.env,
+  }
+  // Ship gzipped wasm (~2.9MB) to stay under ~10MB on-demand; inflate once.
+  const gz = await fetch(resolveAsset(WASM_GZ))
+  if (!gz.ok) throw new Error(`ORT wasm.gz HTTP ${gz.status}`)
+  const wasmBinary = await gunzipToUint8Array(await gz.arrayBuffer())
+  ort.env.wasm.numThreads = 1
+  ort.env.wasm.simd = true
+  ort.env.wasm.proxy = false
+  ort.env.wasm.wasmBinary = wasmBinary
+  ort.env.wasm.wasmPaths = {
+    mjs: resolveAsset(`${ORT_BASE}/ort-wasm-simd-threaded.mjs`),
+  }
+  ortApi = ort
+  return ort
+}
+
+/**
+ * Lazy-load CA imperial pack. Safe to call repeatedly.
+ * @returns {Promise<{ok:boolean, reason?:string, manifest?:object}>}
+ */
+export async function ensureCaImperialPack() {
+  if (session && manifest) return { ok: true, manifest }
+  if (loadPromise) return loadPromise
+  loadPromise = (async () => {
+    try {
+      const manRes = await fetch(resolveAsset(`${PACK_BASE}/manifest.json`))
+      if (!manRes.ok) return { ok: false, reason: `manifest ${manRes.status}` }
+      manifest = await manRes.json()
+      const ort = await ensureOrt()
+      const modelUrl = resolveAsset(`${PACK_BASE}/${manifest.models.classifier}`)
+      session = await ort.InferenceSession.create(modelUrl, {
+        executionProviders: ['wasm'],
+      })
+      return { ok: true, manifest }
+    } catch (err) {
+      session = null
+      loadPromise = null
+      return { ok: false, reason: String(err?.message || err) }
+    }
+  })()
+  return loadPromise
+}
+
+export function caImperialPackReady() {
+  return !!(session && manifest)
+}
+
+export function resetCaImperialPack() {
+  loadPromise = null
+  session = null
+  manifest = null
+  ortApi = null
+}
+
+/** True when unit region should fetch the optional CA pack. */
+export function shouldUseCaImperialPack(region, srcConfig) {
+  const r = String(region || '').toUpperCase()
+  const src = String(srcConfig || '').toUpperCase()
+  return r === 'CA' || src === 'CA'
+}
+
+function canvasToTensor(canvas, imgSize) {
+  const c = document.createElement('canvas')
+  c.width = imgSize
+  c.height = imgSize
+  const ctx = c.getContext('2d', { willReadFrequently: true })
+  ctx.fillStyle = '#808080'
+  ctx.fillRect(0, 0, imgSize, imgSize)
+  const sw = canvas.width || 1
+  const sh = canvas.height || 1
+  const scale = Math.min(imgSize / sw, imgSize / sh)
+  const dw = Math.max(1, Math.round(sw * scale))
+  const dh = Math.max(1, Math.round(sh * scale))
+  const dx = Math.floor((imgSize - dw) / 2)
+  const dy = Math.floor((imgSize - dh) / 2)
+  ctx.drawImage(canvas, dx, dy, dw, dh)
+  const { data } = ctx.getImageData(0, 0, imgSize, imgSize)
+  const out = new Float32Array(3 * imgSize * imgSize)
+  const plane = imgSize * imgSize
+  for (let i = 0; i < plane; i++) {
+    out[i] = data[i * 4] / 255
+    out[plane + i] = data[i * 4 + 1] / 255
+    out[2 * plane + i] = data[i * 4 + 2] / 255
+  }
+  return out
+}
+
+/**
+ * Score a shutter crop for imperial-relevant content (pack must be loaded).
+ * @returns {Promise<null|{ score:number, imperialRelevant:boolean, threshold:number, ms:number, packId:string }>}
+ */
+export async function scoreImperialCrop(canvas) {
+  if (!session || !manifest) return null
+  const ort = await ensureOrt()
+  const imgSize = manifest.imgSize || 96
+  const threshold = manifest.threshold ?? 0.5
+  const t0 = performance.now()
+  const tensor = new ort.Tensor('float32', canvasToTensor(canvas, imgSize), [1, 3, imgSize, imgSize])
+  const feeds = { [session.inputNames[0]]: tensor }
+  const result = await session.run(feeds)
+  const logit = result[session.outputNames[0]].data[0]
+  const score = 1 / (1 + Math.exp(-logit))
+  return {
+    score,
+    imperialRelevant: score >= threshold,
+    threshold,
+    ms: Math.round(performance.now() - t0),
+    packId: manifest.id || 'ca-imperial',
+  }
+}
