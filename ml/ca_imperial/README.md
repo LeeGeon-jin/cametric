@@ -25,6 +25,11 @@ collapse to always-metric). Pack assets are versioned (`manifest.version` →
 
 Downloads: any licence OK; every row in `assets/ca-imperial/ATTRIBUTIONS.csv`.
 Honest metrics (incl. **real_photo_accuracy** / imperial recall) live in
-`assets/ca-imperial/metrics.json`. Synth rows are excluded from the ≥3000 real
-photo floor (across C1–C12 + NEG). Use `expand_downloads3.py` for mass Commons
-fills (URL + licence per image).
+`assets/ca-imperial/metrics.json`. `real_photo_*` is **holdout only** (val+test
+reals; never train; never synth). Gate matches App:
+`imperialMass = 1 - P(metric_other) >= 0.35`.
+
+Curate with `curate_real.py` (imperial-reading evidence; drop junk/dupes;
+NEG must not share Canada road-sign pool with C8). Fill with
+`expand_curated.py` to the ≥3000 curated floor (URL + licence per image).
+Synth remains extra and is excluded from the floor.

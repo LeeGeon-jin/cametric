@@ -2,25 +2,25 @@
   "files": [
     {
       "path": "assets/ca-imperial/ca_imperial_clf.onnx",
-      "bytes": 324325
+      "bytes": 324418
     },
     {
       "path": "assets/ca-imperial/manifest.json",
-      "bytes": 812
+      "bytes": 679
     },
     {
       "path": "assets/ca-imperial/metrics.json",
-      "bytes": 5576
+      "bytes": 5691
     },
     {
       "path": "assets/ca-imperial/ATTRIBUTIONS.csv",
-      "bytes": 859477
+      "bytes": 897423
     },
     {
       "path": "vendor/onnxruntime-web/ort-wasm-simd-threaded.wasm.gz",
       "bytes": 2961303
     }
   ],
-  "total_bytes": 4151493,
-  "total_mb": 3.959
+  "total_bytes": 4189514,
+  "total_mb": 3.995
 }

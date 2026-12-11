@@ -107,6 +107,9 @@ describe('ca-imperial', { concurrency: false }, () => {
       typeof m.real_photo_binary_accuracy === 'number',
       'must report real-photo binary accuracy',
     )
+    // Honest: real_photo_* must be holdout-only (no train leak)
+    assert.equal(m.real_photo_pool, 'holdout_val_test_only')
+    assert.equal(m.gate_threshold, 0.35)
     assert.ok(m.test_report?.metric_other_acc != null || m.by_class_holdout?.metric_other)
   })
 

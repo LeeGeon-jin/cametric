@@ -1,7 +1,7 @@
 {
-  "id": "ca-imperial-v5",
+  "id": "ca-imperial-v6",
   "region": "CA",
-  "version": 5,
+  "version": 6,
   "imgSize": 96,
   "models": {
     "classifier": "ca_imperial_clf.onnx"
@@ -24,5 +24,5 @@
   "threshold": 0.35,
   "runtime": "onnxruntime-web",
   "preprocess": "stretch_resize_96",
-  "notes": "Situation/classifier pack only \u2014 drives OCR whitelist/PSM/skipRedCircle. \u22653000 real Commons photos (URL+licence each); synth is extra. Digit reading stays on measure/digit head (fail\u2192Tesseract+uncertain). Pack URLs versioned (?v=). First offline miss \u2192 Tesseract fallback. Infer gate: imperialMass = 1 - P(metric_other)."
+  "notes": "Situation/classifier only. Curated \u22653000 real imperial-reading photos. Gate: imperialMass=1-P(metric_other)>=0.35 (App-identical). Digit reading stays on measure/digit head. Offline miss\u2192Tesseract."
 }

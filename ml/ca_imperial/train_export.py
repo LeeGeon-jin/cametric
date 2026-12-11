@@ -38,7 +38,9 @@ CLASSES = [
     "metric_other",
 ]
 CLASS_TO_I = {c: i for i, c in enumerate(CLASSES)}
-PACK_VERSION = "5"
+PACK_VERSION = "6"
+# Must match App js/ca-imperial.js: imperialMass = 1 - P(metric_other) >= threshold
+GATE_THRESHOLD = 0.35
 JUNK_TITLE_RE = (
     ".djvu",
     "pompe",
@@ -46,6 +48,7 @@ JUNK_TITLE_RE = (
     "destroyer base",
     "naval air station",
     "canyon de chelle",
+    "canyon de chelly",
     "descartes",
     "jubail",
     "american cyclop",
@@ -54,6 +57,7 @@ JUNK_TITLE_RE = (
     "popular magazine",
     "physiognom",
     "ndbc station",
+    "canadian grocer",
 )
 
 
@@ -78,7 +82,10 @@ class DualHeadClf(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         feat = self.backbone(x)
         b = self.binary(feat).squeeze(-1)
-        s = self.situ(feat)
+        # Log-softmax situ so Σ exp(s)=1 ⇒ P(metric)=1-p and
+        # App imperialMass=1-P(metric) ≡ sigmoid(binary). Unnormalized s
+        # previously drowned metric mass after situation training.
+        s = torch.log_softmax(self.situ(feat), dim=-1)
         p = torch.sigmoid(b).unsqueeze(-1).clamp(1e-4, 1 - 1e-4)
         return torch.cat([s + torch.log(p), torch.log(1 - p)], dim=-1)
 
@@ -129,19 +136,46 @@ def load_manifests() -> list[dict]:
     return rows
 
 
+def softmax_np(logits: np.ndarray) -> np.ndarray:
+    m = float(np.max(logits))
+    ex = np.exp(logits - m)
+    return ex / max(float(ex.sum()), 1e-12)
+
+
+@torch.no_grad()
+def predict_row(model, row, device):
+    """App-identical gate: imperialMass = 1 - P(metric_other) >= GATE_THRESHOLD."""
+    img = Image.open(ROOT / row["path"]).convert("RGB")
+    x = torch.from_numpy(resize_rgb(img, IMG)).unsqueeze(0).to(device)
+    logits = model(x).squeeze(0).cpu().numpy()
+    probs = softmax_np(logits)
+    metric_p = float(probs[12])
+    imperial_mass = 1.0 - metric_p
+    imperial_relevant = imperial_mass >= GATE_THRESHOLD
+    if imperial_relevant:
+        best_i = int(np.argmax(probs[:12]))
+    else:
+        best_i = 12
+    return {
+        "pred_i": best_i,
+        "pred": CLASSES[best_i],
+        "imperial_relevant": imperial_relevant,
+        "imperial_mass": imperial_mass,
+        "metric_p": metric_p,
+    }
+
+
 @torch.no_grad()
 def eval_metrics(model, rows, device):
     model.eval()
     multi_ok = bin_ok = neg_ok = imp_ok = 0
     multi_n = bin_n = neg_n = imp_n = 0
     for r in rows:
-        img = Image.open(ROOT / r["path"]).convert("RGB")
-        x = torch.from_numpy(resize_rgb(img, IMG)).unsqueeze(0).to(device)
-        pred = int(model(x).argmax(1).item())
+        out = predict_row(model, r, device)
         truth = CLASS_TO_I[r["class"]]
-        multi_ok += int(pred == truth)
+        multi_ok += int(out["pred_i"] == truth)
         multi_n += 1
-        pred_imp = pred != 12
+        pred_imp = out["imperial_relevant"]
         truth_imp = truth != 12
         bin_ok += int(pred_imp == truth_imp)
         bin_n += 1
@@ -156,6 +190,7 @@ def eval_metrics(model, rows, device):
         "bin": bin_ok / max(1, bin_n),
         "neg": neg_ok / max(1, neg_n),
         "imp": imp_ok / max(1, imp_n),
+        "gate_threshold": GATE_THRESHOLD,
     }
 
 
@@ -165,19 +200,18 @@ def class_report(model, rows, device):
     by_cls = {c: {"n": 0, "ok": 0} for c in CLASSES}
     imperial_ok = imperial_n = metric_ok = metric_n = 0
     for r in rows:
-        img = Image.open(ROOT / r["path"]).convert("RGB")
-        x = torch.from_numpy(resize_rgb(img, IMG)).unsqueeze(0).to(device)
-        pred = CLASSES[int(model(x).argmax(1).item())]
+        out = predict_row(model, r, device)
+        pred = out["pred"]
         truth = r["class"]
         by_cls[truth]["n"] += 1
         if pred == truth:
             by_cls[truth]["ok"] += 1
         if truth != "metric_other":
             imperial_n += 1
-            imperial_ok += int(pred != "metric_other")
+            imperial_ok += int(out["imperial_relevant"])
         else:
             metric_n += 1
-            metric_ok += int(pred == "metric_other")
+            metric_ok += int(not out["imperial_relevant"])
     return {
         "per_class": {
             c: {
@@ -189,6 +223,7 @@ def class_report(model, rows, device):
         "imperial_recall": (imperial_ok / imperial_n) if imperial_n else None,
         "metric_other_acc": (metric_ok / metric_n) if metric_n else None,
         "n": len(rows),
+        "gate_threshold": GATE_THRESHOLD,
     }
 
 
@@ -198,10 +233,8 @@ def accuracy_exact(model, rows, device):
         return None
     ok = 0
     for r in rows:
-        img = Image.open(ROOT / r["path"]).convert("RGB")
-        x = torch.from_numpy(resize_rgb(img, IMG)).unsqueeze(0).to(device)
-        pred = CLASSES[int(model(x).argmax(1).item())]
-        ok += int(pred == r["class"])
+        out = predict_row(model, r, device)
+        ok += int(out["pred"] == r["class"])
     return ok / len(rows)
 
 
@@ -211,11 +244,9 @@ def accuracy_binary(model, rows, device):
         return None
     ok = 0
     for r in rows:
-        img = Image.open(ROOT / r["path"]).convert("RGB")
-        x = torch.from_numpy(resize_rgb(img, IMG)).unsqueeze(0).to(device)
-        pred_imp = int(model(x).argmax(1).item()) != 12
+        out = predict_row(model, r, device)
         truth_imp = r["class"] != "metric_other"
-        ok += int(pred_imp == truth_imp)
+        ok += int(out["imperial_relevant"] == truth_imp)
     return ok / len(rows)
 
 
@@ -232,12 +263,13 @@ def main() -> None:
         raise SystemExit("no training rows")
 
     train_rows, val_rows, test_rows = [], [], []
-    all_real = [r for r in rows if r.get("source") != "synth"]
+    # Drop junk entirely (not stuffed into test). Synth never enters real_photo_*.
+    n_junk = 0
     for r in rows:
-        split = r.get("split") or "train"
         if r.get("source") != "synth" and is_junk_row(r):
-            test_rows.append(r)
+            n_junk += 1
             continue
+        split = r.get("split") or "train"
         if split == "val":
             val_rows.append(r)
         elif split == "test":
@@ -245,7 +277,29 @@ def main() -> None:
         else:
             train_rows.append(r)
 
-    print("train", len(train_rows), "val", len(val_rows), "test", len(test_rows), "real", len(all_real))
+    real_all = [r for r in rows if r.get("source") != "synth" and not is_junk_row(r)]
+    # Honest real metrics: holdout only (val+test). Never train rows; never synth.
+    real_holdout = [
+        r
+        for r in real_all
+        if (r.get("split") or "train") in ("val", "test")
+    ]
+    real_test = [r for r in real_all if (r.get("split") or "") == "test"]
+
+    print(
+        "train",
+        len(train_rows),
+        "val",
+        len(val_rows),
+        "test",
+        len(test_rows),
+        "real_all",
+        len(real_all),
+        "real_holdout",
+        len(real_holdout),
+        "junk_dropped",
+        n_junk,
+    )
     print(Counter(r["class"] for r in train_rows))
 
     device = torch.device("cpu")
@@ -294,18 +348,15 @@ def main() -> None:
             best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
     model.load_state_dict(best_state)
 
-    # Stage 2 — situation only (freeze binary so gate balance survives).
-    # Digit OCR stays outside this pack; this head is situation routing only.
+    # Stage 2 — situation head only. Freeze backbone+binary so App gate balance
+    # (imperialMass>=0.35) from stage 1 is not destroyed. Digit OCR stays outside.
     for p in model.backbone.parameters():
-        p.requires_grad = True
+        p.requires_grad = False
     for p in model.binary.parameters():
         p.requires_grad = False
-    opt2 = torch.optim.Adam(
-        [
-            {"params": model.backbone.parameters(), "lr": 1.5e-4},
-            {"params": model.situ.parameters(), "lr": 1.5e-3},
-        ]
-    )
+    for p in model.situ.parameters():
+        p.requires_grad = True
+    opt2 = torch.optim.Adam(model.situ.parameters(), lr=1.5e-3)
     best_state2 = None
     best_score2 = -1.0
     imp_train = [r for r in train_rows if r["class"] != "metric_other"]
@@ -377,22 +428,27 @@ def main() -> None:
     )
     onnx.save_model(onnx.load(str(onnx_path)), str(onnx_path), save_as_external_data=False)
 
-    test_m = eval_metrics(model, test_rows, device)
-    test_report = class_report(model, test_rows, device)
-    real_clean = [r for r in all_real if not is_junk_row(r)]
-    real_report = class_report(model, all_real, device) if all_real else {"n": 0}
-    real_clean_report = class_report(model, real_clean, device) if real_clean else {"n": 0}
-    real_acc = accuracy_exact(model, all_real, device)
-    real_clean_acc = accuracy_exact(model, real_clean, device)
-    real_bin = accuracy_binary(model, all_real, device)
+    # Holdout metrics use App gate. Synth may be in test_rows for train monitoring,
+    # but real_photo_* is real holdout only (no train, no synth text/images).
+    test_real = [r for r in test_rows if r.get("source") != "synth"]
+    test_m = eval_metrics(model, test_real if test_real else test_rows, device)
+    test_report = class_report(model, test_real if test_real else test_rows, device)
+    real_holdout_m = eval_metrics(model, real_holdout, device) if real_holdout else None
+    real_report = class_report(model, real_holdout, device) if real_holdout else {"n": 0}
+    real_acc = accuracy_exact(model, real_holdout, device)
+    real_bin = accuracy_binary(model, real_holdout, device)
+    real_test_report = class_report(model, real_test, device) if real_test else {"n": 0}
 
     metrics = {
         "version": PACK_VERSION,
+        "gate_threshold": GATE_THRESHOLD,
+        "gate": "imperialMass=1-P(metric_other)>=threshold (matches App)",
         "holdout_accuracy": test_m["multi"],
         "holdout_binary_accuracy": test_m["bin"],
         "holdout_neg_accuracy": test_m["neg"],
         "holdout_imperial_recall": test_m["imp"],
-        "holdout_n": len(test_rows),
+        "holdout_n": len(test_real) if test_real else len(test_rows),
+        "holdout_is_real_only": bool(test_real),
         "train_n": len(train_rows),
         "val_n": len(val_rows),
         "val_score": best_score2,
@@ -403,21 +459,23 @@ def main() -> None:
         "preprocess": "stretch_resize_96",
         "architecture": "dual_head_staged",
         "test_report": test_report,
-        "real_photo_n": len(all_real),
+        # real_photo_* = curated real holdout only (val+test). Never train. Never synth.
+        "real_photo_n": len(real_holdout),
+        "real_photo_pool": "holdout_val_test_only",
         "real_photo_accuracy": real_acc,
         "real_photo_binary_accuracy": real_bin,
-        "real_photo_clean_n": len(real_clean),
-        "real_photo_clean_accuracy": real_clean_acc,
         "real_photo_report": real_report,
-        "real_photo_clean_report": real_clean_report,
+        "real_photo_test_n": len(real_test),
+        "real_photo_test_report": real_test_report,
+        "real_photo_all_curated_n": len(real_all),
+        "real_holdout_metrics": real_holdout_m,
         "by_class_holdout": test_report.get("per_class"),
         "notes": (
-            "Honest metrics. Staged binary then situation classifier only. "
-            "Real-photo floor ≥3000 across C1–C12+NEG (synth extra, excluded from floor). "
-            "Digit/units reading stays on the measure/digit head (US/CA/UK); "
-            "CA pack does not absorb digit OCR. "
-            "stretch-resize train≡infer. Hard white-card metric negs included. "
-            "JS gates on imperialMass=1-P(metric_other) to avoid 13-way collapse."
+            "Honest holdout metrics only. real_photo_* excludes train and all synth. "
+            "Gate matches App: imperialMass=1-P(metric_other)>=0.35. "
+            "Curated real floor ≥3000 with imperial-reading evidence; "
+            "NEG does not share Canada road-sign pool with C8. "
+            "Classifier/situation only — digit OCR stays on measure head."
         ),
     }
     (OUT_DIR / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
@@ -429,15 +487,13 @@ def main() -> None:
         "imgSize": IMG,
         "models": {"classifier": "ca_imperial_clf.onnx"},
         "classes": CLASSES,
-        "threshold": 0.35,
+        "threshold": GATE_THRESHOLD,
         "runtime": "onnxruntime-web",
         "preprocess": "stretch_resize_96",
         "notes": (
-            "Situation/classifier pack only — drives OCR whitelist/PSM/skipRedCircle. "
-            "≥3000 real Commons photos (URL+licence each); synth is extra. "
-            "Digit reading stays on measure/digit head (fail→Tesseract+uncertain). "
-            "Pack URLs versioned (?v=). First offline miss → Tesseract fallback. "
-            "Infer gate: imperialMass = 1 - P(metric_other)."
+            "Situation/classifier only. Curated ≥3000 real imperial-reading photos. "
+            "Gate: imperialMass=1-P(metric_other)>=0.35 (App-identical). "
+            "Digit reading stays on measure/digit head. Offline miss→Tesseract."
         ),
     }
     (OUT_DIR / "manifest.json").write_text(json.dumps(man, indent=2), encoding="utf-8")
@@ -491,7 +547,7 @@ def main() -> None:
     (OUT_DIR / "pack-size.json").write_text(json.dumps(pack, indent=2), encoding="utf-8")
     print("wrote", onnx_path, onnx_path.stat().st_size)
     print("test", test_m)
-    print("real_acc", real_acc, "real_bin", real_bin, "real_clean", real_clean_acc)
+    print("real_holdout_n", len(real_holdout), "real_acc", real_acc, "real_bin", real_bin)
     print("pack_mb", pack["total_mb"])
 
 
