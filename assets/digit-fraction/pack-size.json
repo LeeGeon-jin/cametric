@@ -1,24 +1,32 @@
 {
   "files": [
     {
-      "path": "assets/digit-fraction/digit_fraction_ctc.onnx",
-      "bytes": 619047
+      "path": "assets/digit-fraction/ppocr/en_PP-OCRv4_rec.onnx",
+      "bytes": 7685668
+    },
+    {
+      "path": "assets/digit-fraction/ppocr/en_PP-OCRv3_det.onnx",
+      "bytes": 2423224
+    },
+    {
+      "path": "assets/digit-fraction/ppocr/en_dict.txt",
+      "bytes": 190
     },
     {
       "path": "assets/digit-fraction/manifest.json",
-      "bytes": 482
+      "bytes": 712
     },
     {
       "path": "assets/digit-fraction/metrics.json",
-      "bytes": 1664
+      "bytes": 4940
     },
     {
       "path": "assets/digit-fraction/charset.json",
-      "bytes": 301
+      "bytes": 366
     },
     {
       "path": "assets/digit-fraction/ATTRIBUTIONS.csv",
-      "bytes": 282525
+      "bytes": 296230
     },
     {
       "path": "vendor/onnxruntime-web/ort.wasm.min.mjs",
@@ -33,10 +41,10 @@
       "bytes": 2961303
     }
   ],
-  "total_bytes": 3938844,
-  "total_mb": 3.756,
-  "model_only_bytes": 619047,
-  "model_only_mb": 0.59,
-  "budget_mb": 10,
-  "notes": "ORT shared with CA"
+  "total_bytes": 13446155,
+  "total_mb": 12.823,
+  "model_only_bytes": 10108892,
+  "model_only_mb": 9.641,
+  "budget_mb": null,
+  "notes": "Size budget dropped; on-demand pack may exceed 100MB. ORT shared with CA."
 }

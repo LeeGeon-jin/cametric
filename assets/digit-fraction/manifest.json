@@ -5,21 +5,23 @@
     "CA",
     "UK"
   ],
-  "version": 2,
-  "imgH": 32,
-  "imgW": 192,
-  "maxLen": 24,
+  "version": 3,
+  "imgH": 48,
+  "imgWMax": 480,
   "models": {
-    "ctc": "digit_fraction_ctc.onnx"
+    "rec": "ppocr/en_PP-OCRv4_rec.onnx",
+    "det": "ppocr/en_PP-OCRv3_det.onnx"
   },
   "charset": "charset.json",
-  "highConf": 0.72,
-  "midConf": 0.42,
-  "failConf": 0.22,
-  "preprocess": "ink_bbox_left_align",
+  "highConf": 0.85,
+  "midConf": 0.5,
+  "failConf": 0.3,
+  "preprocess": "ppocr_rec_bgr_h48",
   "scope": "numbers_and_units",
   "runtime": "onnxruntime-web",
-  "notes": "US+CA+UK on-demand measure head (numbers+units). Fail\u2192Tesseract+uncertain.",
-  "metrics_holdout_exact": 0.44821264894592117,
-  "metrics_real_photo_exact": 0.2727272727272727
+  "backend": "en_PP-OCRv4_mobile_rec",
+  "decoder": "ctc_greedy_variable_length",
+  "notes": "US+CA+UK on-demand measure head via pretrained PP-OCRv4 (variable-length CTC). Fail\u2192Tesseract+uncertain. No size budget.",
+  "metrics_real_photo_exact": 0.3158,
+  "metrics_real_photo_soft": 0.8421
 }

@@ -1,8 +1,11 @@
 {
   "blank": 0,
-  "chars": "0123456789\u00bd\u00bc\u00be\u2153\u2154\u215b/'\". ,x-\u00b0$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
-  "num_classes": 79,
-  "max_len": 24,
-  "decoder": "fixed_slots_stop_on_blank",
-  "notes": "Measure head: numbers+units; blank/pad=0; stop at first blank"
+  "chars": "0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~!\"#$%&'()*+,-./ ",
+  "num_classes": 97,
+  "max_len": null,
+  "decoder": "ctc_greedy_variable_length",
+  "backend": "en_PP-OCRv4_mobile_rec",
+  "img_h": 48,
+  "img_w_max": 480,
+  "notes": "PP-OCR CTC: index0=blank; chars[i]→class i+1; class96 unused/pad"
 }

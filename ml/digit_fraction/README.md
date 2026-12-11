@@ -2,21 +2,36 @@
 
 Separate on-demand pack for **US + CA + UK** (not inside the CA imperial pack).
 
-Reads **numbers and units** that appear: `0–9`, fractions, primes, plus unit words
-(`lb` `oz` `cups` `ft` `in` `mph` `°F` `psi` `LIMIT` …).
+## Runtime (shipped)
+
+Pretrained **PP-OCRv4 English** recognition (variable-length CTC) + optional det,
+served via ONNX Runtime Web:
+
+- `assets/digit-fraction/ppocr/en_PP-OCRv4_rec.onnx`
+- `assets/digit-fraction/ppocr/en_PP-OCRv3_det.onnx`
+- Multi-crop preprocess in `js/digit-fraction.js` (ink-bbox, bands, red-circle, invert)
+
+**Size budget dropped** — on-demand pack may exceed 100MB; accuracy first.
+
+Reads **numbers and units**: `0–9`, fractions (`1/3`), primes, unit words
+(`lb` `oz` `cups` `ft` `in` `mph` `mL` `FL OZ` `psi` `LIMIT` …).
 
 - Elsewhere → Tesseract only  
 - Model fail / empty / very low conf → **Tesseract + uncertain**  
 - Conflict with Tesseract → **model wins + uncertain**
 
+## Eval / data
+
 ```bash
-python3 ml/digit_fraction/synthesize.py
-python3 ml/digit_fraction/download_images.py   # logs every source_url + licence
-python3 ml/digit_fraction/expand_real_rois.py  # tight ROIv2 + image-disjoint split
-python3 ml/digit_fraction/train_export.py      # writes assets/digit-fraction/
+# English RapidOCR config points at shipped ONNX + en_dict
+python3 - <<'PY'
+# see assets/digit-fraction/ppocr/rapidocr_en.yaml
+PY
 ```
 
-Downloads: any licence OK; every row logged in `assets/digit-fraction/ATTRIBUTIONS.csv`.
+Real-photo holdout is **image-disjoint** by `source_url`, balanced across
+`red_circle` / `height` / `volume` / `fraction` / `limit` (red_circle capped).
+Every row logs `source_url` + `licence` in `ATTRIBUTIONS.csv`.
 
-Real-photo holdout is **image-disjoint** (no same-photo augs in train). Prefer
-hand-verified digit crops over automatic center crops; junk GTs must be cleared.
+Legacy TinySlot CE trainer (`train_export.py`) is retained for experiments only;
+the shipped pack is PP-OCR.
