@@ -1,18 +1,25 @@
-"""Shared charset for digit/fraction slot reader."""
+"""Shared charset for US/CA/UK measure head (numbers + units)."""
 from __future__ import annotations
 
-# Index 0 is pad/blank. Keep stable — bundled in assets/digit-fraction/charset.json
-# Prefer ASCII primes; vulgar fractions that DejaVu can render.
-CHARS = "0123456789½¼¾⅓⅔⅛/'\". ,x-"
+# Index 0 is pad/blank. Letters cover unit words (lb, oz, cups, mph, LIMIT, …).
+CHARS = (
+    "0123456789"
+    "½¼¾⅓⅔⅛"
+    "/'\". ,x-°$"
+    "abcdefghijklmnopqrstuvwxyz"
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+)
 
 BLANK = 0
 CHAR_TO_IDX = {c: i + 1 for i, c in enumerate(CHARS)}
 IDX_TO_CHAR = {i + 1: c for i, c in enumerate(CHARS)}
-NUM_CLASSES = len(CHARS) + 1  # + blank
+NUM_CLASSES = len(CHARS) + 1
+# Must match CNN width after pools (imgW=192 → /8 = 24) for ONNX-safe AvgPool
+MAX_LEN = 24
 
 
 def normalize_label(text: str) -> str:
-    """Map typographic primes/dashes into the charset."""
+    """Map typographic primes/dashes; keep letters for units; collapse spaces lightly."""
     t = (
         str(text)
         .replace("′", "'")
@@ -24,14 +31,26 @@ def normalize_label(text: str) -> str:
         .replace("×", "x")
         .replace("–", "-")
         .replace("—", "-")
-        .replace(" ", "")
+        .replace("\u00a0", " ")
     )
-    return "".join(ch for ch in t if ch in CHAR_TO_IDX)
+    # Keep single spaces between tokens; drop unknown glyphs
+    out = []
+    prev_space = False
+    for ch in t:
+        if ch in CHAR_TO_IDX:
+            if ch == " ":
+                if prev_space:
+                    continue
+                prev_space = True
+            else:
+                prev_space = False
+            out.append(ch)
+    return "".join(out).strip()
 
 
 def encode_label(text: str) -> list[int]:
     text = normalize_label(text)
-    return [CHAR_TO_IDX[c] for c in text if c in CHAR_TO_IDX]
+    return [CHAR_TO_IDX[c] for c in text if c in CHAR_TO_IDX][:MAX_LEN]
 
 
 def decode_slots(indices) -> str:
@@ -43,7 +62,7 @@ def decode_slots(indices) -> str:
         ch = IDX_TO_CHAR.get(i)
         if ch is not None:
             chars.append(ch)
-    return "".join(chars)
+    return "".join(chars).strip()
 
 
 def charset_json() -> dict:
@@ -51,7 +70,7 @@ def charset_json() -> dict:
         "blank": BLANK,
         "chars": CHARS,
         "num_classes": NUM_CLASSES,
-        "max_len": 8,
+        "max_len": MAX_LEN,
         "decoder": "fixed_slots_stop_on_blank",
-        "notes": "blank/pad=0; indices 1..N map to chars; stop at first blank",
+        "notes": "Measure head: numbers+units; blank/pad=0; stop at first blank",
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train tiny digit/fraction reader (column-aligned slots) → ONNX."""
+"""Train US/CA/UK measure head (numbers + units) → ONNX pack."""
 from __future__ import annotations
 
 import csv
@@ -15,6 +15,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from charset import (
     BLANK,
+    MAX_LEN,
     NUM_CLASSES,
     charset_json,
     decode_slots,
@@ -27,37 +28,38 @@ ROOT = Path(__file__).resolve().parents[2]
 SYNTH = ROOT / "ml" / "digit_fraction" / "data" / "synth"
 PACK = ROOT / "assets" / "digit-fraction"
 ATTR = PACK / "ATTRIBUTIONS.csv"
-MAX_LEN = 8
 
 
 class TinySlot(nn.Module):
-    """CNN width-aligned → MAX_LEN slots."""
+    """CNN → MAX_LEN character slots (numbers + unit letters)."""
 
-    def __init__(self, num_classes: int = NUM_CLASSES) -> None:
+    def __init__(self, num_classes: int = NUM_CLASSES, max_len: int = MAX_LEN) -> None:
         super().__init__()
         self.features = nn.Sequential(
             nn.Conv2d(1, 48, 3, padding=1),
             nn.BatchNorm2d(48),
             nn.ReLU(inplace=True),
-            nn.MaxPool2d((2, 2)),  # 16x64
+            nn.MaxPool2d((2, 2)),  # 16 x W/2
             nn.Conv2d(48, 80, 3, padding=1),
             nn.BatchNorm2d(80),
             nn.ReLU(inplace=True),
-            nn.MaxPool2d((2, 2)),  # 8x32
+            nn.MaxPool2d((2, 2)),  # 8 x W/4
             nn.Conv2d(80, 128, 3, padding=1),
             nn.BatchNorm2d(128),
             nn.ReLU(inplace=True),
-            nn.MaxPool2d((2, 2)),  # 4x16
+            nn.MaxPool2d((2, 2)),  # 4 x W/8
             nn.Conv2d(128, 160, 3, padding=1),
             nn.BatchNorm2d(160),
             nn.ReLU(inplace=True),
-            nn.MaxPool2d((2, 2)),  # 2x8
+            nn.MaxPool2d((2, 1)),  # 2 x W/8
             nn.Conv2d(160, 192, 3, padding=1),
             nn.BatchNorm2d(192),
             nn.ReLU(inplace=True),
-            nn.AvgPool2d((2, 1)),  # 1x8
+            # 2x24 → 1x24 (MAX_LEN); avoid AdaptiveAvgPool (ONNX needs factor sizes)
+            nn.AvgPool2d((2, 1)),
         )
         self.head = nn.Conv2d(192, num_classes, 1)
+        assert max_len == 24, "CNN width after pools is 24; keep MAX_LEN=24"
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         feat = self.features(x)
@@ -101,7 +103,7 @@ def load_rows() -> list[dict]:
 
 
 def label_to_slots(text: str) -> torch.Tensor:
-    ids = encode_label(text)[:MAX_LEN]
+    ids = encode_label(text)
     slots = [BLANK] * MAX_LEN
     for i, v in enumerate(ids):
         slots[i] = v
@@ -152,16 +154,19 @@ def main() -> None:
     device = torch.device("cpu")
     model = TinySlot().to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=1e-4)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=40)
     weights = torch.ones(NUM_CLASSES, device=device)
     weights[BLANK] = 0.2
     loss_fn = nn.CrossEntropyLoss(weight=weights)
 
-    train_loader = DataLoader(RoiDS(train_rows, True), batch_size=64, shuffle=True)
+    train_loader = DataLoader(RoiDS(train_rows, True), batch_size=48, shuffle=True)
     hold_loader = DataLoader(RoiDS(hold_rows, False), batch_size=64)
 
+    ckpt = PACK / "digit_fraction_best.pt"
+    PACK.mkdir(parents=True, exist_ok=True)
     best_acc, best_state = -1.0, None
-    for epoch in range(40):
+    n_epochs = 32
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=n_epochs)
+    for epoch in range(n_epochs):
         model.train()
         loss_sum = n_batches = 0
         for x, y, _ in train_loader:
@@ -180,11 +185,13 @@ def main() -> None:
         if acc >= best_acc:
             best_acc = acc
             best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
+            torch.save({"state": best_state, "acc": best_acc, "epoch": epoch + 1}, ckpt)
 
     if best_state:
         model.load_state_dict(best_state)
+    elif ckpt.is_file():
+        model.load_state_dict(torch.load(ckpt, map_location="cpu")["state"])
     model.eval()
-
     PACK.mkdir(parents=True, exist_ok=True)
     onnx_path = PACK / "digit_fraction_ctc.onnx"
     for stale in PACK.glob("digit_fraction_ctc.onnx*"):
@@ -246,14 +253,15 @@ def main() -> None:
         "img_w": W,
         "max_len": MAX_LEN,
         "decoder": "fixed_slots_stop_on_blank",
-        "preprocess": "ink_bbox_left_align_32x128",
+        "preprocess": "ink_bbox_left_align_32x192",
+        "scope": "numbers_and_units",
         "num_classes": NUM_CLASSES,
         "onnx": f"assets/digit-fraction/{model_name}",
         "onnx_bytes": onnx_path.stat().st_size,
         "params": sum(p.numel() for p in model.parameters()),
         "notes": (
-            "Exact-match after normalize_label. Real-photo = ROI crops with known GT. "
-            "Filename keeps _ctc; decoder is fixed-slot CE. Train/infer share ink-bbox preprocess."
+            "Exact-match measure strings (numbers+units). Real-photo = ROI crops with known GT. "
+            "Filename keeps digit_fraction_ctc; decoder is fixed-slot CE."
         ),
     }
     (PACK / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
@@ -263,17 +271,19 @@ def main() -> None:
             {
                 "id": "digit-fraction-v1",
                 "regions": ["US", "CA", "UK"],
-                "version": 1,
+                "version": 2,
                 "imgH": H,
                 "imgW": W,
                 "maxLen": MAX_LEN,
                 "models": {"ctc": model_name},
                 "charset": "charset.json",
-                "highConf": 0.75,
-                "midConf": 0.45,
+                "highConf": 0.72,
+                "midConf": 0.42,
+                "failConf": 0.22,
                 "preprocess": "ink_bbox_left_align",
+                "scope": "numbers_and_units",
                 "runtime": "onnxruntime-web",
-                "notes": "Separate on-demand pack for US+CA+UK digit/fraction/prime ROI reader.",
+                "notes": "US+CA+UK on-demand measure head (numbers+units). Fail→Tesseract+uncertain.",
             },
             indent=2,
         ),

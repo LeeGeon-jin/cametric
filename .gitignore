@@ -11,5 +11,6 @@ dist/
 ml/ca_imperial/data/
 # Digit/fraction training data (regenerate via ml/digit_fraction/*.py)
 ml/digit_fraction/data/
+assets/digit-fraction/*.pt
 *.pyc
 __pycache__/

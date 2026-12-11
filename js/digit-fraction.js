@@ -88,8 +88,9 @@ export function shouldUseDigitFractionPack(region, srcConfig) {
 export function digitFractionOcrAssist() {
   return {
     ocrHints: {
-      // Digits/fractions/primes — keep Tesseract focused when pack is active
-      whitelist: "0123456789½¼¾⅓⅔⅛⅜⅝⅞/′″'\". ,x×-LIMIT mph",
+      // Numbers + unit letters (lb oz cups ft in mph …)
+      whitelist:
+        "0123456789½¼¾⅓⅔⅛/′″'\". ,x×-°$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
       psm: '6',
     },
     postProcess: async (best, canvas) => applyDigitHeadPostProcess(best, canvas),
@@ -244,7 +245,7 @@ export function decodeCtcGreedy(indices) {
       const ch = idxToChar(i)
       if (ch != null) out.push(ch)
     }
-    return out.join('')
+    return out.join('').trim()
   }
   let prev = null
   const out = []
@@ -274,47 +275,55 @@ export function normalizeDigitString(s) {
 export function extractMeasureSpan(text) {
   const t = String(text || '')
   const m = t.match(
-    /(\d*\s*[½¼¾⅓⅔⅛⅜⅝⅞]|\d+\s*\/\s*\d+|\d+\s*['′]\s*\d+\s*[″"]?|\d+[.,]\d+|\b\d{1,3}\b)/u,
+    /(LIMIT\s+\d{1,3}|\d*\s*[½¼¾⅓⅔⅛]\s*(?:cups?|tsp|tbsp|oz|lb|mile[s]?)?|\d+\s*\/\s*\d+\s*(?:cups?)?|\d+\s*['′]\s*\d+\s*[″"]?|\d+[.,]\d+\s*(?:\/?\s*\$?\/?lb|lb|oz)?|\d+\s*(?:mph|psi|°?F|lb|oz|ft|in|cups?|miles?)|\b\d{1,3}\b)/iu,
   )
   return m ? m[0] : ''
 }
 
 /**
- * Conflict policy: digit-head wins; always uncertain on conflict or mid/low conf.
+ * Conflict / fail policy (user):
+ * - model wins on conflict + uncertain
+ * - model fail / empty / below failConf → Tesseract + uncertain
+ * - mid/low conf → may still use model + uncertain
  */
 export function mergeDigitHeadWithTesseract(head, tessText) {
   const headText = String(head?.text || '').trim()
   const tess = String(tessText || '')
-  if (!headText) {
+  const high = manifest?.highConf ?? 0.72
+  const mid = manifest?.midConf ?? 0.42
+  const fail = manifest?.failConf ?? 0.22
+  const conf = Number(head?.confidence)
+
+  if (!headText || !Number.isFinite(conf) || conf < fail) {
     return {
       text: tess,
       usedHead: false,
-      uncertain: !!head?.uncertain,
-      reason: 'empty_head',
+      uncertain: true,
+      reason: !headText ? 'head_fail_empty' : 'head_fail_low_conf',
+      confidence: conf,
     }
   }
-  const high = manifest?.highConf ?? 0.75
-  const mid = manifest?.midConf ?? 0.45
-  const conf = Number(head.confidence)
-  const midOrLow = !Number.isFinite(conf) || conf < high
+
+  const midOrLow = conf < high
   const span = extractMeasureSpan(tess)
+  const normHead = normalizeDigitString(headText)
+  const normTess = normalizeDigitString(tess)
   const conflict =
-    !!span &&
-    normalizeDigitString(span) !== normalizeDigitString(headText) &&
-    normalizeDigitString(tess).indexOf(normalizeDigitString(headText)) < 0
+    !!tess.trim() &&
+    normHead !== normTess &&
+    !normTess.includes(normHead) &&
+    !(span && normalizeDigitString(span) === normHead)
 
-  let text = tess
-  if (span) {
-    text = tess.replace(span, headText)
-  } else if (!tess.trim()) {
-    text = headText
-  } else if (/^\d{1,3}$/.test(headText) && /LIMIT/i.test(tess)) {
-    text = tess.replace(/\b\d{1,3}\b/, headText)
-  } else if (conflict || !span) {
-    text = headText
+  // Model wins: prefer full head measure string (numbers+units).
+  // Preserve LIMIT N when Tesseract/sign-layout already promoted a posted digit.
+  let text = headText
+  const lim = tess.match(/\bLIMIT\s+(\d{1,3})\b/i)
+  if (lim && /^\d{1,3}$/.test(headText)) {
+    text = `LIMIT ${headText}`
+  } else if (/^\d{1,3}\)?$/.test(headText) && lim) {
+    text = `LIMIT ${headText.replace(/\D/g, '')}`
   }
-
-  const uncertain = conflict || midOrLow || conf < mid || !!head.uncertain
+  const uncertain = conflict || midOrLow || conf < mid || !!head?.uncertain
   return {
     text,
     usedHead: true,
@@ -430,16 +439,60 @@ export async function readBestDigitRoi(canvas, options = {}) {
   return best
 }
 
+/** True if string looks like a measure (units / fractions / primes / LIMIT), not bare junk digits. */
+export function looksLikeMeasureHead(text) {
+  const t = String(text || '').trim()
+  if (!t) return false
+  if (/[½¼¾⅓⅔⅛]/.test(t)) return true
+  if (/['′″"]/.test(t)) return true
+  if (/\b(lb|oz|cups?|ft|in|mph|miles?|tbsp|tsp|psi|fl|LIMIT|Max)\b/i.test(t)) return true
+  if (/°\s*F|\dF\b/i.test(t)) return true
+  if (/\$|\/lb/i.test(t)) return true
+  if (/^\d{1,3}$/.test(t)) return true // posted red-circle digit OK
+  if (/^LIMIT\s+\d{1,3}$/i.test(t)) return true
+  return false
+}
+
 /**
- * Soft postProcess: run digit head on ROI, merge with Tesseract (head wins + uncertain).
+ * Soft postProcess: measure head on ROI; model wins + uncertain on conflict;
+ * weak/empty head → keep Tesseract + uncertain.
  */
 export async function applyDigitHeadPostProcess(best, canvas) {
   if (!session || !canvas || !canvas.width) return best
   try {
     const red = !!best?.signLayout?.found
-    const head = await readBestDigitRoi(canvas, { redCircle: red || true })
-    if (!head?.text) return best
-    const merged = mergeDigitHeadWithTesseract(head, best?.text || '')
+    // Only crop red interior when a red-circle layout was actually found
+    const head = await readBestDigitRoi(canvas, { redCircle: red })
+    if (!head?.text) {
+      return {
+        ...best,
+        uncertain: true,
+        digitHead: { used: false, reason: 'head_empty', confidence: head?.confidence },
+      }
+    }
+    // Bare multi-digit junk without units must not wipe richer Tesseract (e.g. $/lb)
+    const tess = String(best?.text || '')
+    const headClean = String(head.text || '').replace(/[)\].,;:]+$/g, '').trim()
+    head.text = headClean
+    const weakBare =
+      !looksLikeMeasureHead(headClean) ||
+      (/^\d{2,}$/.test(headClean) &&
+        !red &&
+        !/\bLIMIT\b/i.test(tess) &&
+        /[a-zA-Z$\/½¼¾⅓⅔⅛'′″"]/.test(tess) &&
+        tess.length > headClean.length + 2)
+    if (weakBare) {
+      return {
+        ...best,
+        uncertain: true,
+        digitHead: {
+          ...head,
+          used: false,
+          reason: 'head_weak_fallback_tess',
+        },
+      }
+    }
+    const merged = mergeDigitHeadWithTesseract(head, tess)
     return {
       ...best,
       text: merged.text,

@@ -1,8 +1,8 @@
 {
   "blank": 0,
-  "chars": "0123456789\u00bd\u00bc\u00be\u2153\u2154\u215b\u215c\u215d\u215e\u2155\u2156\u2157\u2158\u2159\u215a/\u2032\u2033'\". ,\u00d7x-",
-  "num_classes": 37,
-  "notes": "CTC blank=0; indices 1..N map to chars string",
-  "max_len": 8,
-  "decoder": "fixed_slots_stop_on_blank"
+  "chars": "0123456789\u00bd\u00bc\u00be\u2153\u2154\u215b/'\". ,x-\u00b0$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+  "num_classes": 79,
+  "max_len": 24,
+  "decoder": "fixed_slots_stop_on_blank",
+  "notes": "Measure head: numbers+units; blank/pad=0; stop at first blank"
 }

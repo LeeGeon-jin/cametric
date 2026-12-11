@@ -5,16 +5,19 @@
     "CA",
     "UK"
   ],
-  "version": 1,
+  "version": 2,
   "imgH": 32,
-  "imgW": 128,
-  "maxLen": 8,
+  "imgW": 192,
+  "maxLen": 24,
   "models": {
     "ctc": "digit_fraction_ctc.onnx"
   },
   "charset": "charset.json",
-  "highConf": 0.82,
-  "midConf": 0.55,
+  "highConf": 0.72,
+  "midConf": 0.42,
+  "failConf": 0.22,
+  "preprocess": "ink_bbox_left_align",
+  "scope": "numbers_and_units",
   "runtime": "onnxruntime-web",
-  "notes": "Separate on-demand pack for US+CA+UK digit/fraction/prime ROI reader."
+  "notes": "US+CA+UK on-demand measure head (numbers+units). Fail\u2192Tesseract+uncertain."
 }
