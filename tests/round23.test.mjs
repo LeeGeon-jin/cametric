@@ -110,9 +110,10 @@ describe('round23', { concurrency: false }, () => {
   test('r23-1: Blaine→US; Sault grid→CA; territory coastlines; no rect heuristics', async () => {
     const polySrc = fs.readFileSync(path.join(root, 'js/region-polygons.js'), 'utf8')
     assert.doesNotMatch(polySrc, /inVancouverIslandArea/)
-    assert.match(polySrc, /OSM Blaine/)
+    // R24: IBC 49°N knife replaced Blaine-only OSM patch
+    assert.match(polySrc, /IBC 49/)
     const terrSrc = fs.readFileSync(path.join(root, 'js/region-territories.js'), 'utf8')
-    assert.match(terrSrc, /NE 10m coastlines/)
+    assert.match(terrSrc, /NE 10m coastlines|R24 NE/)
     // Inhabited rings denser than 5-point rects
     assert.ok((terrSrc.match(/GU: \[/s) || [''])[0])
     const { countryFromLatLng } = await import('../js/region-locate.js')
@@ -201,11 +202,16 @@ describe('round23', { concurrency: false }, () => {
     )
   })
 
-  test('r23-3: uncertain both ways — misses vs false positives; no coarse dual-pass', () => {
-    // Misses
+  test('r23-3: uncertain both ways — glyph/confidence; no fixed-value lists', () => {
+    // Structural misses
     assert.equal(textLooksOcrUncertain('510"'), true)
-    assert.equal(textLooksOcrUncertain('5 mile'), true)
+    assert.equal(textLooksOcrUncertain('1H mile'), true)
+    assert.equal(textLooksOcrUncertain('4H mile'), true)
     assert.equal(textLooksOcrUncertain('2x4In'), true)
+    // Correct value strings are NOT uncertain by themselves
+    assert.equal(textLooksOcrUncertain('5 mile'), false)
+    assert.equal(textLooksOcrUncertain('12 cups'), false)
+    assert.equal(textLooksOcrUncertain('145 mile'), false)
     assert.equal(
       ocrLooksUncertain({
         text: '5 mile',
@@ -215,9 +221,13 @@ describe('round23', { concurrency: false }, () => {
       }),
       true,
     )
-    // False positives must stay certain
+    for (const t of ['1½ cups', '½ mile', '2½"']) {
+      assert.equal(textLooksOcrUncertain(t), false, t)
+    }
+    for (const t of ['1%2 cups', '1H mile', '4H mile', '21,"', '6  2"', '510"']) {
+      assert.equal(textLooksOcrUncertain(t), true, t)
+    }
     for (const t of [
-      '1½ cups',
       '24"',
       '2 × 4 in',
       "6' 2\"",
@@ -226,6 +236,8 @@ describe('round23', { concurrency: false }, () => {
       '12 oz',
       '2,500 lb',
       '5 miles',
+      '12 cups',
+      '145 mile',
     ]) {
       assert.equal(textLooksOcrUncertain(t), false, t)
     }

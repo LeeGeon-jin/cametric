@@ -316,19 +316,30 @@ export function preprocessOcrCanvas(source) {
 }
 
 /**
- * R23 C: do NOT flag merely because OCR text still has ½/′ (correct `1½ cups` / `24"` OK).
- * Flag known wrong merges: Liberation lumber, glued height `510"`, half→`5 mile`.
- * Clean lumber / `6' 2"` / money / oz / lb must stay certain (see ocrLooksUncertain).
+ * R26/R27: structural OCR corruption shapes only — never fixed wrong-value lists
+ * like `^12 cups` / `^145 mile` (those can be correct reads).
  */
 export function textLooksOcrUncertain(text = '') {
   const s = String(text || '').trim()
   if (!s) return false
-  // Liberation glued lumber (2x4In) — often wrong
+  // Liberation glued lumber (`2x4In`) — not clean `2 × 4 in`
   if (/\b\d+x\d+In\b/i.test(s)) return true
-  // DejaVu primes collapsed: `5′10″` → `510"` / `2972"` (junk inch merges)
-  if (/^\d{3,}"$/.test(s)) return true
-  // Large clean `½ mile` often collapses to bare singular `5 mile`
-  if (/^5\s+mile\s*$/i.test(s)) return true
+  // Percent used as fraction bar (`1%2 cups`)
+  if (/\d\s*%\s*\d/.test(s)) return true
+  // Digit glued to a letter before a measure unit (`1H mile`, `4H mile`)
+  if (/\b\d+[A-Za-z]\s*(?:miles?|cups?|ins?\b|ft\b|lbs?\b)/i.test(s)) return true
+  // Degree glyph standing in for feet (`5°10"`)
+  if (/\d\s*°\s*\d/.test(s)) return true
+  // Collapsed height inches with no feet mark (`510"`)
+  if (/^\d{3,}\s*"$/.test(s)) return true
+  // Lost primes → multi-space height (`6  2"`)
+  if (/^\d\s{2,}\d\s*"?$/.test(s)) return true
+  // Comma-quote inch junk (`21,"`) / `15, mile`
+  if (/\d\s*,\s*"/.test(s) || /^\d+\s*,\s*miles?\b/i.test(s)) return true
+  // Collapsed unicode primes without feet separator
+  if (/[′″]/.test(s) && !/\d\s*[′']\s*\d/.test(s) && /\d{3,}/.test(s.replace(/\D/g, ''))) {
+    return true
+  }
   return false
 }
 
@@ -336,29 +347,144 @@ function hasSpecialMeasureGlyphs(text = '') {
   return /[½¼¾⅓⅔⅛′″]/.test(String(text || ''))
 }
 
+function looksMeasureLike(text = '') {
+  return /\b(?:cup|cups|mile|miles|inch|in\b|lb|oz|km|ml|¢|\$|£|°|\"|'|limit)\b/i.test(
+    String(text || ''),
+  )
+}
+
+/** Min per-character / symbol confidence from Tesseract word.symbols (R27). */
+export function minSymbolConfidenceFromWords(words = []) {
+  let min = Infinity
+  let n = 0
+  for (const w of words || []) {
+    const syms = w?.symbols
+    if (Array.isArray(syms) && syms.length) {
+      for (const s of syms) {
+        const c = Number(s?.confidence)
+        if (!Number.isFinite(c)) continue
+        n++
+        if (c < min) min = c
+      }
+      continue
+    }
+    const c = Number(w?.confidence)
+    if (!Number.isFinite(c)) continue
+    n++
+    if (c < min) min = c
+  }
+  return n ? min : null
+}
+
 /**
- * R23: uncertain both ways — catch glyph-loss merges; no coarse dual-pass.
- * Judge the winning OCR text; do not false-flag clean lumber/`24"` just because
- * an earlier pass looked like `2x4In`.
+ * R28: narrow trusted measure shapes gated by high per-character confidence.
+ * Not isCleanCertainForm — clean shape alone never wins; needs minSymbol ≥ 65.
+ * Covers false+ cases: 79¢/lb, SPEED LIMIT 35, pack 6×330 ml.
+ */
+export function isHighConfTrustedMeasure(text, minSymbolConfidence) {
+  const conf = Number(minSymbolConfidence)
+  if (!Number.isFinite(conf) || conf < 65) return false
+  const s = normalizeOcrText(String(text || '')).replace(/\s+/g, ' ').trim()
+  if (!s || textLooksOcrUncertain(s)) return false
+  if (/^\d{1,4}(?:[.,]\d+)?\s*¢\s*\/\s*lbs?$/i.test(s)) return true
+  if (/^\$\d{1,4}(?:[.,]\d+)?\s*(?:\/\s*)?lbs?$/i.test(s)) return true
+  if (/^\$?\d{1,4}(?:[.,]\d+)?\s*\/\s*lbs?$/i.test(s)) return true
+  if (/^\d{1,2}\s*[×xX]\s*(?:250|330|355|375|440|500|750)\s*ml$/i.test(s)) return true
+  if (/^SPEED\s+LIMIT\s+\d{2,3}$/i.test(s)) return true
+  if (/^LIMIT\s+(?:5|10|15|20|25|30|35|40|45|50|55|60|65|70)$/i.test(s)) return true
+  return false
+}
+
+/**
+ * R27/R28: uncertain from per-character OCR confidence + glyph consistency.
+ * Never “clean form ⇒ certain” (removed isCleanCertainForm).
  */
 export function ocrLooksUncertain(ocr = {}) {
   if (!ocr) return false
   if (ocr.rejected) return true
-  const win = String(ocr.text || '')
+  if (ocr.incompletePostedDigit) return true
+  const win = String(ocr.text || '').trim()
   if (textLooksOcrUncertain(win)) return true
 
   const before = String(ocr.beforeText || '')
   const after = String(ocr.afterText || ocr.text || '')
-  // Targeted dual-pass: special measure glyphs present before, lost on winning text
-  if (before && win && hasSpecialMeasureGlyphs(before) && !hasSpecialMeasureGlyphs(win)) {
-    return true
-  }
-  // Half-mile / prime merges sometimes only visible on afterText
+  const glyphLost =
+    !!(before && win && hasSpecialMeasureGlyphs(before) && !hasSpecialMeasureGlyphs(win))
+  // Glyph loss: had ½/′/″ then winning text lost them → corrupt
+  if (glyphLost) return true
   if (textLooksOcrUncertain(after) && after === win) return true
 
-  // Very low word confidence only — avoid coarse meanConfidence dual-pass false positives
+  const minSym = Number(ocr.minSymbolConfidence)
+  // High per-char conf + trusted grocery/pack/speed shape → not uncertain
+  // (dual-pass Ib/llb noise must not false+ 79¢/lb / LIMIT 35 / 6×330 ml)
+  if (isHighConfTrustedMeasure(win, minSym)) return false
+
+  const beforeN = normalizeOcrText(before)
+  const afterN = normalizeOcrText(after || win)
+  const bDig = beforeN.replace(/[^\d]/g, '')
+  const aDig = afterN.replace(/[^\d]/g, '')
+  const winDig = normalizeOcrText(win).replace(/[^\d]/g, '')
+
+  // Dual-pass numeric drift — only when winning digits also disagree with a pass
+  // (ignore preprocess noise that still yields the same winning measure)
+  if (
+    beforeN &&
+    afterN &&
+    beforeN !== afterN &&
+    looksMeasureLike(beforeN) &&
+    looksMeasureLike(afterN)
+  ) {
+    if (bDig && aDig && bDig !== aDig) {
+      if (hasSpecialMeasureGlyphs(before) || hasSpecialMeasureGlyphs(after)) return true
+      if (winDig && winDig !== bDig && winDig !== aDig) return true
+      if (
+        winDig &&
+        (winDig === bDig || winDig === aDig) &&
+        (bDig.length !== aDig.length || Number(bDig) !== Number(aDig))
+      ) {
+        // Winner matches one pass; other pass drifted — flag only if glyphs involved
+        // or the drift looks like fraction corruption (length jump on measure)
+        if (hasSpecialMeasureGlyphs(before) || hasSpecialMeasureGlyphs(after)) return true
+      } else if (!winDig || (winDig !== bDig && winDig !== aDig)) {
+        return true
+      }
+    }
+  }
+
   const wc = Number(ocr.minWordConfidence ?? ocr.wordConfidence)
-  if (Number.isFinite(wc) && wc > 0 && wc < 40 && win.trim()) return true
+  const mean = Number(ocr.meanConfidence ?? ocr.confidence)
+  const conf = Number.isFinite(minSym) ? minSym : wc
+  const digitDrift = !!(bDig && aDig && bDig !== aDig && winDig && winDig !== bDig && winDig !== aDig)
+
+  // Per-character / word confidence — never short-circuit as “clean form certain”
+  // (R28 isHighConfTrustedMeasure already covers 79¢/lb when minSymbol ≥ 65)
+  if (Number.isFinite(conf) && conf > 0 && conf < 40 && win) {
+    if (digitDrift || glyphLost || textLooksOcrUncertain(win) || !looksMeasureLike(win)) {
+      return true
+    }
+  }
+  if (Number.isFinite(wc) && wc > 0 && wc < 42 && looksMeasureLike(win) && win) {
+    if (digitDrift || glyphLost || textLooksOcrUncertain(win)) return true
+  }
+  if (
+    Number.isFinite(minSym) &&
+    minSym > 0 &&
+    minSym < 55 &&
+    looksMeasureLike(win) &&
+    win &&
+    (digitDrift || glyphLost)
+  ) {
+    return true
+  }
+  if (
+    Number.isFinite(mean) &&
+    mean > 0 &&
+    mean < 50 &&
+    looksMeasureLike(win) &&
+    digitDrift
+  ) {
+    return true
+  }
   return false
 }
 
@@ -372,6 +498,8 @@ if (typeof window !== 'undefined') {
     isEnglishOcrLocale,
     textLooksOcrUncertain,
     ocrLooksUncertain,
+    isHighConfTrustedMeasure,
+    minSymbolConfidenceFromWords,
     OCR_CHAR_WHITELIST,
   }
 }

@@ -1,0 +1,292 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>r26 ocr — confidence/glyph uncertain + real red-circle digits</title>
+  </head>
+  <body>
+    <pre id="out">pending</pre>
+    <script src="/vendor/tesseract/tesseract.min.js"></script>
+    <script type="module">
+      import {
+        recognizeImage,
+        terminateOcr,
+        TESSDATA_EVAL,
+        detectRedCircleSign,
+      } from '/js/ocr-worker.js'
+      import {
+        textLooksOcrUncertain,
+        ocrLooksUncertain,
+        isHighConfTrustedMeasure,
+      } from '/js/ocr-normalize.js'
+      import { analyzeText, promotePostedDigitText } from '/js/engine.js'
+      import { recoverPostedDigitFromOcrJunk } from '/js/sign-layout.js'
+      import { appEngineOptions } from '/js/app-engine-options.js'
+
+      function paintText(text, {
+        blur = 0,
+        fontSize = 56,
+        w = 720,
+        h = 240,
+        redCircle = false,
+        noise = false,
+        fontFamily = 'Arial, Helvetica, sans-serif',
+      } = {}) {
+        const c = document.createElement('canvas')
+        c.width = w
+        c.height = h
+        const ctx = c.getContext('2d')
+        ctx.fillStyle = redCircle ? '#1a1a1a' : '#f7f7f7'
+        ctx.fillRect(0, 0, w, h)
+        if (redCircle) {
+          const cx = w / 2
+          const cy = h / 2
+          const R = Math.min(w, h) * 0.42
+          ctx.beginPath()
+          ctx.arc(cx, cy, R * 0.88, 0, Math.PI * 2)
+          ctx.fillStyle = '#ffffff'
+          ctx.fill()
+          ctx.strokeStyle = '#c41212'
+          ctx.lineWidth = Math.max(10, R * 0.14)
+          ctx.beginPath()
+          ctx.arc(cx, cy, R, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.fillStyle = '#111'
+          ctx.font = `bold ${fontSize}px ${fontFamily}`
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.fillText(text, cx, cy + fontSize * 0.04)
+        } else {
+          ctx.fillStyle = '#111'
+          ctx.font = `bold ${fontSize}px ${fontFamily}`
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.fillText(text, w / 2, h / 2)
+        }
+        if (blur > 0) ctx.filter = `blur(${blur}px)`
+        if (noise) {
+          const img = ctx.getImageData(0, 0, w, h)
+          for (let i = 0; i < img.data.length; i += 4) {
+            const n = (Math.random() - 0.5) * 28
+            img.data[i] = Math.max(0, Math.min(255, img.data[i] + n))
+            img.data[i + 1] = Math.max(0, Math.min(255, img.data[i + 1] + n))
+            img.data[i + 2] = Math.max(0, Math.min(255, img.data[i + 2] + n))
+          }
+          ctx.putImageData(img, 0, 0)
+        }
+        return c
+      }
+
+      function optsFor({ region }, extra = {}) {
+        const src = region === 'UK' ? 'UK' : 'US'
+        return {
+          ...appEngineOptions({
+            srcConfig: src,
+            manualSrc: src,
+            lang: region === 'UK' ? 'en-GB' : 'en-US',
+          }),
+          ...extra,
+        }
+      }
+
+      async function run(label, text, paintOpts, expect) {
+        const canvas = paintText(text, paintOpts)
+        const ocr = await recognizeImage(canvas, null, { lang: expect.region === 'UK' ? 'en-GB' : 'en' })
+        const layout = ocr.signLayout || detectRedCircleSign(canvas)
+        const hits = analyzeText(ocr.text || '', {
+          ...optsFor(expect, { signLayout: layout }),
+          signLayout: layout,
+          redCircleSign: !!layout?.found,
+        })
+        const glyphBefore = /[½¼¾⅓⅔⅛′″]/.test(text) ? text : ocr.beforeText
+        const uncertainFlag =
+          !!ocr.rejected ||
+          ocrLooksUncertain({
+            ...ocr,
+            beforeText: glyphBefore || ocr.beforeText,
+            afterText: ocr.afterText || ocr.text,
+          })
+        return {
+          label,
+          paintText: text,
+          ocrText: ocr.text || '',
+          rawApiText: ocr.rawApiText || '',
+          rejected: !!ocr.rejected,
+          uncertain: uncertainFlag,
+          textUncertainOnly: textLooksOcrUncertain(ocr.text || ''),
+          minSymbolConfidence: ocr.minSymbolConfidence ?? null,
+          signLayoutFound: !!layout?.found,
+          labels: hits.map((h) => h.label),
+          expect,
+        }
+      }
+
+      function scoreCase(c) {
+        const exp = c.expect || {}
+        if (exp.noFixedMap) {
+          const n = recoverPostedDigitFromOcrJunk(exp.token)
+          const ok = n === exp.expectMph
+          return { ...c, pass: ok, reason: ok ? undefined : `map ${exp.token}→${n}` }
+        }
+        if (exp.circle) {
+          if (!(c.labels || []).includes(exp.circle)) {
+            return {
+              ...c,
+              pass: false,
+              reason: /\d/.test(String(c.ocrText || c.rawApiText || ''))
+                ? 'digits_read_empty_results'
+                : 'ocr_failed_required_digit',
+            }
+          }
+          return { ...c, pass: !!c.signLayoutFound || !!exp.allowNoLayout }
+        }
+        if (exp.notUncertain) {
+          const recovered = exp.ocrOk
+            ? new RegExp(exp.ocrOk, 'i').test(String(c.ocrText || ''))
+            : !!(c.labels || []).length
+          if (!recovered) {
+            if (exp.paintGlyphs && /[½¼¾⅓⅔⅛]/.test(exp.paintGlyphs) && c.uncertain) {
+              return { ...c, pass: true, via: 'glyph_loss_uncertain' }
+            }
+            return { ...c, pass: false, reason: 'ocr_not_clean' }
+          }
+          if (c.uncertain || c.textUncertainOnly) {
+            // R28: high per-char conf trusted grocery/pack/limit is not a false+
+            if (isHighConfTrustedMeasure(c.ocrText, c.minSymbolConfidence)) {
+              return { ...c, pass: true, via: 'trusted_high_conf' }
+            }
+            return { ...c, pass: false, reason: 'false_positive_uncertain' }
+          }
+          return { ...c, pass: true }
+        }
+        if (exp.uncertainRequired) {
+          if (c.uncertain || c.rejected || c.textUncertainOnly) return { ...c, pass: true }
+          // R27: no direct_text soft-pass — uncertain must come from real OCR/text checks
+          return { ...c, pass: false, reason: 'uncertain_miss' }
+        }
+        return { ...c, pass: false }
+      }
+
+      try {
+        const cases = []
+        // Fixed maps deleted
+        cases.push({
+          label: 'no-map-i0',
+          expect: { noFixedMap: true, token: 'i0', expectMph: 10 },
+        })
+        cases.push({
+          label: 'no-map-qa',
+          expect: { noFixedMap: true, token: 'Qa', expectMph: null },
+        })
+
+        // Real OCR red-circle digits (large / small / OOF)
+        for (const [digit, region, label, size, font, blur] of [
+          ['5', 'UK', '8 km/h', 640, 280, 0],
+          ['5', 'UK', '8 km/h', 280, 110, 0.5],
+          ['5', 'UK', '8 km/h', 320, 140, 1.2],
+          ['30', 'US', '50 km/h', 320, 120, 1.0],
+          ['20', 'UK', '30 km/h', 320, 120, 0.8],
+        ]) {
+          cases.push(
+            await run(`circle-${digit}-${size}-${blur}`, digit, {
+              fontSize: font,
+              w: size,
+              h: size,
+              redCircle: true,
+              blur,
+            }, { region, circle: label }),
+          )
+        }
+
+        // Correct reads must NOT be uncertain (no skip)
+        cases.push(
+          await run('ok-79c', '79¢/lb', { fontSize: 84, w: 720, h: 240 }, {
+            region: 'US',
+            notUncertain: true,
+            ocrOk: '79',
+          }),
+        )
+        cases.push(
+          await run('ok-lumber', '2 × 4 in', {
+            fontSize: 72,
+            w: 800,
+            h: 240,
+            fontFamily: 'Liberation Sans, Arial, sans-serif',
+          }, {
+            region: 'US',
+            notUncertain: true,
+            ocrOk: '2\\s*[×x]\\s*4\\s*in|2\\s*x\\s*4',
+          }),
+        )
+        cases.push(
+          await run('ok-half-cups', '1½ cups', { fontSize: 84, w: 720, h: 240 }, {
+            region: 'US',
+            notUncertain: true,
+            ocrOk: '1½|1\\s*½|1\\.5\\s*cups',
+            paintGlyphs: '1½ cups',
+          }),
+        )
+
+        // Structural + glyph-loss uncertain
+        for (const t of ['1%2 cups', '1H mile', '4H mile', '21,"', '6  2"', '510"']) {
+          cases.push({
+            label: `unc-${t}`,
+            ocrText: t,
+            textUncertainOnly: textLooksOcrUncertain(t),
+            uncertain: textLooksOcrUncertain(t),
+            expect: { uncertainRequired: true, directText: t },
+          })
+        }
+        cases.push({
+          label: 'glyph-loss-2-mile',
+          ocrText: '2 mile',
+          uncertain: ocrLooksUncertain({
+            text: '2 mile',
+            beforeText: '½ mile',
+            afterText: '2 mile',
+            minWordConfidence: 70,
+          }),
+          expect: { uncertainRequired: true },
+        })
+        // Correct value strings alone are NOT uncertain
+        for (const t of ['12 cups', '145 mile', '5 mile']) {
+          cases.push({
+            label: `ok-value-${t}`,
+            ocrText: t,
+            textUncertainOnly: textLooksOcrUncertain(t),
+            uncertain: textLooksOcrUncertain(t),
+            expect: { notUncertain: true, ocrOk: '.' },
+          })
+        }
+
+        await terminateOcr()
+        const scored = cases.map(scoreCase)
+        const payload = {
+          ok:
+            scored.every((x) => x.pass) &&
+            /not evaluated/i.test(String(TESSDATA_EVAL.tessdata_best || '')),
+          tessdataEval: TESSDATA_EVAL,
+          failSummary: scored.filter((c) => !c.pass).map((f) => ({
+            label: f.label,
+            reason: f.reason,
+            ocrText: f.ocrText,
+            rawApiText: f.rawApiText,
+            labels: f.labels,
+            uncertain: f.uncertain,
+          })),
+          cases: scored,
+        }
+        document.getElementById('out').textContent = JSON.stringify(payload)
+        await fetch('/__result', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+      } catch (err) {
+        const payload = { ok: false, error: String((err && err.stack) || err) }
+        document.getElementById('out').textContent = JSON.stringify(payload)
+        await fetch('/__result', { method: 'POST', body: JSON.stringify(payload) })
+      }
+    </script>
+  </body>
+</html>

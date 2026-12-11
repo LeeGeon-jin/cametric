@@ -378,7 +378,7 @@ export function disambiguateCurrencySymbol(rawSymbol, options = {}) {
       options.sourceCurrency !== 'OFF'
     ) {
       const locked = String(options.sourceCurrency).toUpperCase()
-      // R23: locked source that uses bare `$` (incl. SGD/HKD/TWD)
+      // R24: locked source that uses bare `$`
       const dollarish = new Set([
         'USD',
         'CAD',
@@ -392,6 +392,23 @@ export function disambiguateCurrencySymbol(rawSymbol, options = {}) {
         'SGD',
         'HKD',
         'TWD',
+        'ARS',
+        'BBD',
+        'BND',
+        'BZD',
+        'CLP',
+        'COP',
+        'DOP',
+        'FJD',
+        'GYD',
+        'JMD',
+        'LRD',
+        'NAD',
+        'SBD',
+        'SRD',
+        'TTD',
+        'UYU',
+        'XCD',
       ])
       if (dollarish.has(locked)) return locked
     }

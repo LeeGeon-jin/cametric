@@ -48,16 +48,17 @@ export function detectRedCircleSign(canvas) {
       if (isRed) redCounts[bin]++
     }
   }
-  if (sampleTotal < 40) return null
+  // R24: allow small/degraded plates (fewer samples)
+  if (sampleTotal < 24) return null
 
   // Ring = mid-radius bins with high red ratio; interior darker/less red
   let best = { score: 0, bin: -1 }
-  for (let i = 4; i < bins - 2; i++) {
-    if (totCounts[i] < 8) continue
+  for (let i = 3; i < bins - 2; i++) {
+    if (totCounts[i] < 5) continue
     const ratio = redCounts[i] / totCounts[i]
     if (ratio > best.score) best = { score: ratio, bin: i }
   }
-  if (best.score < 0.22 || best.bin < 0) return null
+  if (best.score < 0.18 || best.bin < 0) return null
 
   // Interior (inner bins) should not be mostly red
   let innerRed = 0
@@ -67,10 +68,10 @@ export function detectRedCircleSign(canvas) {
     innerTot += totCounts[i]
   }
   const innerRatio = innerTot ? innerRed / innerTot : 1
-  if (innerRatio > 0.35) return null
+  if (innerRatio > 0.4) return null
 
   const redShare = redTotal / sampleTotal
-  if (redShare < 0.04) return null
+  if (redShare < 0.03) return null
 
   return {
     found: true,
@@ -78,6 +79,43 @@ export function detectRedCircleSign(canvas) {
     confidence: Math.min(1, best.score + redShare),
     digitHint: null,
   }
+}
+
+/** Typical UK/US plate digits (incl. R18 30/20/5). */
+const POSTED_LIMIT_MPH = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100]
+
+/**
+ * R26: recover posted mph from OCR digits + confusable glyph remap.
+ * No fixed junk maps (`i0`→30 / `qa`→5 invent wrong LIMIT when OCR of 10 reads `i0`).
+ */
+export function recoverPostedDigitFromOcrJunk(text) {
+  const raw = String(text || '').trim()
+  if (!raw) return null
+  if (/\b(?:limit|speed\s*limit|max(?:imum)?\s+speed|mph)\b/i.test(raw)) {
+    const m = raw.match(/\b(\d{1,3})\b/)
+    if (!m) return null
+    const n = Number(m[1])
+    return POSTED_LIMIT_MPH.includes(n) ? n : null
+  }
+  const stripped = raw.replace(/^[([{]\s*/, '').replace(/\s*[)\]}.,;:]*$/, '')
+  const exact = stripped.match(/^(\d{1,3})$/)
+  if (exact) {
+    const n = Number(exact[1])
+    return POSTED_LIMIT_MPH.includes(n) ? n : null
+  }
+  // Conservative confusable remap only (avoid Z→2 inventing 20 from blurry 30 / ZO)
+  const mapped = stripped
+    .replace(/[OoDd]/g, '0')
+    .replace(/[Il|!i]/g, '1')
+    .replace(/[Ss$]/g, '5')
+    .replace(/[Bb]/g, '8')
+    .replace(/[^0-9]/g, '')
+  if (/^\d{1,3}$/.test(mapped)) {
+    const n = Number(mapped)
+    // R26: `i0` remaps to 10 (real 10 misread), never invent 30 from the token
+    return POSTED_LIMIT_MPH.includes(n) ? n : null
+  }
+  return null
 }
 
 /**
@@ -91,17 +129,7 @@ export function applySignLayoutToOcrText(text, layout) {
   if (/\b(?:limit|speed\s*limit|max(?:imum)?\s+speed|mph)\b/i.test(raw)) {
     return { text: raw, applied: false }
   }
-  // Accept trailing OCR comma/period: `30,` / `20.` (R19/R23)
-  // R22/R23: OCR sometimes wraps lone circled digits as `(5)` / `[5]` / `{5}`
-  const m = raw
-    .replace(/^[([{]\s*/, '')
-    .replace(/\s*[)\]}.,]*$/, '')
-    .match(/^(\d{1,3})$/)
-  if (!m) return { text: raw, applied: false }
-  const n = Number(m[1])
-  // Typical UK/US plate digits (incl. R18 30/20/5)
-  if (![5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100].includes(n)) {
-    return { text: raw, applied: false }
-  }
+  const n = recoverPostedDigitFromOcrJunk(raw)
+  if (n == null) return { text: raw, applied: false }
   return { text: `LIMIT ${n}`, applied: true, mph: n }
 }

@@ -16,6 +16,7 @@ import {
 } from './currencies.js'
 import { currencyHitAllowed } from './currency-guards.js'
 import { normalizeOcrText, ocrSanityCheck } from './ocr-normalize.js'
+import { recoverPostedDigitFromOcrJunk } from './sign-layout.js'
 import {
   REGION_OCCASION_MATRIX,
   OCCASIONS,
@@ -1788,6 +1789,14 @@ export const DETECTION_RULES = [
     regex:
       /\b(\d+(?:\.\d+)?)\s*[×xX]\s*(\d+(?:\.\d+)?)\s*(?:inches|inch|ins?\.?|["\u201D\u2033])\b/gi,
   },
+  // Bare dimensional lumber stamp `2x4` / `2 × 4` (CA pack lumber class promotes here)
+  {
+    kind: 'unit',
+    unit: 'lumber_in',
+    multi: true,
+    lumber: true,
+    regex: /\b([23468])\s*[×xX]\s*([2468]|10|12)\b(?!\s*(?:mph|miles?|km))/gi,
+  },
   {
     kind: 'unit',
     unit: 'in',
@@ -3063,24 +3072,45 @@ export function bareSpeedLimitEligible(options = {}) {
   return !!(options?.signLayout?.found || options?.redCircleSign || options?.forcePostedDigit)
 }
 
-/** Promote bare / paren OCR digits to LIMIT N when red-circle layout is known. */
+/**
+ * Promote bare OCR digits to LIMIT N when red-circle layout is known.
+ * R27: never invent a confident LIMIT from incomplete single digits
+ * (OOF 30 → OCR `2` must not silently become LIMIT 20).
+ */
 export function promotePostedDigitText(text, options = {}) {
   const raw = String(text || '').trim()
   if (!bareSpeedLimitEligible(options)) return raw
   if (/\b(?:limit|speed\s*limit|max(?:imum)?\s+speed|mph)\b/i.test(raw)) return raw
-  const m = raw.replace(/^[([{]\s*/, '').replace(/\s*[)\]}.,]*$/, '').match(/^(\d{1,3})$/)
-  if (!m) return raw
-  const n = Number(m[1])
+  if (options?.incompletePostedDigit) return raw
+  const recovered = recoverPostedDigitFromOcrJunk(raw)
+  if (recovered == null) return raw
+  // Known-low confidence single-digit reads stay raw (incomplete / OOF partial)
+  const stripped = raw.replace(/^[([{]\s*/, '').replace(/\s*[)\]}.,;:]*$/, '')
   if (
-    ![5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100].includes(n)
+    String(recovered).length === 1 &&
+    /^\d$/.test(stripped) &&
+    options?.allowIncompleteSingleDigit !== true
   ) {
-    return raw
+    const conf = Number(options?.minSymbolConfidence ?? options?.minWordConfidence)
+    if (Number.isFinite(conf) && conf < 85) return raw
   }
-  return `LIMIT ${n}`
+  return `LIMIT ${recovered}`
+}
+
+/** Canonical conversion string — must equal UI OCR text (R27). */
+export function resolveConversionText(text, options = {}) {
+  let t = promotePostedDigitText(normalizeOcrText(text), options)
+  // CA lumber class: bare `2x4` / `2 × 4` → convertible lumber dims (shutter regression)
+  if (options.caSituation === 'lumber' || options.caLumber) {
+    t = String(t || '')
+      .replace(/\b(\d)\s*[x×X]\s*(\d)\s*(?:in(?:ch(?:es)?)?|["”″])?\b/g, (_, a, b) => `${a} × ${b} in`)
+      .replace(/\b(\d+)x(\d+)In\b/gi, (_, a, b) => `${a} × ${b} in`)
+  }
+  return t
 }
 
 export function analyzeText(text, options = {}) {
-  text = promotePostedDigitText(normalizeOcrText(text), options)
+  text = resolveConversionText(text, options)
   const base = detectUnits(text, { ...options, text })
   const packed = synthesizePackUnitPrices(base, text)
   const srcCfg = options.srcConfig || options.sourceCurrency || 'US'
@@ -3177,7 +3207,7 @@ export function analyzeText(text, options = {}) {
       const bareDollar = /(?<![A-Za-z])(?:\$|＄)/.test(raw) && !/[A-Za-z](?:\$|＄)/.test(raw)
       const barePound = /£/.test(raw) && !/\b(?:GBP|FKP|GIP|SHP)\b/i.test(raw)
       const bareYen = /[¥￥]/.test(raw)
-      // R23: locked sources that list bare `$` (incl. SGD/HKD/TWD)
+      // R24: every locked source that lists bare `$` / `£` / yen glyphs
       const dollarLocks = new Set([
         'USD',
         'CAD',
@@ -3191,8 +3221,25 @@ export function analyzeText(text, options = {}) {
         'SGD',
         'HKD',
         'TWD',
+        'ARS',
+        'BBD',
+        'BND',
+        'BZD',
+        'CLP',
+        'COP',
+        'DOP',
+        'FJD',
+        'GYD',
+        'JMD',
+        'LRD',
+        'NAD',
+        'SBD',
+        'SRD',
+        'TTD',
+        'UYU',
+        'XCD',
       ])
-      const poundLocks = new Set(['GBP', 'FKP', 'GIP', 'SHP'])
+      const poundLocks = new Set(['GBP', 'FKP', 'GIP', 'SHP', 'SSP'])
       const yenLocks = new Set(['JPY', 'CNY'])
       if (bareDollar && dollarLocks.has(lockedSrc)) {
         return { ...h, unit: lockedSrc, sourceHint: lockedSrc }

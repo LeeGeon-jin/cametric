@@ -7,7 +7,7 @@ workbox.core.clientsClaim()
 
 workbox.core.setCacheNameDetails({ prefix: 'cametric' })
 
-const REV = 'v2.2.0-f4c90353'
+const REV = 'v2.2.0-ce997809'
 
 // App shell + offline OCR model + local vendor libs
 workbox.precaching.precacheAndRoute([
@@ -65,6 +65,7 @@ workbox.precaching.precacheAndRoute([
   { url: './js/region-polygons-data.js', revision: REV },
   { url: './js/region-territories.js', revision: REV },
   { url: './js/sign-layout.js', revision: REV },
+  { url: './js/ca-imperial.js', revision: REV },
   { url: './js/storage.js', revision: REV },
   { url: './assets/icons/icon-192x192.png', revision: REV },
   { url: './assets/icons/icon-512x512.png', revision: REV },
@@ -91,14 +92,18 @@ workbox.precaching.precacheAndRoute([
 workbox.routing.registerRoute(
   ({ url }) =>
     url.pathname.includes('/assets/models/') ||
+    url.pathname.includes('/assets/ca-imperial/') ||
     url.pathname.endsWith('.traineddata') ||
     url.pathname.endsWith('.traineddata.gz') ||
+    url.pathname.endsWith('.onnx') ||
+    url.pathname.endsWith('.wasm') ||
+    url.pathname.endsWith('.wasm.gz') ||
     url.pathname.includes('/vendor/'),
   new workbox.strategies.CacheFirst({
     cacheName: 'cametric-models',
     plugins: [
       new workbox.expiration.ExpirationPlugin({
-        maxEntries: 32,
+        maxEntries: 48,
         maxAgeSeconds: 60 * 60 * 24 * 365,
       }),
     ],

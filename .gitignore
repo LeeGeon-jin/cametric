@@ -6,3 +6,8 @@ dist/
 .idea/
 .env
 .env.*
+
+# CA imperial training data (regenerate via ml/ca_imperial/*.py)
+ml/ca_imperial/data/
+*.pyc
+__pycache__/

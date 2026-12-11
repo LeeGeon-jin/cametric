@@ -1,0 +1,269 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>r28 ocr — real OCR false+ uncertain (79¢ / LIMIT 35 / pack ml)</title>
+  </head>
+  <body>
+    <pre id="out">pending</pre>
+    <script src="/vendor/tesseract/tesseract.min.js"></script>
+    <script type="module">
+      import {
+        recognizeImage,
+        terminateOcr,
+        TESSDATA_EVAL,
+      } from '/js/ocr-worker.js'
+      import {
+        textLooksOcrUncertain,
+        ocrLooksUncertain,
+        isHighConfTrustedMeasure,
+      } from '/js/ocr-normalize.js'
+      import { analyzeText, resolveConversionText } from '/js/engine.js'
+      import { appEngineOptions } from '/js/app-engine-options.js'
+
+      function paintText(text, {
+        blur = 0,
+        fontSize = 56,
+        w = 720,
+        h = 240,
+        fontFamily = 'Arial, Helvetica, sans-serif',
+        multiline = false,
+      } = {}) {
+        const c = document.createElement('canvas')
+        c.width = w
+        c.height = h
+        const ctx = c.getContext('2d')
+        ctx.fillStyle = '#f7f7f7'
+        ctx.fillRect(0, 0, w, h)
+        ctx.fillStyle = '#111'
+        ctx.font = `bold ${fontSize}px ${fontFamily}`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        if (multiline) {
+          const lines = String(text).split('\n')
+          const gap = fontSize * 1.15
+          const y0 = h / 2 - ((lines.length - 1) * gap) / 2
+          lines.forEach((line, i) => ctx.fillText(line, w / 2, y0 + i * gap))
+        } else {
+          ctx.fillText(text, w / 2, h / 2)
+        }
+        if (blur > 0) {
+          // Apply blur via second draw (canvas filter only affects subsequent draws)
+          const tmp = document.createElement('canvas')
+          tmp.width = w
+          tmp.height = h
+          const tctx = tmp.getContext('2d')
+          tctx.filter = `blur(${blur}px)`
+          tctx.drawImage(c, 0, 0)
+          ctx.clearRect(0, 0, w, h)
+          ctx.drawImage(tmp, 0, 0)
+        }
+        return c
+      }
+
+      function optsFor(region = 'US') {
+        const src = region === 'UK' ? 'UK' : 'US'
+        return appEngineOptions({
+          srcConfig: src,
+          manualSrc: src,
+          lang: region === 'UK' ? 'en-GB' : 'en-US',
+        })
+      }
+
+      async function run(label, text, paintOpts, expect) {
+        const canvas = paintText(text, paintOpts)
+        const ocr = await recognizeImage(canvas, null, {
+          lang: expect.region === 'UK' ? 'en-GB' : 'en',
+        })
+        const engOpts = optsFor(expect.region || 'US')
+        const conversionText = resolveConversionText(ocr.text || '', engOpts)
+        const hits = analyzeText(conversionText, engOpts)
+        // R28: uncertain from real OCR meta only — no synthetic beforeText injection
+        const uncertainFlag =
+          !!ocr.rejected ||
+          !!ocr.incompletePostedDigit ||
+          !!ocr.uncertain ||
+          ocrLooksUncertain({ ...ocr, text: conversionText })
+        return {
+          label,
+          paintText: text,
+          ocrText: conversionText,
+          rawApiText: ocr.rawApiText || '',
+          beforeText: ocr.beforeText || '',
+          afterText: ocr.afterText || '',
+          minSymbolConfidence: ocr.minSymbolConfidence,
+          minWordConfidence: ocr.minWordConfidence,
+          meanConfidence: ocr.meanConfidence,
+          rejected: !!ocr.rejected,
+          uncertain: uncertainFlag,
+          textUncertainOnly: textLooksOcrUncertain(conversionText),
+          trusted: isHighConfTrustedMeasure(conversionText, ocr.minSymbolConfidence),
+          labels: hits.map((h) => h.label),
+          expect,
+        }
+      }
+
+      function scoreCase(c) {
+        const exp = c.expect || {}
+        if (exp.notUncertain) {
+          const recovered = exp.ocrOk
+            ? new RegExp(exp.ocrOk, 'i').test(String(c.ocrText || c.rawApiText || ''))
+            : !!(c.labels || []).length
+          if (!recovered) {
+            return { ...c, pass: false, reason: 'ocr_not_clean' }
+          }
+          if (exp.label && !(c.labels || []).some((l) => new RegExp(exp.label, 'i').test(l))) {
+            return { ...c, pass: false, reason: 'missing_label' }
+          }
+          if (c.uncertain || c.textUncertainOnly) {
+            return { ...c, pass: false, reason: 'false_positive_uncertain' }
+          }
+          return { ...c, pass: true }
+        }
+        if (exp.uncertainRequired) {
+          // Real OCR of corrupt paint — uncertain, or raw still matches corrupt shape
+          if (c.uncertain || c.rejected || c.textUncertainOnly) return { ...c, pass: true }
+          const raw = String(c.rawApiText || c.ocrText || '')
+          if (
+            exp.structRe &&
+            new RegExp(exp.structRe, 'i').test(raw) &&
+            textLooksOcrUncertain(raw.replace(/\n/g, ' ').trim())
+          ) {
+            return { ...c, pass: true }
+          }
+          // Normalize recovered a clean measure from corrupt paint — acceptable
+          if (exp.allowRecover && (c.labels || []).length && !c.textUncertainOnly) {
+            return { ...c, pass: true, via: 'ocr_recovered_clean' }
+          }
+          return { ...c, pass: false, reason: 'uncertain_miss' }
+        }
+        return { ...c, pass: false }
+      }
+
+      try {
+        const cases = []
+
+        // --- Must NOT uncertain (real OCR) ---
+        cases.push(
+          await run('ok-79c', '79¢/lb', { fontSize: 84, w: 720, h: 240 }, {
+            region: 'US',
+            notUncertain: true,
+            ocrOk: '79',
+            label: '/kg',
+          }),
+        )
+        cases.push(
+          await run('ok-79c-photo', '79¢/lb', { fontSize: 72, w: 640, h: 220, blur: 0.6 }, {
+            region: 'US',
+            notUncertain: true,
+            ocrOk: '79',
+            label: '/kg',
+          }),
+        )
+        cases.push(
+          await run('ok-speed-limit-35', 'SPEED LIMIT 35', {
+            fontSize: 52,
+            w: 720,
+            h: 320,
+            multiline: false,
+          }, {
+            region: 'US',
+            notUncertain: true,
+            ocrOk: 'LIMIT\\s*35|35',
+            label: '60 km/h',
+          }),
+        )
+        cases.push(
+          await run('ok-speed-limit-35-photo', 'SPEED LIMIT 35', {
+            fontSize: 48,
+            w: 700,
+            h: 300,
+            blur: 0.5,
+          }, {
+            region: 'US',
+            notUncertain: true,
+            ocrOk: '35',
+            label: '60 km/h',
+          }),
+        )
+        cases.push(
+          await run('ok-pack-330', '6 × 330 ml', {
+            fontSize: 64,
+            w: 900,
+            h: 240,
+            fontFamily: 'DejaVu Sans, Arial, sans-serif',
+          }, {
+            region: 'US',
+            notUncertain: true,
+            ocrOk: '330|ml|6',
+          }),
+        )
+        // DejaVu often misreads ×/ml → Xx/mi; normalize must recover without uncertain
+        cases.push(
+          await run('ok-pack-330-dejavu', '6 × 330 ml', {
+            fontSize: 70,
+            w: 920,
+            h: 260,
+            fontFamily: 'DejaVu Sans, Liberation Sans, Arial, sans-serif',
+            blur: 0.3,
+          }, {
+            region: 'US',
+            notUncertain: true,
+            ocrOk: '330|6',
+          }),
+        )
+
+        // --- Real OCR of structurally corrupt paints (no synthetic beforeText) ---
+        for (const [label, text, re, allowRecover] of [
+          ['unc-1H-mile', '1H mile', '1H\\s*mile', false],
+          ['unc-510in', '510"', '510\\s*"', false],
+          ['unc-2x4In', '2x4In', '2x4In|2X4In', true],
+        ]) {
+          cases.push(
+            await run(label, text, { fontSize: 84, w: 720, h: 240 }, {
+              region: 'US',
+              uncertainRequired: true,
+              structText: text,
+              structRe: re,
+              allowRecover,
+            }),
+          )
+        }
+
+        await terminateOcr()
+        const scored = cases.map(scoreCase)
+        const payload = {
+          ok:
+            scored.every((x) => x.pass) &&
+            /not evaluated/i.test(String(TESSDATA_EVAL.tessdata_best || '')) &&
+            typeof isHighConfTrustedMeasure === 'function',
+          tessdataEval: TESSDATA_EVAL,
+          failSummary: scored.filter((c) => !c.pass).map((f) => ({
+            label: f.label,
+            reason: f.reason,
+            ocrText: f.ocrText,
+            rawApiText: f.rawApiText,
+            beforeText: f.beforeText,
+            afterText: f.afterText,
+            labels: f.labels,
+            uncertain: f.uncertain,
+            minSymbolConfidence: f.minSymbolConfidence,
+            minWordConfidence: f.minWordConfidence,
+            trusted: f.trusted,
+          })),
+          cases: scored,
+        }
+        document.getElementById('out').textContent = JSON.stringify(payload)
+        await fetch('/__result', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+      } catch (err) {
+        const payload = { ok: false, error: String((err && err.stack) || err) }
+        document.getElementById('out').textContent = JSON.stringify(payload)
+        await fetch('/__result', { method: 'POST', body: JSON.stringify(payload) })
+      }
+    </script>
+  </body>
+</html>

@@ -133,12 +133,13 @@ describe('round21', { concurrency: false }, () => {
     }
   })
 
-  test('r21-3: Liberation uncertain; correct fractions/24" not text-uncertain (R22)', () => {
-    // R22: correct ½ glyphs / two-digit inches are NOT uncertain by text alone
+  test('r21-3: R26 structural uncertain; correct fractions certain', () => {
     assert.equal(textLooksOcrUncertain('1½ cups'), false)
     assert.equal(textLooksOcrUncertain('½ mile'), false)
     assert.equal(textLooksOcrUncertain('24"'), false)
+    assert.equal(textLooksOcrUncertain('12 cups'), false)
     assert.equal(textLooksOcrUncertain('2x4In'), true)
+    assert.equal(textLooksOcrUncertain('1H mile'), true)
     assert.equal(textLooksOcrUncertain('2 × 4 in'), false)
     assert.equal(textLooksOcrUncertain("6' 2\""), false)
     assert.match(TESSDATA_EVAL.tessdata_best, /not evaluated/i)

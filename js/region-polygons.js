@@ -1,7 +1,8 @@
 /**
- * R23: offline point-in-polygon for US / CA / UK (+ IE/MX as OTHER).
- * NE 10m admin-0 packed milli-degree delta rings + OSM Blaine US patch.
- * No 49°/Detroit/Niagara rect heuristics. Overseas territories: region-territories.js.
+ * R25: offline point-in-polygon for US / CA / UK (+ IE/MX as OTHER).
+ * NE 10m admin-0 packed milli-degree rings + IBC 49°N knife
+ * (Point Roberts → Lake of the Woods; NW Angle restored; outside corridor = NE).
+ * No city patches. Overseas territories: region-territories.js.
  */
 import { PACKED_REGION_POLYS } from './region-polygons-data.js'
 import { matchTerritory } from './region-territories.js'
@@ -79,9 +80,17 @@ function distToPolys(lat, lng, polys) {
 const COASTAL_SNAP_DEG = 0.015
 const COASTAL_MARGIN_DEG = 0.0003
 
+/** IBC 49°N mainland corridor (Point Roberts → Lake of the Woods). Pack already knifed; snap follows parallel. */
+const IBC_LON_W = -123.25
+const IBC_LON_E = -95.153
+
+function inIbcCorridor(la, lo) {
+  return lo >= IBC_LON_W && lo <= IBC_LON_E && la >= 48.7 && la <= 49.3
+}
+
 /**
- * Classify lat/lng → US | CA | UK | OTHER using NE 10m polygons only.
- * No 49°N / Detroit River / Niagara rectangle heuristics.
+ * Classify lat/lng → US | CA | UK | OTHER using NE 10m polygons + IBC 49°N pack knife.
+ * No per-city Blaine patches.
  */
 export function regionFromPolygons(lat, lng) {
   const la = Number(lat)
@@ -105,7 +114,8 @@ export function regionFromPolygons(lat, lng) {
   if (us && !ca && !mx) return 'US'
   if (ca && !us) return 'CA'
   if (us && ca) {
-    // Rare simplify overlap — closer boundary wins (not a lat=49 rect)
+    // IBC corridor: legal parallel beats simplify overlap
+    if (inIbcCorridor(la, lo)) return la < 49 ? 'US' : 'CA'
     const du = distToPolys(la, lo, POLYS.US)
     const dc = distToPolys(la, lo, POLYS.CA)
     return du <= dc ? 'US' : 'CA'
@@ -119,6 +129,21 @@ export function regionFromPolygons(lat, lng) {
     UK: distToPolys(la, lo, POLYS.UK),
     IE: distToPolys(la, lo, POLYS.IE),
     MX: distToPolys(la, lo, POLYS.MX),
+  }
+  // IBC corridor water: legal parallel (NE coasts hug the wrong bank)
+  if (
+    inIbcCorridor(la, lo) &&
+    la < 49 &&
+    Math.min(dists.US, dists.CA) <= COASTAL_SNAP_DEG
+  ) {
+    return 'US'
+  }
+  if (
+    inIbcCorridor(la, lo) &&
+    la >= 49 &&
+    Math.min(dists.US, dists.CA) <= COASTAL_SNAP_DEG
+  ) {
+    return 'CA'
   }
   const ordered = Object.entries(dists).sort((a, b) => a[1] - b[1])
   const [bestK, bestD] = ordered[0]

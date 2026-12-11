@@ -7,7 +7,12 @@ export const DEFAULT_TEST_LOCATION = {
   skipIp: true,
 }
 
-/** Inject mock location + stub getUserMedia before page scripts run. */
+/**
+ * Inject mock location before page scripts run.
+ * By default stubs getUserMedia with a blank canvas captureStream (legacy shutter tests).
+ * R27+: pass `useBrowserFakeVideo: true` so Chromium `--use-file-for-fake-video-capture`
+ * can supply the camera — do NOT rewrite video.srcObject / #focalBox.
+ */
 export async function installTestLocation(page, hooks = DEFAULT_TEST_LOCATION) {
   await page.addInitScript((h) => {
     window.__cametricRegionHooks = {
@@ -20,6 +25,8 @@ export async function installTestLocation(page, hooks = DEFAULT_TEST_LOCATION) {
       gpsResult: h.gpsResult,
       ipResult: h.ipResult,
     }
+    // Browser-level fake camera (Chromium --use-file-for-fake-video-capture)
+    if (h.useBrowserFakeVideo) return
     navigator.mediaDevices = {
       getUserMedia: async () => {
         const c = document.createElement('canvas')

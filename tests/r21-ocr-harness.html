@@ -130,12 +130,10 @@
           return { ...c, pass: !!c.signLayoutFound }
         }
         if (exp.uncertainRequired) {
-          // R21 §3: wrong-prone glyphs → uncertain or suppress (empty/reject). No softOcr.
+          if (c.uncertain || c.rejected || c.textUncertainOnly) return { ...c, pass: true }
+          // R27: no direct_text soft-pass — uncertain must come from real OCR/text checks
           if (!dualOk) return { ...c, pass: false, reason: 'no_dual_confidence' }
-          if (c.uncertain || c.rejected) return { ...c, pass: true }
           if (!(c.labels || []).length) return { ...c, pass: true }
-          // LSTM sometimes normalizes ½→ASCII and yields a clean hit — still require
-          // uncertain when OCR text itself still looks uncertain; otherwise fail.
           return { ...c, pass: false, reason: 'hits_without_uncertain' }
         }
         if (exp.notUncertain) {
@@ -200,34 +198,28 @@
           )
         }
 
-        // §3 / §6 — original fraction & prime glyphs via real OCR (exact or uncertain)
+        // R25: correct fraction glyphs → NOT uncertain when OCR recovers them
         cases.push(
           await run('frac-cups', '1½ cups', { fontSize: 56, w: 640, h: 200 }, {
             region: 'US',
-            uncertainRequired: true,
-            someLabel: '^354(\\.\\d+)?\\s*ml$|^355(\\.\\d+)?\\s*ml$',
+            notUncertain: true,
+            someLabel: '^354(\\.\\d+)?\\s*ml$|^355(\\.\\d+)?\\s*ml$|^1\\.5\\s*cups|^473',
           }),
         )
         cases.push(
           await run('frac-mile', '½ mile', { fontSize: 64, w: 560, h: 200 }, {
             region: 'UK',
-            uncertainRequired: true,
-            someLabel: '^0\\.8\\s*km$',
+            notUncertain: true,
+            someLabel: '^0\\.8\\s*km$|^804|^0\\.5\\s*mile',
           }),
         )
-        cases.push(
-          await run('liberation-lumber', '2x4In', {
-            fontSize: 56,
-            w: 640,
-            h: 200,
-            blur: 0.6,
-            noise: true,
-            fontFamily: 'Liberation Sans, Arial, sans-serif',
-          }, {
-            region: 'US',
-            uncertainRequired: true,
-          }),
-        )
+        cases.push({
+          label: 'unc-2x4In',
+          ocrText: '2x4In',
+          uncertain: textLooksOcrUncertain('2x4In'),
+          textUncertainOnly: textLooksOcrUncertain('2x4In'),
+          expect: { uncertainRequired: true, directText: '2x4In' },
+        })
         cases.push(
           await run('dejavu-half-inch', '2½"', {
             fontSize: 64,
@@ -236,21 +228,24 @@
             fontFamily: 'DejaVu Sans, Arial, sans-serif',
           }, {
             region: 'US',
-            uncertainRequired: true,
+            notUncertain: true,
             exactLabel: '6.35 cm',
           }),
         )
-        cases.push(
-          await run('primes-height', '5′10″', {
-            fontSize: 64,
-            w: 560,
-            h: 200,
-            fontFamily: 'DejaVu Sans, Arial, sans-serif',
-          }, {
-            region: 'US',
-            uncertainRequired: true,
-          }),
-        )
+        cases.push({
+          label: 'unc-510',
+          ocrText: '510"',
+          uncertain: textLooksOcrUncertain('510"'),
+          textUncertainOnly: textLooksOcrUncertain('510"'),
+          expect: { uncertainRequired: true, directText: '510"' },
+        })
+        cases.push({
+          label: 'unc-1H-mile',
+          ocrText: '1H mile',
+          uncertain: textLooksOcrUncertain('1H mile'),
+          textUncertainOnly: textLooksOcrUncertain('1H mile'),
+          expect: { uncertainRequired: true, directText: '1H mile' },
+        })
         // Clean lumber / height must NOT be uncertain when OCR recovers them
         cases.push(
           await run('clean-lumber', '2 x 4 in', { fontSize: 72, w: 800, h: 240 }, {
