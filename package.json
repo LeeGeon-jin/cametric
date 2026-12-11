@@ -5,7 +5,6 @@
   "type": "module",
   "description": "CAMetric — camera OCR PWA for imperial→metric and price/kg conversion",
   "scripts": {
-    "postinstall": "node scripts/ensure-playwright.mjs",
     "test": "node scripts/ensure-playwright.mjs && node --test --test-concurrency=1 --test-timeout=300000 tests/**/*.test.mjs",
     "build:css": "node ./node_modules/tailwindcss/lib/cli.js -i ./css/tailwind-input.css -o ./css/tailwind.css --minify",
     "build": "node scripts/static-build.mjs",

@@ -26,6 +26,7 @@ describe('prepublish-seven', () => {
     assert.equal(pkg.devDependencies?.playwright, '1.49.1')
     assert.equal(pkg.devDependencies?.tailwindcss, '3.4.17')
     assert.equal(pkg.dependencies?.tailwindcss, undefined)
+    assert.equal(pkg.scripts.postinstall, undefined)
     assert.match(pkg.scripts['build:css'], /node_modules\/tailwindcss/)
     assert.ok(!pkg.scripts['build:css'].includes('npx'))
     const staticBuild = fs.readFileSync(path.join(root, 'scripts/static-build.mjs'), 'utf8')
@@ -37,6 +38,10 @@ describe('prepublish-seven', () => {
     const ensure = fs.readFileSync(path.join(root, 'scripts/ensure-playwright.mjs'), 'utf8')
     assert.ok(ensure.includes('PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD'))
     assert.ok(ensure.includes('playwright not installed'))
+    const vercel = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'))
+    assert.match(vercel.installCommand, /omit=dev/)
+    assert.match(vercel.installCommand, /ignore-scripts/)
+    assert.match(vercel.installCommand, /PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1/)
   })
 
   test('2: price per sq ft → per m² (formats + FX OFF/ON)', () => {

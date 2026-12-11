@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
  * Ensure the `playwright` package + Chromium are available for OCR harness tests.
- * Safe to run from `npm test` / `postinstall`. No-op when already ready.
+ * Invoked from `npm test` only (no package.json postinstall — publish hosts that
+ * run a full `npm install` must not download Chromium and hit the 10-minute cap).
  *
  * Skips entirely when:
  * - PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 (publish / production installs)
  * - playwright is not installed (production deps omit devDependencies)
  *
- * Does not call `npm install` (avoids postinstall recursion).
+ * Does not call `npm install` (avoids lifecycle recursion).
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
