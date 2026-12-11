@@ -1,12 +1,13 @@
 {
-  "version": "2",
-  "holdout_accuracy": 0.1641025641025641,
-  "holdout_binary_accuracy": 0.7512820512820513,
-  "holdout_neg_accuracy": 0.38686131386861317,
-  "holdout_n": 390,
-  "train_n": 1694,
-  "val_n": 364,
-  "val_score": 0.5915611562350693,
+  "version": "5",
+  "holdout_accuracy": 0.18427230046948356,
+  "holdout_binary_accuracy": 0.7417840375586855,
+  "holdout_neg_accuracy": 0.4319526627218935,
+  "holdout_imperial_recall": 0.8184480234260615,
+  "holdout_n": 852,
+  "train_n": 3671,
+  "val_n": 790,
+  "val_score": 0.5966315531905226,
   "img_size": 96,
   "onnx": "assets/ca-imperial/ca_imperial_clf.onnx",
   "onnx_bytes": 324325,
@@ -30,238 +31,238 @@
   "test_report": {
     "per_class": {
       "price_lb": {
-        "n": 25,
-        "acc": 0.0
+        "n": 58,
+        "acc": 0.06896551724137931
       },
       "recipe": {
-        "n": 17,
-        "acc": 0.0
+        "n": 53,
+        "acc": 0.03773584905660377
       },
       "lumber": {
-        "n": 22,
+        "n": 56,
         "acc": 0.0
       },
       "package_net": {
-        "n": 12,
-        "acc": 0.0
+        "n": 46,
+        "acc": 0.5
       },
       "nutrition": {
-        "n": 19,
-        "acc": 0.0
+        "n": 55,
+        "acc": 0.09090909090909091
       },
       "oven_f": {
-        "n": 19,
-        "acc": 0.0
+        "n": 51,
+        "acc": 0.1568627450980392
       },
       "real_estate": {
-        "n": 29,
-        "acc": 0.0
+        "n": 61,
+        "acc": 0.6721311475409836
       },
       "clearance": {
-        "n": 19,
-        "acc": 0.0
+        "n": 58,
+        "acc": 0.017241379310344827
       },
       "scale": {
-        "n": 19,
+        "n": 53,
         "acc": 0.0
       },
       "psi": {
-        "n": 13,
-        "acc": 0.6923076923076923
+        "n": 44,
+        "acc": 0.0
       },
       "height": {
-        "n": 31,
-        "acc": 0.06451612903225806
+        "n": 62,
+        "acc": 0.0
       },
       "misc_imperial": {
-        "n": 28,
+        "n": 86,
         "acc": 0.0
       },
       "metric_other": {
-        "n": 137,
-        "acc": 0.38686131386861317
+        "n": 169,
+        "acc": 0.4319526627218935
       }
     },
-    "imperial_recall": 0.9486166007905138,
-    "metric_other_acc": 0.38686131386861317,
-    "n": 390
+    "imperial_recall": 0.8184480234260615,
+    "metric_other_acc": 0.4319526627218935,
+    "n": 852
   },
-  "real_photo_n": 148,
-  "real_photo_accuracy": 0.19594594594594594,
-  "real_photo_binary_accuracy": 0.8716216216216216,
-  "real_photo_clean_n": 120,
-  "real_photo_clean_accuracy": 0.24166666666666667,
+  "real_photo_n": 3013,
+  "real_photo_accuracy": 0.16528377032857616,
+  "real_photo_binary_accuracy": 0.7650182542316628,
+  "real_photo_clean_n": 2947,
+  "real_photo_clean_accuracy": 0.168985408890397,
   "real_photo_report": {
     "per_class": {
       "price_lb": {
-        "n": 9,
-        "acc": 0.0
+        "n": 231,
+        "acc": 0.13852813852813853
       },
       "recipe": {
-        "n": 8,
-        "acc": 0.0
+        "n": 231,
+        "acc": 0.03896103896103896
       },
       "lumber": {
-        "n": 6,
+        "n": 231,
         "acc": 0.0
       },
       "package_net": {
-        "n": 4,
-        "acc": 0.0
+        "n": 231,
+        "acc": 0.670995670995671
       },
       "nutrition": {
-        "n": 3,
-        "acc": 0.0
+        "n": 231,
+        "acc": 0.08225108225108226
       },
       "oven_f": {
-        "n": 9,
-        "acc": 0.0
+        "n": 231,
+        "acc": 0.047619047619047616
       },
       "real_estate": {
-        "n": 13,
-        "acc": 0.0
+        "n": 231,
+        "acc": 0.42424242424242425
       },
       "clearance": {
-        "n": 15,
-        "acc": 0.2
+        "n": 241,
+        "acc": 0.004149377593360996
       },
       "scale": {
-        "n": 13,
+        "n": 231,
         "acc": 0.0
       },
       "psi": {
-        "n": 18,
-        "acc": 0.2222222222222222
+        "n": 231,
+        "acc": 0.0
       },
       "height": {
-        "n": 18,
-        "acc": 0.5555555555555556
+        "n": 231,
+        "acc": 0.0
       },
       "misc_imperial": {
-        "n": 16,
-        "acc": 0.0625
+        "n": 231,
+        "acc": 0.0
       },
       "metric_other": {
-        "n": 16,
-        "acc": 0.6875
+        "n": 231,
+        "acc": 0.7489177489177489
       }
     },
-    "imperial_recall": 0.8939393939393939,
-    "metric_other_acc": 0.6875,
-    "n": 148
+    "imperial_recall": 0.7663551401869159,
+    "metric_other_acc": 0.7489177489177489,
+    "n": 3013
   },
   "real_photo_clean_report": {
     "per_class": {
       "price_lb": {
-        "n": 7,
-        "acc": 0.0
+        "n": 229,
+        "acc": 0.13973799126637554
       },
       "recipe": {
-        "n": 4,
-        "acc": 0.0
+        "n": 226,
+        "acc": 0.03982300884955752
       },
       "lumber": {
-        "n": 1,
+        "n": 226,
         "acc": 0.0
       },
       "package_net": {
-        "n": 4,
-        "acc": 0.0
+        "n": 230,
+        "acc": 0.6739130434782609
       },
       "nutrition": {
-        "n": 3,
-        "acc": 0.0
+        "n": 231,
+        "acc": 0.08225108225108226
       },
       "oven_f": {
-        "n": 6,
-        "acc": 0.0
+        "n": 228,
+        "acc": 0.04824561403508772
       },
       "real_estate": {
-        "n": 9,
-        "acc": 0.0
+        "n": 227,
+        "acc": 0.43171806167400884
       },
       "clearance": {
-        "n": 9,
-        "acc": 0.3333333333333333
+        "n": 230,
+        "acc": 0.004347826086956522
       },
       "scale": {
-        "n": 13,
+        "n": 231,
         "acc": 0.0
       },
       "psi": {
-        "n": 16,
-        "acc": 0.25
+        "n": 229,
+        "acc": 0.0
       },
       "height": {
-        "n": 16,
-        "acc": 0.625
+        "n": 229,
+        "acc": 0.0
       },
       "misc_imperial": {
-        "n": 16,
-        "acc": 0.0625
+        "n": 200,
+        "acc": 0.0
       },
       "metric_other": {
-        "n": 16,
-        "acc": 0.6875
+        "n": 231,
+        "acc": 0.7489177489177489
       }
     },
-    "imperial_recall": 0.9326923076923077,
-    "metric_other_acc": 0.6875,
-    "n": 120
+    "imperial_recall": 0.7654639175257731,
+    "metric_other_acc": 0.7489177489177489,
+    "n": 2947
   },
   "by_class_holdout": {
     "price_lb": {
-      "n": 25,
-      "acc": 0.0
+      "n": 58,
+      "acc": 0.06896551724137931
     },
     "recipe": {
-      "n": 17,
-      "acc": 0.0
+      "n": 53,
+      "acc": 0.03773584905660377
     },
     "lumber": {
-      "n": 22,
+      "n": 56,
       "acc": 0.0
     },
     "package_net": {
-      "n": 12,
-      "acc": 0.0
+      "n": 46,
+      "acc": 0.5
     },
     "nutrition": {
-      "n": 19,
-      "acc": 0.0
+      "n": 55,
+      "acc": 0.09090909090909091
     },
     "oven_f": {
-      "n": 19,
-      "acc": 0.0
+      "n": 51,
+      "acc": 0.1568627450980392
     },
     "real_estate": {
-      "n": 29,
-      "acc": 0.0
+      "n": 61,
+      "acc": 0.6721311475409836
     },
     "clearance": {
-      "n": 19,
-      "acc": 0.0
+      "n": 58,
+      "acc": 0.017241379310344827
     },
     "scale": {
-      "n": 19,
+      "n": 53,
       "acc": 0.0
     },
     "psi": {
-      "n": 13,
-      "acc": 0.6923076923076923
+      "n": 44,
+      "acc": 0.0
     },
     "height": {
-      "n": 31,
-      "acc": 0.06451612903225806
+      "n": 62,
+      "acc": 0.0
     },
     "misc_imperial": {
-      "n": 28,
+      "n": 86,
       "acc": 0.0
     },
     "metric_other": {
-      "n": 137,
-      "acc": 0.38686131386861317
+      "n": 169,
+      "acc": 0.4319526627218935
     }
   },
-  "notes": "Honest metrics. Staged binary then situation. stretch-resize train\u2261infer. Hard white-card metric negs included."
+  "notes": "Honest metrics. Staged binary then situation classifier only. Real-photo floor \u22653000 across C1\u2013C12+NEG (synth extra, excluded from floor). Digit/units reading stays on the measure/digit head (US/CA/UK); CA pack does not absorb digit OCR. stretch-resize train\u2261infer. Hard white-card metric negs included. JS gates on imperialMass=1-P(metric_other) to avoid 13-way collapse."
 }

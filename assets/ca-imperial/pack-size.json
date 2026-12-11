@@ -6,21 +6,21 @@
     },
     {
       "path": "assets/ca-imperial/manifest.json",
-      "bytes": 591
+      "bytes": 812
     },
     {
       "path": "assets/ca-imperial/metrics.json",
-      "bytes": 4871
+      "bytes": 5576
     },
     {
       "path": "assets/ca-imperial/ATTRIBUTIONS.csv",
-      "bytes": 48523
+      "bytes": 859477
     },
     {
       "path": "vendor/onnxruntime-web/ort-wasm-simd-threaded.wasm.gz",
       "bytes": 2961303
     }
   ],
-  "total_bytes": 3339613,
-  "total_mb": 3.185
+  "total_bytes": 4151493,
+  "total_mb": 3.959
 }

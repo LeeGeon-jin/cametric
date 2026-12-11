@@ -170,17 +170,31 @@ export async function scoreImperialCrop(canvas) {
   const result = await session.run(feeds)
   const raw = result[session.outputNames[0]].data
   const probs = softmax(raw)
-  let bestI = 0
-  for (let i = 1; i < probs.length; i++) if (probs[i] > probs[bestI]) bestI = i
+  const metricIdx = classes.indexOf('metric_other')
+  const metricP = metricIdx >= 0 ? probs[metricIdx] : 0
+  // Situation pack only: gate on P(not metric_other). Do not require a single
+  // situation class to beat threshold (13-way softmax was collapsing to metric).
+  const imperialMass = 1 - metricP
+  const imperialRelevant = imperialMass >= threshold
+  // Situation among imperial classes when gated on; else metric_other
+  let bestI = metricIdx >= 0 ? metricIdx : 0
+  if (imperialRelevant) {
+    bestI = 0
+    for (let i = 0; i < probs.length; i++) {
+      if (i === metricIdx) continue
+      if (probs[i] > probs[bestI] || bestI === metricIdx) bestI = i
+    }
+  }
   const topClass = classes[bestI] || 'metric_other'
-  const score = probs[bestI]
-  const imperialRelevant = isImperialClass(topClass) && score >= threshold
+  const score = imperialRelevant ? imperialMass : metricP
   const hints = ocrHintsForClass(imperialRelevant ? topClass : 'metric_other')
   return {
     score,
     topClass,
     imperialRelevant,
     threshold,
+    metricP,
+    imperialMass,
     probs: Object.fromEntries(classes.map((c, i) => [c, probs[i]])),
     ocrHints: hints,
     ms: Math.round(performance.now() - t0),

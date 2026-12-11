@@ -41,19 +41,40 @@ export function isImperialClass(name) {
   return name && name !== 'metric_other'
 }
 
-/** OCR parameter hints driven by predicted class. */
+/**
+ * Shared Tesseract charset for any imperial situation.
+ * 13-way situation at 96px is noisy — do not let a wrong topClass strip
+ * digits/$/lb that digit-pack / Tesseract still need to read.
+ * (Digit OCR itself remains outside this CA pack.)
+ */
+const IMPERIAL_CORE_WHITELIST =
+  "0123456789.$,¢c/lbkg ozftin'\"×xX-½¼¾⅓⅔⅛°F() "
+
+function withCore(extra) {
+  // Dedupe while preserving order (Tesseract whitelist is a charset).
+  const seen = new Set()
+  let out = ''
+  for (const ch of IMPERIAL_CORE_WHITELIST + (extra || '')) {
+    if (seen.has(ch)) continue
+    seen.add(ch)
+    out += ch
+  }
+  return out
+}
+
+/** OCR parameter hints driven by predicted class (situation routing only). */
 export function ocrHintsForClass(className) {
   switch (className) {
     case 'price_lb':
       return {
-        whitelist: "0123456789.$,¢c/lbkg PrixCAD ",
+        whitelist: withCore('PrixCAD '),
         psm: '6',
         skipRedCircle: true,
         family: 'price',
       }
     case 'recipe':
       return {
-        whitelist: "0123456789½¼¾⅓⅔⅛.,cupstbspoz°FBakePreheat flour salt butter sugar ml ",
+        whitelist: withCore('cupstbspBakePreheat flour salt butter sugar ml '),
         psm: '6',
         skipRedCircle: true,
         family: 'recipe',
@@ -61,21 +82,21 @@ export function ocrHintsForClass(className) {
       }
     case 'lumber':
       return {
-        whitelist: "0123456789xX×'\"SPFSTUD ftin.- ",
+        whitelist: withCore('SPFSTUD '),
         psm: '7',
         skipRedCircle: true,
         family: 'lumber',
       }
     case 'package_net':
       return {
-        whitelist: '0123456789.,NetWtgozflmL()/- ',
+        whitelist: withCore('NetWtgoflmL'),
         psm: '6',
         skipRedCircle: true,
         family: 'package',
       }
     case 'nutrition':
       return {
-        whitelist: '0123456789½¼¾.,NutritionFactsValeur nutritivePermLcupgcalozServingSize()/- ',
+        whitelist: withCore('NutritionFactsValeur nutritivePermLcupgcalServingSize'),
         psm: '6',
         skipRedCircle: true,
         family: 'nutrition',
@@ -83,48 +104,49 @@ export function ocrHintsForClass(className) {
       }
     case 'oven_f':
       return {
-        whitelist: '0123456789°FahrenheitOVENBakeBROIL ',
+        whitelist: withCore('ahrenheitOVENBakeBROIL '),
         psm: '7',
         skipRedCircle: true,
         family: 'oven',
       }
     case 'real_estate':
       return {
-        whitelist: "0123456789.,sqftfeet'\"×xCondoLotCeilingLiving ",
+        whitelist: withCore('sqfeetCondoLotCeilingLiving '),
         psm: '6',
         skipRedCircle: true,
         family: 're',
       }
     case 'clearance':
       return {
-        whitelist: "0123456789'\"CLEARANCEMAXHEIGHTLOW ftin. ",
+        whitelist: withCore('CLEARANCEMAXHEIGHTLOW '),
         psm: '7',
         skipRedCircle: true,
         family: 'clearance',
       }
     case 'scale':
       return {
-        whitelist: '0123456789.,lb ozWEIGHT ',
+        whitelist: withCore('WEIGHT '),
         psm: '7',
         skipRedCircle: true,
         family: 'scale',
       }
     case 'psi':
       return {
-        whitelist: '0123456789.,PSIpsiTireInflateMax ',
+        whitelist: withCore('PSIpsiTireInflateMax '),
         psm: '7',
         skipRedCircle: true,
         family: 'psi',
       }
     case 'height':
       return {
-        whitelist: "0123456789'\"′″ftinHEIGHTTape marks ",
+        whitelist: withCore('′″HEIGHTTape marks '),
         psm: '7',
         skipRedCircle: true,
         family: 'height',
       }
     case 'misc_imperial':
       return {
+        // No whitelist clamp — leave charset open for odd imperial signs.
         whitelist: null,
         psm: '6',
         skipRedCircle: true,

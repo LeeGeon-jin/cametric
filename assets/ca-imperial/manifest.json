@@ -1,7 +1,7 @@
 {
-  "id": "ca-imperial-v2",
+  "id": "ca-imperial-v5",
   "region": "CA",
-  "version": 2,
+  "version": 5,
   "imgSize": 96,
   "models": {
     "classifier": "ca_imperial_clf.onnx"
@@ -21,8 +21,8 @@
     "misc_imperial",
     "metric_other"
   ],
-  "threshold": 0.4,
+  "threshold": 0.35,
   "runtime": "onnxruntime-web",
   "preprocess": "stretch_resize_96",
-  "notes": "Multi-class dual-head drives OCR whitelist/PSM. Pack URLs versioned (?v=). First offline miss \u2192 Tesseract fallback."
+  "notes": "Situation/classifier pack only \u2014 drives OCR whitelist/PSM/skipRedCircle. \u22653000 real Commons photos (URL+licence each); synth is extra. Digit reading stays on measure/digit head (fail\u2192Tesseract+uncertain). Pack URLs versioned (?v=). First offline miss \u2192 Tesseract fallback. Infer gate: imperialMass = 1 - P(metric_other)."
 }

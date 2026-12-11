@@ -65,7 +65,7 @@ describe('ca-imperial', { concurrency: false }, () => {
       assert.ok(fs.existsSync(f), f)
     }
     const manifest = JSON.parse(fs.readFileSync(man, 'utf8'))
-    assert.ok(manifest.version >= 2, 'pack must be versioned for cache bust')
+    assert.ok(manifest.version >= 3, 'pack must be versioned for cache bust')
     assert.deepEqual(manifest.classes, CA_IMPERIAL_CLASSES)
     assert.match(manifest.preprocess || '', /stretch_resize|letterbox/)
     const sizes = JSON.parse(fs.readFileSync(sizeJson, 'utf8'))

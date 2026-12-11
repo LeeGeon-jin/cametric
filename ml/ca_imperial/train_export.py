@@ -38,7 +38,7 @@ CLASSES = [
     "metric_other",
 ]
 CLASS_TO_I = {c: i for i, c in enumerate(CLASSES)}
-PACK_VERSION = "2"
+PACK_VERSION = "5"
 JUNK_TITLE_RE = (
     ".djvu",
     "pompe",
@@ -132,8 +132,8 @@ def load_manifests() -> list[dict]:
 @torch.no_grad()
 def eval_metrics(model, rows, device):
     model.eval()
-    multi_ok = bin_ok = neg_ok = 0
-    multi_n = bin_n = neg_n = 0
+    multi_ok = bin_ok = neg_ok = imp_ok = 0
+    multi_n = bin_n = neg_n = imp_n = 0
     for r in rows:
         img = Image.open(ROOT / r["path"]).convert("RGB")
         x = torch.from_numpy(resize_rgb(img, IMG)).unsqueeze(0).to(device)
@@ -145,13 +145,17 @@ def eval_metrics(model, rows, device):
         truth_imp = truth != 12
         bin_ok += int(pred_imp == truth_imp)
         bin_n += 1
-        if not truth_imp:
+        if truth_imp:
+            imp_n += 1
+            imp_ok += int(pred_imp)
+        else:
             neg_n += 1
             neg_ok += int(not pred_imp)
     return {
         "multi": multi_ok / max(1, multi_n),
         "bin": bin_ok / max(1, bin_n),
         "neg": neg_ok / max(1, neg_n),
+        "imp": imp_ok / max(1, imp_n),
     }
 
 
@@ -248,18 +252,28 @@ def main() -> None:
     model = DualHeadClf().to(device)
     n_pos = sum(1 for r in train_rows if r["class"] != "metric_other")
     n_neg = sum(1 for r in train_rows if r["class"] == "metric_other")
-    bce = nn.BCEWithLogitsLoss(pos_weight=torch.tensor([n_neg / max(1, n_pos)]))
+    # Avoid both collapses: always-metric (old bug) and always-imperial (base-rate trap).
+    pos_w = 0.85
+    bce = nn.BCEWithLogitsLoss(pos_weight=torch.tensor([pos_w]))
     ce = nn.CrossEntropyLoss()
+    print(f"train balance pos={n_pos} neg={n_neg} pos_weight={pos_w:.3f}")
 
-    # Stage 1 — binary
+    # Stage 1 — binary only, balanced batches
     opt = torch.optim.Adam(
         list(model.backbone.parameters()) + list(model.binary.parameters()), lr=8e-4
     )
     best_state = None
     best_score = -1.0
-    for epoch in range(18):
+    for epoch in range(22):
+        negs_s1 = [r for r in train_rows if r["class"] == "metric_other"]
+        imps_s1 = [r for r in train_rows if r["class"] != "metric_other"]
+        # ~1.4× imperial : 1× neg (with 2× neg copies ≈ mild imperial majority)
+        epoch_rows = list(negs_s1) + list(negs_s1)
+        n_imp = min(len(imps_s1), int(len(negs_s1) * 2.6))
+        epoch_rows.extend(random.sample(imps_s1, n_imp))
+        random.shuffle(epoch_rows)
         model.train()
-        loader = DataLoader(ManifestDS(train_rows, augment=True), batch_size=64, shuffle=True)
+        loader = DataLoader(ManifestDS(epoch_rows, augment=True), batch_size=64, shuffle=True)
         for x, y, imperial, situ in loader:
             opt.zero_grad()
             feat = model.backbone(x)
@@ -267,50 +281,80 @@ def main() -> None:
             loss.backward()
             opt.step()
         m = eval_metrics(model, val_rows, device)
-        score = 0.7 * m["bin"] + 0.3 * m["neg"]
-        print(f"s1 {epoch+1}/18 bin={m['bin']:.3f} neg={m['neg']:.3f} score={score:.3f}")
+        balance = 2 * m["imp"] * m["neg"] / max(1e-6, m["imp"] + m["neg"])
+        score = 0.35 * m["bin"] + 0.40 * balance + 0.15 * m["imp"] + 0.10 * m["neg"]
+        if m["imp"] < 0.80 or m["neg"] < 0.35:
+            score *= 0.45
+        print(
+            f"s1 {epoch+1}/22 bin={m['bin']:.3f} imp={m['imp']:.3f} "
+            f"neg={m['neg']:.3f} bal={balance:.3f} score={score:.3f}"
+        )
         if score >= best_score:
             best_score = score
             best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
     model.load_state_dict(best_state)
 
-    # Stage 2 — situation (+ light binary keep)
+    # Stage 2 — situation only (freeze binary so gate balance survives).
+    # Digit OCR stays outside this pack; this head is situation routing only.
     for p in model.backbone.parameters():
+        p.requires_grad = True
+    for p in model.binary.parameters():
         p.requires_grad = False
-    opt2 = torch.optim.Adam(list(model.binary.parameters()) + list(model.situ.parameters()), lr=1e-3)
+    opt2 = torch.optim.Adam(
+        [
+            {"params": model.backbone.parameters(), "lr": 1.5e-4},
+            {"params": model.situ.parameters(), "lr": 1.5e-3},
+        ]
+    )
     best_state2 = None
     best_score2 = -1.0
     imp_train = [r for r in train_rows if r["class"] != "metric_other"]
     negs = [r for r in train_rows if r["class"] == "metric_other"]
-    for epoch in range(16):
+    binary_ref = eval_metrics(model, val_rows, device)
+    print(
+        f"s1 locked bin={binary_ref['bin']:.3f} imp={binary_ref['imp']:.3f} "
+        f"neg={binary_ref['neg']:.3f}"
+    )
+    for epoch in range(18):
         by = defaultdict(list)
         for r in imp_train:
             by[r["class"]].append(r)
         epoch_rows = []
         for pool in by.values():
-            for _ in range(60):
+            for _ in range(70):
                 epoch_rows.append(random.choice(pool))
-        epoch_rows.extend(random.sample(negs, min(len(negs), 450)))
-        # real oversample
-        for r in train_rows:
-            if r.get("source") != "synth":
-                epoch_rows.extend([r, r])
+        # Keep negs in batches so backbone features for metric stay alive.
+        epoch_rows.extend(random.sample(negs, min(len(negs), 500)))
+        # Light real oversample (not 3× — that wiped neg when binary was trainable)
+        real_imp = [r for r in imp_train if r.get("source") != "synth"]
+        epoch_rows.extend(random.sample(real_imp, min(len(real_imp), 900)))
         random.shuffle(epoch_rows)
         model.train()
         loader = DataLoader(ManifestDS(epoch_rows, augment=True), batch_size=64, shuffle=False)
         for x, y, imperial, situ in loader:
             opt2.zero_grad()
             feat = model.backbone(x)
-            loss = bce(model.binary(feat).squeeze(-1), imperial.float())
             mask = imperial > 0.5
-            if mask.any():
-                loss = loss + ce(model.situ(feat)[mask], situ[mask].long())
+            if not mask.any():
+                continue
+            loss = ce(model.situ(feat)[mask], situ[mask].long())
             loss.backward()
             opt2.step()
         m = eval_metrics(model, val_rows, device)
-        score = 0.55 * m["bin"] + 0.30 * m["neg"] + 0.15 * m["multi"]
+        balance = 2 * m["imp"] * m["neg"] / max(1e-6, m["imp"] + m["neg"])
+        score = (
+            0.25 * m["bin"]
+            + 0.25 * balance
+            + 0.15 * m["imp"]
+            + 0.15 * m["neg"]
+            + 0.20 * m["multi"]
+        )
+        # Do not accept situation gains that destroy the binary gate.
+        if m["imp"] < 0.80 or m["neg"] < 0.30:
+            score *= 0.4
         print(
-            f"s2 {epoch+1}/16 bin={m['bin']:.3f} neg={m['neg']:.3f} multi={m['multi']:.3f} score={score:.3f}"
+            f"s2 {epoch+1}/18 bin={m['bin']:.3f} imp={m['imp']:.3f} "
+            f"neg={m['neg']:.3f} multi={m['multi']:.3f} bal={balance:.3f} score={score:.3f}"
         )
         if score >= best_score2:
             best_score2 = score
@@ -347,6 +391,7 @@ def main() -> None:
         "holdout_accuracy": test_m["multi"],
         "holdout_binary_accuracy": test_m["bin"],
         "holdout_neg_accuracy": test_m["neg"],
+        "holdout_imperial_recall": test_m["imp"],
         "holdout_n": len(test_rows),
         "train_n": len(train_rows),
         "val_n": len(val_rows),
@@ -367,8 +412,12 @@ def main() -> None:
         "real_photo_clean_report": real_clean_report,
         "by_class_holdout": test_report.get("per_class"),
         "notes": (
-            "Honest metrics. Staged binary then situation. "
-            "stretch-resize train≡infer. Hard white-card metric negs included."
+            "Honest metrics. Staged binary then situation classifier only. "
+            "Real-photo floor ≥3000 across C1–C12+NEG (synth extra, excluded from floor). "
+            "Digit/units reading stays on the measure/digit head (US/CA/UK); "
+            "CA pack does not absorb digit OCR. "
+            "stretch-resize train≡infer. Hard white-card metric negs included. "
+            "JS gates on imperialMass=1-P(metric_other) to avoid 13-way collapse."
         ),
     }
     (OUT_DIR / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
@@ -380,12 +429,15 @@ def main() -> None:
         "imgSize": IMG,
         "models": {"classifier": "ca_imperial_clf.onnx"},
         "classes": CLASSES,
-        "threshold": 0.40,
+        "threshold": 0.35,
         "runtime": "onnxruntime-web",
         "preprocess": "stretch_resize_96",
         "notes": (
-            "Multi-class dual-head drives OCR whitelist/PSM. "
-            "Pack URLs versioned (?v=). First offline miss → Tesseract fallback."
+            "Situation/classifier pack only — drives OCR whitelist/PSM/skipRedCircle. "
+            "≥3000 real Commons photos (URL+licence each); synth is extra. "
+            "Digit reading stays on measure/digit head (fail→Tesseract+uncertain). "
+            "Pack URLs versioned (?v=). First offline miss → Tesseract fallback. "
+            "Infer gate: imperialMass = 1 - P(metric_other)."
         ),
     }
     (OUT_DIR / "manifest.json").write_text(json.dumps(man, indent=2), encoding="utf-8")
