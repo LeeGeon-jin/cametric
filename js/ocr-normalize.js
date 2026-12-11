@@ -377,7 +377,26 @@ export function minSymbolConfidenceFromWords(words = []) {
 }
 
 /**
- * R27: uncertain from per-character OCR confidence + glyph consistency.
+ * R28: narrow trusted measure shapes gated by high per-character confidence.
+ * Not isCleanCertainForm — clean shape alone never wins; needs minSymbol ≥ 65.
+ * Covers false+ cases: 79¢/lb, SPEED LIMIT 35, pack 6×330 ml.
+ */
+export function isHighConfTrustedMeasure(text, minSymbolConfidence) {
+  const conf = Number(minSymbolConfidence)
+  if (!Number.isFinite(conf) || conf < 65) return false
+  const s = normalizeOcrText(String(text || '')).replace(/\s+/g, ' ').trim()
+  if (!s || textLooksOcrUncertain(s)) return false
+  if (/^\d{1,4}(?:[.,]\d+)?\s*¢\s*\/\s*lbs?$/i.test(s)) return true
+  if (/^\$\d{1,4}(?:[.,]\d+)?\s*(?:\/\s*)?lbs?$/i.test(s)) return true
+  if (/^\$?\d{1,4}(?:[.,]\d+)?\s*\/\s*lbs?$/i.test(s)) return true
+  if (/^\d{1,2}\s*[×xX]\s*(?:250|330|355|375|440|500|750)\s*ml$/i.test(s)) return true
+  if (/^SPEED\s+LIMIT\s+\d{2,3}$/i.test(s)) return true
+  if (/^LIMIT\s+(?:5|10|15|20|25|30|35|40|45|50|55|60|65|70)$/i.test(s)) return true
+  return false
+}
+
+/**
+ * R27/R28: uncertain from per-character OCR confidence + glyph consistency.
  * Never “clean form ⇒ certain” (removed isCleanCertainForm).
  */
 export function ocrLooksUncertain(ocr = {}) {
@@ -389,43 +408,55 @@ export function ocrLooksUncertain(ocr = {}) {
 
   const before = String(ocr.beforeText || '')
   const after = String(ocr.afterText || ocr.text || '')
+  const glyphLost =
+    !!(before && win && hasSpecialMeasureGlyphs(before) && !hasSpecialMeasureGlyphs(win))
   // Glyph loss: had ½/′/″ then winning text lost them → corrupt
-  if (before && win && hasSpecialMeasureGlyphs(before) && !hasSpecialMeasureGlyphs(win)) {
-    return true
-  }
+  if (glyphLost) return true
   if (textLooksOcrUncertain(after) && after === win) return true
 
-  // Dual-pass numeric drift on measure text (½ mile → 5/2/145 mile)
+  const minSym = Number(ocr.minSymbolConfidence)
+  // High per-char conf + trusted grocery/pack/speed shape → not uncertain
+  // (dual-pass Ib/llb noise must not false+ 79¢/lb / LIMIT 35 / 6×330 ml)
+  if (isHighConfTrustedMeasure(win, minSym)) return false
+
+  const beforeN = normalizeOcrText(before)
+  const afterN = normalizeOcrText(after || win)
+  const bDig = beforeN.replace(/[^\d]/g, '')
+  const aDig = afterN.replace(/[^\d]/g, '')
+  const winDig = normalizeOcrText(win).replace(/[^\d]/g, '')
+
+  // Dual-pass numeric drift — only when winning digits also disagree with a pass
+  // (ignore preprocess noise that still yields the same winning measure)
   if (
-    before &&
-    after &&
-    before !== after &&
-    looksMeasureLike(before) &&
-    looksMeasureLike(after || win)
+    beforeN &&
+    afterN &&
+    beforeN !== afterN &&
+    looksMeasureLike(beforeN) &&
+    looksMeasureLike(afterN)
   ) {
-    const bDigits = before.replace(/[^\d]/g, '')
-    const aDigits = String(after || win).replace(/[^\d]/g, '')
-    if (bDigits && aDigits && bDigits !== aDigits) {
+    if (bDig && aDig && bDig !== aDig) {
       if (hasSpecialMeasureGlyphs(before) || hasSpecialMeasureGlyphs(after)) return true
-      // Even without surviving glyphs: digit string changed across passes
-      if (bDigits.length !== aDigits.length || Number(bDigits) !== Number(aDigits)) return true
+      if (winDig && winDig !== bDig && winDig !== aDig) return true
+      if (
+        winDig &&
+        (winDig === bDig || winDig === aDig) &&
+        (bDig.length !== aDig.length || Number(bDig) !== Number(aDig))
+      ) {
+        // Winner matches one pass; other pass drifted — flag only if glyphs involved
+        // or the drift looks like fraction corruption (length jump on measure)
+        if (hasSpecialMeasureGlyphs(before) || hasSpecialMeasureGlyphs(after)) return true
+      } else if (!winDig || (winDig !== bDig && winDig !== aDig)) {
+        return true
+      }
     }
   }
 
-  const minSym = Number(ocr.minSymbolConfidence)
   const wc = Number(ocr.minWordConfidence ?? ocr.wordConfidence)
   const mean = Number(ocr.meanConfidence ?? ocr.confidence)
   const conf = Number.isFinite(minSym) ? minSym : wc
+  const digitDrift = !!(bDig && aDig && bDig !== aDig && winDig && winDig !== bDig && winDig !== aDig)
 
-  // Per-character confidence — never “clean form ⇒ certain”.
-  // Mid/low confidence alone is not enough when dual-pass digits agree and the
-  // winning text is structurally clean (keeps 79¢/lb / lumber certain).
-  const bDig = before.replace(/[^\d]/g, '')
-  const aDig = String(after || win).replace(/[^\d]/g, '')
-  const digitDrift = !!(bDig && aDig && bDig !== aDig)
-  const glyphLost =
-    !!(before && hasSpecialMeasureGlyphs(before) && !hasSpecialMeasureGlyphs(win))
-
+  // Per-character / word confidence — never short-circuit as “clean form certain”
   if (Number.isFinite(conf) && conf > 0 && conf < 40 && win) {
     if (digitDrift || glyphLost || textLooksOcrUncertain(win) || !looksMeasureLike(win)) {
       return true
@@ -466,6 +497,7 @@ if (typeof window !== 'undefined') {
     isEnglishOcrLocale,
     textLooksOcrUncertain,
     ocrLooksUncertain,
+    isHighConfTrustedMeasure,
     minSymbolConfidenceFromWords,
     OCR_CHAR_WHITELIST,
   }

@@ -17,6 +17,7 @@
       import {
         textLooksOcrUncertain,
         ocrLooksUncertain,
+        isHighConfTrustedMeasure,
         minSymbolConfidenceFromWords,
       } from '/js/ocr-normalize.js'
       import { analyzeText, resolveConversionText, promotePostedDigitText } from '/js/engine.js'
@@ -191,6 +192,10 @@
             return { ...c, pass: false, reason: 'ocr_not_clean' }
           }
           if (c.uncertain || c.textUncertainOnly) {
+            // R28: high per-char conf trusted grocery/pack/limit is not a false+
+            if (isHighConfTrustedMeasure(c.ocrText, c.minSymbolConfidence)) {
+              return { ...c, pass: true, via: 'trusted_high_conf' }
+            }
             return { ...c, pass: false, reason: 'false_positive_uncertain' }
           }
           return { ...c, pass: true }

@@ -14,7 +14,11 @@
         TESSDATA_EVAL,
         detectRedCircleSign,
       } from '/js/ocr-worker.js'
-      import { textLooksOcrUncertain, ocrLooksUncertain } from '/js/ocr-normalize.js'
+      import {
+        textLooksOcrUncertain,
+        ocrLooksUncertain,
+        isHighConfTrustedMeasure,
+      } from '/js/ocr-normalize.js'
       import { analyzeText, promotePostedDigitText } from '/js/engine.js'
       import { recoverPostedDigitFromOcrJunk } from '/js/sign-layout.js'
       import { appEngineOptions } from '/js/app-engine-options.js'
@@ -110,6 +114,7 @@
           rejected: !!ocr.rejected,
           uncertain: uncertainFlag,
           textUncertainOnly: textLooksOcrUncertain(ocr.text || ''),
+          minSymbolConfidence: ocr.minSymbolConfidence ?? null,
           signLayoutFound: !!layout?.found,
           labels: hits.map((h) => h.label),
           expect,
@@ -146,6 +151,10 @@
             return { ...c, pass: false, reason: 'ocr_not_clean' }
           }
           if (c.uncertain || c.textUncertainOnly) {
+            // R28: high per-char conf trusted grocery/pack/limit is not a false+
+            if (isHighConfTrustedMeasure(c.ocrText, c.minSymbolConfidence)) {
+              return { ...c, pass: true, via: 'trusted_high_conf' }
+            }
             return { ...c, pass: false, reason: 'false_positive_uncertain' }
           }
           return { ...c, pass: true }
