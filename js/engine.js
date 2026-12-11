@@ -145,6 +145,8 @@ export const SHORT_TON_KG = 907.18474
 export const LONG_TON_KG = 1016.0469088
 export const ACRE_M2 = 4046.8564224
 export const SQFT_M2 = 0.09290304
+/** sq ft per m² — price/sq ft → price/m² multiply by this */
+export const SQFT_PER_M2 = 10.7639104
 export const PSI_KPA = 6.894757293
 export const HP_KW = 0.745699872
 export const KN_KMH = 1.852
@@ -1322,6 +1324,35 @@ export const DETECTION_RULES = [
     regex:
       /(?:GBP\s*|£\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:gals?\.?|gallons?)\b/gi,
   },
+  // Price per area — $/sq ft → /m² (CAD/CA $ before bare $; before bare currency)
+  {
+    kind: 'price_per_area',
+    unit: 'sq_ft',
+    sourceHint: 'CAD',
+    regex:
+      /(?:CAD\s*|CA\s*\$\s*|CA\$\s*|C\$\s*)(\d{1,3}(?:\.\d{3})+,\d+|\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:sq\.?\s*fts?\.?|sqfts?|square\s*feets?|ft²|ft2)(?![A-Za-z0-9])/gi,
+  },
+  {
+    kind: 'price_per_area',
+    unit: 'sq_ft',
+    sourceHint: 'AUD',
+    regex:
+      /(?:AUD\s*|A\$\s*|AU\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:sq\.?\s*fts?\.?|sqfts?|square\s*feets?|ft²|ft2)(?![A-Za-z0-9])/gi,
+  },
+  {
+    kind: 'price_per_area',
+    unit: 'sq_ft',
+    sourceHint: 'GBP',
+    regex:
+      /(?:GBP\s*|£\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:sq\.?\s*fts?\.?|sqfts?|square\s*feets?|ft²|ft2)(?![A-Za-z0-9])/gi,
+  },
+  {
+    kind: 'price_per_area',
+    unit: 'sq_ft',
+    sourceHint: 'USD',
+    regex:
+      /(?:(?:USD|US\$)\s*|\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*(?:sq\.?\s*fts?\.?|sqfts?|square\s*feets?|ft²|ft2)(?![A-Za-z0-9])/gi,
+  },
   {
     kind: 'price_per_volume',
     unit: 'pint',
@@ -1658,7 +1689,10 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'sq_ft',
-    regex: /(-?\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:sq\.?\s*fts?\.?|square\s*feet|ft²|ft2)\b/gi,
+    regex: new RegExp(
+      `${NUMBER_CAPTURE}\\s*(?:sq\\.?\\s*fts?\\.?|sqfts?|square\\s*feets?|ft²|ft2)(?![A-Za-z0-9])`,
+      'gi',
+    ),
   },
   {
     kind: 'unit',
@@ -1673,8 +1707,9 @@ export const DETECTION_RULES = [
   {
     kind: 'unit',
     unit: 'gas_mark',
+    // Oven Gas / Gas mark — never match mid-decimal or fuel "Gas 3.49/gal"
     regex:
-      /\bGas(?:\s*mark)?\s*(\d+(?:[./]\d+)?|[\u00bc\u00bd\u00be]|1\s*\/\s*2|1\s*\/\s*4)(?![A-Za-z0-9])/gi,
+      /\bGas(?:\s*mark)?\s*(\d+(?:[./]\d+)?|[\u00bc\u00bd\u00be]|1\s*\/\s*2|1\s*\/\s*4)(?![.\dA-Za-z0-9])(?!\s*(?:\/|\bper\b)\s*(?:gals?\.?|gallons?))/gi,
   },
   {
     kind: 'unit',
@@ -1906,14 +1941,9 @@ export const SCENE_PRESETS = {
   fuel: 'gas',
 }
 
-export function hitAllowedByIndustry(hit, industryMode) {
-  const mode = industryMode || 'auto'
-  const pool = INDUSTRY_POOLS[mode]
-  if (!pool) return true
-  if (pool.has(hit.kind)) return true
-  if (pool.has(hit.unit)) return true
-  if (hit.unit === 'height_in' && pool.has('height_in')) return true
-  return false
+/** Industry unit-filtering removed — always keep every hit. */
+export function hitAllowedByIndustry(_hit, _industryMode) {
+  return true
 }
 
 export function resolveOzUnit(rawUnit, textContext, industryMode, occasion = null) {
@@ -2427,6 +2457,11 @@ export function pricePerLitre(currentPrice, exchangeRate, litreFactor = GAL_L_US
   return (Number(currentPrice) / litreFactor) * Number(exchangeRate || 1)
 }
 
+/** $/sq ft → currency per m²: price * 10.7639104 * rate */
+export function pricePerSqM(pricePerSqFt, exchangeRate = 1) {
+  return Number(pricePerSqFt) * SQFT_PER_M2 * Number(exchangeRate || 1)
+}
+
 /** Resolve litres-per-unit for price_per_volume. */
 export function volumeLitresFactor(unit, srcConfig = 'US') {
   const u = String(unit || '').toLowerCase()
@@ -2748,6 +2783,23 @@ export function enrichHit(hit, options = {}) {
     }
   }
 
+  if (hit.kind === 'price_per_area' && (hit.unit === 'sq_ft' || hit.unit === 'sqft')) {
+    const src = fxBaseFromHit(hit, options.sourceCurrency || 'USD', options)
+    const rate = resolveHitRate(hit, options)
+    if (targetCurrency === 'OFF') {
+      const ppm = pricePerSqM(hit.value, 1)
+      const label = `${getCurrencySymbol(src)}${ppm.toFixed(2)}/m²`
+      return { ...hit, unitResolved: 'sq_ft', label, metricLabel: label }
+    }
+    if (rate == null) {
+      const label = unavailableLabel()
+      return { ...hit, unitResolved: 'sq_ft', label, metricLabel: label, fxUnavailable: true }
+    }
+    const ppm = pricePerSqM(hit.value, rate)
+    const label = `${sym}${ppm.toFixed(2)}/m²`
+    return { ...hit, unitResolved: 'sq_ft', label, metricLabel: label }
+  }
+
   // Only currency symbol/code amounts get FX — never mph/speed/etc.
   if (hit.kind === 'currency') {
     const regionSrc = options.sourceCurrency || 'USD'
@@ -2770,7 +2822,7 @@ export function enrichHit(hit, options = {}) {
       return { ...hit, label, metricLabel: label }
     }
     if (targetCurrency === 'OFF') {
-      const label = `${getCurrencySymbol(src)}${formatNumber(hit.value)}`
+      const label = `${getCurrencySymbol(src)}${Number(hit.value).toFixed(2)}`
       return { ...hit, label, metricLabel: label }
     }
     // Drop region exchangeRate when symbol overrides srcConfig FX base.
@@ -3265,7 +3317,8 @@ export function analyzeText(text, options = {}) {
         h.kind === 'currency' ||
         h.kind === 'price_per_weight' ||
         h.kind === 'price_per_volume' ||
-        h.kind === 'price_per_metric'
+        h.kind === 'price_per_metric' ||
+        h.kind === 'price_per_area'
       if (!money) return true
       if (!currencyHitAllowed(h, options, text)) return false
       if (h.kind !== 'currency') return true
@@ -3279,8 +3332,8 @@ export function analyzeText(text, options = {}) {
           String(options.sourceCurrency || 'OFF').toUpperCase() !== 'OFF')
       return targetOn && sourceReady
     })
-    .filter((h) => hitAllowedByIndustry(h, industryMode))
     .filter((h) => {
+
       // Already-metric contexts: drop bare imperial defaults that would mis-convert
       if (!occasionDefaults.skipImperialDefaults) return true
       if (h.kind === 'price_per_volume' && h.unit === 'gal' && /fuel_price/.test(occasion || '')) {
@@ -3504,6 +3557,8 @@ if (typeof window !== 'undefined') {
     pricePerKg,
     pricePerKgFromOz,
     pricePerLitre,
+    pricePerSqM,
+    SQFT_PER_M2,
     convertUsShoeMen,
     convertUsShoeWomen,
     convertUsShoe,

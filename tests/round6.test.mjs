@@ -146,8 +146,7 @@ test('r6-C: region+scene presets; auto region priority; weather/gas pools', () =
 
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
   assert.ok(html.includes('value="AUTO"'))
-  assert.ok(html.includes('value="weather"'))
-  assert.ok(html.includes('value="gas"'))
+  assert.ok(!html.includes('id="industryMode"'))
 })
 
 test('r6-D: ranges, thousands, fractions, C$/AU$, EU decimals', () => {

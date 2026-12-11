@@ -7,9 +7,8 @@ CAMetric is a free / non-commercial web app. Training downloads may include NC a
 | Component | Path | Licence |
 | --- | --- | --- |
 | ONNX Runtime Web 1.20.1 | `vendor/onnxruntime-web/` | MIT — see `vendor/onnxruntime-web/LICENSE` |
-| CA imperial ONNX classifier | `assets/ca-imperial/ca_imperial_clf.onnx` | Generated weights from synthetic + logged downloads (this project) |
 
-The optional CA pack is **lazy / on-demand** (CacheFirst via Service Worker). Packaged transfer size (gzipped ORT wasm + model + manifests) is recorded in `assets/ca-imperial/pack-size.json` and targeted at **≤ ~10 MB**.
+The optional CA pack runtime is disabled; classifier weights are no longer shipped. Packaged transfer size (gzipped ORT wasm + manifests) is recorded in `assets/ca-imperial/pack-size.json` and targeted at **≤ ~10 MB**.
 
 ## Training downloads (logged)
 

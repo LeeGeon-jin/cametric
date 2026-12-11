@@ -29,17 +29,18 @@ for (const rel of required) {
   }
 }
 
+const twCli = path.join(root, 'node_modules', 'tailwindcss', 'lib', 'cli.js')
+try {
+  await access(twCli, constants.R_OK)
+} catch {
+  console.error(
+    'static-build: local tailwindcss missing — run `npm install` (devDependency tailwindcss@3.4.17)',
+  )
+  process.exit(1)
+}
 const tw = spawnSync(
-  'npx',
-  [
-    '--yes',
-    'tailwindcss@3.4.17',
-    '-i',
-    './css/tailwind-input.css',
-    '-o',
-    './css/tailwind.css',
-    '--minify',
-  ],
+  process.execPath,
+  [twCli, '-i', './css/tailwind-input.css', '-o', './css/tailwind.css', '--minify'],
   { cwd: root, encoding: 'utf8', shell: false },
 )
 if (tw.status !== 0) {

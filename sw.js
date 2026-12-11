@@ -7,7 +7,7 @@ workbox.core.clientsClaim()
 
 workbox.core.setCacheNameDetails({ prefix: 'cametric' })
 
-const REV = 'v2.2.0-ce997809'
+const REV = 'v2.2.0-acebee47'
 
 // App shell + offline OCR model + local vendor libs
 workbox.precaching.precacheAndRoute([
@@ -95,7 +95,6 @@ workbox.routing.registerRoute(
     url.pathname.includes('/assets/ca-imperial/') ||
     url.pathname.endsWith('.traineddata') ||
     url.pathname.endsWith('.traineddata.gz') ||
-    url.pathname.endsWith('.onnx') ||
     url.pathname.endsWith('.wasm') ||
     url.pathname.endsWith('.wasm.gz') ||
     url.pathname.includes('/vendor/'),

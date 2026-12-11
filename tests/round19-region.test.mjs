@@ -218,13 +218,9 @@ describe('round19-region', { concurrency: false }, () => {
             // Outside: bare oven empty — results list should not show a °C conversion
             assert.ok(!/\b(177|176)\b/.test(text), text)
           }
-          // Industry hidden outside
-          const industryHidden = await page.evaluate(() => {
-            const el = document.getElementById('industryControls')
-            return !el || el.classList.contains('hidden') || el.getAttribute('aria-hidden') === 'true'
-          })
-          if (c.expect === 'OTHER') assert.equal(industryHidden, true)
-          else assert.equal(industryHidden, false)
+          // Industry dropdown removed globally
+          const industryGone = await page.evaluate(() => !document.getElementById('industryMode'))
+          assert.equal(industryGone, true)
           await page.close()
         }
       } finally {

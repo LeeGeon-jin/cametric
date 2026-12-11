@@ -3,8 +3,11 @@
  * Ensure the `playwright` package + Chromium are available for OCR harness tests.
  * Safe to run from `npm test` / `postinstall`. No-op when already ready.
  *
- * Does not call `npm install` (avoids postinstall recursion). The package must
- * be listed in package.json dependencies so `npm install` / `npm ci` place it.
+ * Skips entirely when:
+ * - PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 (publish / production installs)
+ * - playwright is not installed (production deps omit devDependencies)
+ *
+ * Does not call `npm install` (avoids postinstall recursion).
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -60,17 +63,15 @@ async function tryLaunchChromium() {
 }
 
 async function main() {
-  const cli = resolvePlaywrightCli()
-  if (!cli) {
-    console.error(
-      '[ensure-playwright] playwright package missing. Run `npm install` / `npm ci` ' +
-        '(playwright is a package.json dependency, not only a manual step).',
-    )
-    process.exit(1)
+  if (process.env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD === '1') {
+    log('PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 — skipping browser install')
+    return
   }
 
-  if (process.env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD === '1') {
-    log('PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 — skipping browser install; launch may fail')
+  const cli = resolvePlaywrightCli()
+  if (!cli) {
+    // Production / publish installs omit playwright (devDependency).
+    log('playwright not installed — skipping (devDependency; run npm test after full install)')
     return
   }
 

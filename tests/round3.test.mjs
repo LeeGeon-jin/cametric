@@ -52,17 +52,14 @@ test('r3-2: Manual Analyze is list-only (no fake overlay boxes)', () => {
   assert.ok(!manualBlock.includes('placeDomBubbles'))
 })
 
-test('r3-3/5: 320px header layout; Manual beside industry (no overlap)', () => {
+test('r3-3/5: 320px header layout; Manual panel present (industry dropdown removed)', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
   const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
   assert.ok(html.includes('flex-wrap') || html.includes('flex-nowrap'))
   assert.ok(html.includes('id="langSelect"'))
   assert.ok(html.includes('id="manualPanel"'))
-  // Manual lives in the industry row, not fixed over the industry control
   assert.ok(!html.includes('top-[6.75rem]'))
-  const industryIdx = html.indexOf('id="industryMode"')
-  const manualIdx = html.indexOf('id="manualPanel"')
-  assert.ok(industryIdx > 0 && manualIdx > industryIdx)
+  assert.ok(!html.includes('id="industryMode"'))
   assert.ok(css.includes('#langSelect'))
 })
 

@@ -164,10 +164,11 @@ describe('round16', { concurrency: false }, () => {
     assert.ok(analyzeText('30 MPH', us).some((h) => h.label === '50 km/h'))
   })
 
-  test('r16-html: industryControls wrapper present for show/hide', () => {
+  test('r16-html: industryMode dropdown removed; Manual remains', () => {
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
-    assert.match(html, /id="industryControls"/)
-    assert.match(html, /id="industryMode"/)
+    assert.ok(!/id="industryControls"/.test(html))
+    assert.ok(!/id="industryMode"/.test(html))
+    assert.match(html, /id="manualPanel"/)
   })
 
   test('r16 permanent regression corpus fix13–16', () => {
