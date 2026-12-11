@@ -30,24 +30,38 @@ for (const rel of required) {
 }
 
 const twCli = path.join(root, 'node_modules', 'tailwindcss', 'lib', 'cli.js')
+const twOut = path.join(root, 'css', 'tailwind.css')
+let twCliOk = false
 try {
   await access(twCli, constants.R_OK)
+  twCliOk = true
 } catch {
-  console.error(
-    'static-build: local tailwindcss missing — run `npm install` (devDependency tailwindcss@3.4.17)',
+  /* omit=dev / no tailwindcss installed */
+}
+if (twCliOk) {
+  const tw = spawnSync(
+    process.execPath,
+    [twCli, '-i', './css/tailwind-input.css', '-o', './css/tailwind.css', '--minify'],
+    { cwd: root, encoding: 'utf8', shell: false },
   )
-  process.exit(1)
+  if (tw.status !== 0) {
+    console.error(tw.stderr || tw.stdout || 'tailwind build failed')
+    process.exit(tw.status || 1)
+  }
+  console.log('static-build: rebuilt css/tailwind.css')
+} else {
+  try {
+    await access(twOut, constants.R_OK)
+  } catch {
+    console.error(
+      'static-build: tailwindcss CLI missing and css/tailwind.css not present — run full `npm install` then rebuild',
+    )
+    process.exit(1)
+  }
+  console.log(
+    'static-build: tailwindcss CLI absent (omit=dev) — using committed css/tailwind.css',
+  )
 }
-const tw = spawnSync(
-  process.execPath,
-  [twCli, '-i', './css/tailwind-input.css', '-o', './css/tailwind.css', '--minify'],
-  { cwd: root, encoding: 'utf8', shell: false },
-)
-if (tw.status !== 0) {
-  console.error(tw.stderr || tw.stdout || 'tailwind build failed')
-  process.exit(tw.status || 1)
-}
-console.log('static-build: rebuilt css/tailwind.css')
 
 const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
 const hashFiles = [
