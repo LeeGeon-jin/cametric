@@ -1,0 +1,12 @@
+{
+  "id": "ca-imperial-v1",
+  "region": "CA",
+  "version": 1,
+  "imgSize": 96,
+  "models": {
+    "classifier": "ca_imperial_clf.onnx"
+  },
+  "threshold": 0.5,
+  "runtime": "onnxruntime-web",
+  "notes": "Content-trained imperial-relevant detector; not a hand category taxonomy."
+}
