@@ -1,7 +1,12 @@
 /**
  * Canada imperial pack — ONNX Runtime Web, lazy on-demand when CA region applies.
- * Classifier is content-trained from synth/downloads (C1–C12 priorities are data only).
+ * Multi-class content classifier (C1–C12 priorities) drives OCR whitelist/PSM + convert path.
  */
+import {
+  CA_IMPERIAL_CLASSES,
+  isImperialClass,
+  ocrHintsForClass,
+} from './ca-imperial-labels.js'
 
 const PACK_BASE = 'assets/ca-imperial'
 const ORT_BASE = 'vendor/onnxruntime-web'
@@ -11,6 +16,8 @@ let loadPromise = null
 let session = null
 let manifest = null
 let ortApi = null
+/** @type {string|null} last fetch URL (for tests: non-CA must not hit pack) */
+export let __lastPackFetchUrl = null
 
 function resolveAsset(path) {
   const rel = String(path || '').replace(/^\.\//, '')
@@ -23,6 +30,14 @@ function resolveAsset(path) {
     /* fall through */
   }
   return new URL(rel, document.baseURI).toString()
+}
+
+/** Cache-bust pack assets with manifest version. */
+function packUrl(rel) {
+  const v = manifest?.version ?? 'pending'
+  const base = resolveAsset(`${PACK_BASE}/${rel}`)
+  const join = base.includes('?') ? '&' : '?'
+  return `${base}${join}v=${encodeURIComponent(v)}`
 }
 
 async function gunzipToUint8Array(buf) {
@@ -44,7 +59,6 @@ async function ensureOrt() {
     Tensor: mod.Tensor,
     env: mod.env,
   }
-  // Ship gzipped wasm (~2.9MB) to stay under ~10MB on-demand; inflate once.
   const gz = await fetch(resolveAsset(WASM_GZ))
   if (!gz.ok) throw new Error(`ORT wasm.gz HTTP ${gz.status}`)
   const wasmBinary = await gunzipToUint8Array(await gz.arrayBuffer())
@@ -60,7 +74,7 @@ async function ensureOrt() {
 }
 
 /**
- * Lazy-load CA imperial pack. Safe to call repeatedly.
+ * Lazy-load CA imperial pack. First offline miss → ok:false (caller falls back to Tesseract).
  * @returns {Promise<{ok:boolean, reason?:string, manifest?:object}>}
  */
 export async function ensureCaImperialPack() {
@@ -68,11 +82,17 @@ export async function ensureCaImperialPack() {
   if (loadPromise) return loadPromise
   loadPromise = (async () => {
     try {
-      const manRes = await fetch(resolveAsset(`${PACK_BASE}/manifest.json`))
-      if (!manRes.ok) return { ok: false, reason: `manifest ${manRes.status}` }
+      const manUrl = resolveAsset(`${PACK_BASE}/manifest.json`)
+      __lastPackFetchUrl = manUrl
+      const manRes = await fetch(manUrl)
+      if (!manRes.ok) {
+        return { ok: false, reason: `manifest ${manRes.status}`, offlineFallback: true }
+      }
       manifest = await manRes.json()
       const ort = await ensureOrt()
-      const modelUrl = resolveAsset(`${PACK_BASE}/${manifest.models.classifier}`)
+      const modelRel = manifest.models?.classifier || 'ca_imperial_clf.onnx'
+      const modelUrl = packUrl(modelRel)
+      __lastPackFetchUrl = modelUrl
       session = await ort.InferenceSession.create(modelUrl, {
         executionProviders: ['wasm'],
       })
@@ -80,7 +100,11 @@ export async function ensureCaImperialPack() {
     } catch (err) {
       session = null
       loadPromise = null
-      return { ok: false, reason: String(err?.message || err) }
+      return {
+        ok: false,
+        reason: String(err?.message || err),
+        offlineFallback: true,
+      }
     }
   })()
   return loadPromise
@@ -95,30 +119,22 @@ export function resetCaImperialPack() {
   session = null
   manifest = null
   ortApi = null
+  __lastPackFetchUrl = null
 }
 
-/** True when unit region should fetch the optional CA pack. */
 export function shouldUseCaImperialPack(region, srcConfig) {
   const r = String(region || '').toUpperCase()
   const src = String(srcConfig || '').toUpperCase()
   return r === 'CA' || src === 'CA'
 }
 
-function canvasToTensor(canvas, imgSize) {
+/** Shared train/infer preprocess: stretch-resize RGB → float32 NCHW /255 (identical to train). */
+export function canvasToTensor(canvas, imgSize) {
   const c = document.createElement('canvas')
   c.width = imgSize
   c.height = imgSize
   const ctx = c.getContext('2d', { willReadFrequently: true })
-  ctx.fillStyle = '#808080'
-  ctx.fillRect(0, 0, imgSize, imgSize)
-  const sw = canvas.width || 1
-  const sh = canvas.height || 1
-  const scale = Math.min(imgSize / sw, imgSize / sh)
-  const dw = Math.max(1, Math.round(sw * scale))
-  const dh = Math.max(1, Math.round(sh * scale))
-  const dx = Math.floor((imgSize - dw) / 2)
-  const dy = Math.floor((imgSize - dh) / 2)
-  ctx.drawImage(canvas, dx, dy, dw, dh)
+  ctx.drawImage(canvas, 0, 0, imgSize, imgSize)
   const { data } = ctx.getImageData(0, 0, imgSize, imgSize)
   const out = new Float32Array(3 * imgSize * imgSize)
   const plane = imgSize * imgSize
@@ -130,26 +146,47 @@ function canvasToTensor(canvas, imgSize) {
   return out
 }
 
+function softmax(logits) {
+  const arr = Array.from(logits)
+  const m = Math.max(...arr)
+  const exps = arr.map((x) => Math.exp(x - m))
+  const s = exps.reduce((a, b) => a + b, 0) || 1
+  return exps.map((e) => e / s)
+}
+
 /**
- * Score a shutter crop for imperial-relevant content (pack must be loaded).
- * @returns {Promise<null|{ score:number, imperialRelevant:boolean, threshold:number, ms:number, packId:string }>}
+ * Classify shutter crop → situation class + OCR hints that drive read/convert.
+ * @returns {Promise<null|object>}
  */
 export async function scoreImperialCrop(canvas) {
   if (!session || !manifest) return null
   const ort = await ensureOrt()
   const imgSize = manifest.imgSize || 96
-  const threshold = manifest.threshold ?? 0.5
+  const threshold = manifest.threshold ?? 0.35
+  const classes = manifest.classes || CA_IMPERIAL_CLASSES
   const t0 = performance.now()
   const tensor = new ort.Tensor('float32', canvasToTensor(canvas, imgSize), [1, 3, imgSize, imgSize])
   const feeds = { [session.inputNames[0]]: tensor }
   const result = await session.run(feeds)
-  const logit = result[session.outputNames[0]].data[0]
-  const score = 1 / (1 + Math.exp(-logit))
+  const raw = result[session.outputNames[0]].data
+  const probs = softmax(raw)
+  let bestI = 0
+  for (let i = 1; i < probs.length; i++) if (probs[i] > probs[bestI]) bestI = i
+  const topClass = classes[bestI] || 'metric_other'
+  const score = probs[bestI]
+  const imperialRelevant = isImperialClass(topClass) && score >= threshold
+  const hints = ocrHintsForClass(imperialRelevant ? topClass : 'metric_other')
   return {
     score,
-    imperialRelevant: score >= threshold,
+    topClass,
+    imperialRelevant,
     threshold,
+    probs: Object.fromEntries(classes.map((c, i) => [c, probs[i]])),
+    ocrHints: hints,
     ms: Math.round(performance.now() - t0),
     packId: manifest.id || 'ca-imperial',
+    version: manifest.version,
   }
 }
+
+export { CA_IMPERIAL_CLASSES, isImperialClass, ocrHintsForClass }

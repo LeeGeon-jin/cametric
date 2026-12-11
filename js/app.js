@@ -749,20 +749,23 @@ async function onShutter() {
       },
       {
         lang: state.lang || prefsSnap.lang || 'en',
-        // When CA pack says imperial-relevant, do not invent UK red-circle LIMIT from junk
-        preferImperialLabel: !!caImperial?.imperialRelevant,
+        // Classifier output drives OCR whitelist/PSM + skips UK LIMIT when imperial class
+        caHint: caImperial,
       },
     )
 
     const fullBoxes = mapBoxesToFullFrame(ocr.boxes, offset)
+    const skipUkLimit =
+      !!caImperial?.imperialRelevant || !!caImperial?.ocrHints?.skipRedCircle
     const opts = {
       ...engineOptions(ocr.text),
       // R23: rule-layer posted-digit promotion when red-circle layout found
-      signLayout: ocr.signLayout || null,
-      redCircleSign: !!ocr.signLayout?.found && !caImperial?.imperialRelevant,
+      signLayout: skipUkLimit ? null : ocr.signLayout || null,
+      redCircleSign: !!ocr.signLayout?.found && !skipUkLimit,
       incompletePostedDigit: !!ocr.incompletePostedDigit,
       minSymbolConfidence: ocr.minSymbolConfidence ?? null,
       minWordConfidence: ocr.minWordConfidence ?? null,
+      caSituation: caImperial?.topClass || null,
     }
     // R27: UI OCR text MUST equal the string used for conversion
     const conversionText = resolveConversionText(ocr.text || '', opts)

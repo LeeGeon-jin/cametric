@@ -1789,6 +1789,14 @@ export const DETECTION_RULES = [
     regex:
       /\b(\d+(?:\.\d+)?)\s*[×xX]\s*(\d+(?:\.\d+)?)\s*(?:inches|inch|ins?\.?|["\u201D\u2033])\b/gi,
   },
+  // Bare dimensional lumber stamp `2x4` / `2 × 4` (CA pack lumber class promotes here)
+  {
+    kind: 'unit',
+    unit: 'lumber_in',
+    multi: true,
+    lumber: true,
+    regex: /\b([23468])\s*[×xX]\s*([2468]|10|12)\b(?!\s*(?:mph|miles?|km))/gi,
+  },
   {
     kind: 'unit',
     unit: 'in',
@@ -3091,7 +3099,14 @@ export function promotePostedDigitText(text, options = {}) {
 
 /** Canonical conversion string — must equal UI OCR text (R27). */
 export function resolveConversionText(text, options = {}) {
-  return promotePostedDigitText(normalizeOcrText(text), options)
+  let t = promotePostedDigitText(normalizeOcrText(text), options)
+  // CA lumber class: bare `2x4` / `2 × 4` → convertible lumber dims (shutter regression)
+  if (options.caSituation === 'lumber' || options.caLumber) {
+    t = String(t || '')
+      .replace(/\b(\d)\s*[x×X]\s*(\d)\s*(?:in(?:ch(?:es)?)?|["”″])?\b/g, (_, a, b) => `${a} × ${b} in`)
+      .replace(/\b(\d+)x(\d+)In\b/gi, (_, a, b) => `${a} × ${b} in`)
+  }
+  return t
 }
 
 export function analyzeText(text, options = {}) {

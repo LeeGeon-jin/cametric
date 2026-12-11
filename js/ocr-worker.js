@@ -193,6 +193,30 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
   const resolved = resolveOcrTessLang(opts.lang || opts.locale || workerLocale)
   const worker = await getOcrWorker(progress, { lang: resolved.uiLang })
   const locale = worker.__cametricLocale || resolved.locale
+  // CA pack classifier → drive OCR params (whitelist/PSM); unused preferImperialLabel removed.
+  // Soft hook: optional `ocrAssist` (e.g. future digit-fraction pack) may supply whitelist/psm/
+  // skipRedCircle / postProcess without owning this path permanently.
+  const caHint = opts.caHint || null
+  const ocrAssist = opts.ocrAssist || null
+  const ocrHints = {
+    ...(caHint?.ocrHints || {}),
+    ...(ocrAssist?.ocrHints || ocrAssist || {}),
+  }
+  const skipRedCircle =
+    !!ocrHints?.skipRedCircle ||
+    !!opts.preferImperialLabel ||
+    !!caHint?.imperialRelevant
+  if (ocrHints?.whitelist || ocrHints?.psm) {
+    try {
+      await worker.setParameters({
+        tessedit_char_whitelist: ocrHints.whitelist || OCR_CHAR_WHITELIST,
+        preserve_interword_spaces: '1',
+        tessedit_pageseg_mode: ocrHints.psm || '6',
+      })
+    } catch {
+      /* optional */
+    }
+  }
   const first = await recognizeOnce(worker, canvasOrDataUrl, locale)
   let best = first
   // Second pass only when we have a canvas-like source
@@ -218,10 +242,23 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
       /* preprocess optional */
     }
   }
+  // Restore default whitelist after CA-hinted passes
+  if (ocrHints?.whitelist || ocrHints?.psm) {
+    try {
+      await worker.setParameters({
+        tessedit_char_whitelist: OCR_CHAR_WHITELIST,
+        preserve_interword_spaces: '1',
+        tessedit_pageseg_mode: '6',
+      })
+    } catch {
+      /* optional */
+    }
+  }
   // R18/R19 B: red-circle plate → interior crop OCR (ring confuses LSTM) + LIMIT rewrite.
   // Never invent digits from layout alone — only promote digits OCR actually read.
+  // CA imperial classes skip this UK LIMIT path so price/recipe/lumber are not overridden.
   try {
-    const layout = detectRedCircleSign(canvasOrDataUrl)
+    const layout = skipRedCircle ? null : detectRedCircleSign(canvasOrDataUrl)
     if (layout?.found && canvasOrDataUrl && canvasOrDataUrl.width) {
       let crop = null
       try {
@@ -403,8 +440,42 @@ export async function recognizeImage(canvasOrDataUrl, onProgress, options = {}) 
   } catch {
     /* layout optional */
   }
+  // Fraction-sensitive CA classes (recipe/nutrition): half-cup misread → uncertain
+  if (ocrHints?.fractionSensitive) {
+    const before = String(best.beforeText || best.rawApiText || '')
+    const win = String(best.text || '')
+    if (/[½¼¾]/.test(before) && !/[½¼¾]/.test(win) && /\b\d+\s*cups?\b/i.test(win)) {
+      best.uncertain = true
+      best.fractionMisread = true
+    }
+  }
+  // Lumber: promote glued `2x4` / `2x4In` into convertible text when class says lumber
+  if (ocrHints?.family === 'lumber') {
+    const raw = `${best.text || ''} ${best.rawApiText || ''} ${best.rawWordText || ''}`
+    const m = raw.match(/\b(\d)\s*[x×X]\s*(\d)\b/)
+    if (m && (!best.text || !/\d\s*[x×]\s*\d/.test(best.text))) {
+      best = {
+        ...best,
+        text: `${m[1]} × ${m[2]} in`,
+        rejected: false,
+        caLumberPromoted: true,
+      }
+    } else if (/\b\d+x\d+In\b/i.test(raw)) {
+      const mm = raw.match(/\b(\d+)x(\d+)In\b/i)
+      if (mm) {
+        best = {
+          ...best,
+          text: `${mm[1]} × ${mm[2]} in`,
+          rejected: false,
+          uncertain: true,
+          caLumberPromoted: true,
+        }
+      }
+    }
+  }
   // R27: final uncertain from per-char confidence / glyph / incomplete digits
-  best.uncertain = !!best.rejected || ocrLooksUncertain(best)
+  best.uncertain = !!best.rejected || !!best.uncertain || ocrLooksUncertain(best)
+  if (caHint) best.caHint = caHint
   return best
 }
 
