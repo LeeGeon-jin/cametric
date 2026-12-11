@@ -67,55 +67,6 @@ function locationTerritoryForOpts() {
   return !!state.location?.territory || false
 }
 
-function gateOptionsForUi(text = '') {
-  const prefs = readPrefs()
-  const manualSrc = $('srcConfig')?.value || prefs.srcConfig || 'AUTO'
-  const srcConfig = resolvedSrcConfig(text || state.lastRawText || '')
-  const lang = state.lang || prefs.lang || 'en'
-  const languages =
-    (typeof navigator !== 'undefined' && navigator.languages && [...navigator.languages]) ||
-    (typeof navigator !== 'undefined' && navigator.language ? [navigator.language] : [])
-  const timeZone =
-    (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || ''
-  const locationRegion = locationRegionForOpts()
-  return {
-    srcConfig,
-    manualSrc,
-    lang,
-    languages,
-    timeZone,
-    locationRegion,
-    locationCountry: locationCountryForOpts(),
-    locationTerritory: locationTerritoryForOpts(),
-  }
-}
-
-/** R16: industry UI only for US/CA/UK; elsewhere hidden and prefs ignored. */
-function industryFromSrc() {
-  if (!isUscaukContext(gateOptionsForUi())) return 'off'
-  const industryEl = $('industryMode')
-  if (industryEl && industryEl.value) return industryEl.value
-  return 'auto'
-}
-
-function syncIndustryVisibility() {
-  const wrap = $('industryControls')
-  const sel = $('industryMode')
-  const show = isUscaukContext(gateOptionsForUi())
-  if (wrap) {
-    wrap.classList.toggle('hidden', !show)
-    wrap.setAttribute('aria-hidden', show ? 'false' : 'true')
-  }
-  if (sel) {
-    sel.disabled = !show
-    if (show) {
-      const prefs = readPrefs()
-      const keep = sel.value && sel.value !== 'off' ? sel.value : prefs.industryMode || 'auto'
-      sel.value = keep === 'off' ? 'auto' : keep
-    }
-  }
-}
-
 function currencyLocale() {
   return state.lang === 'zh' ? 'zh-CN' : state.lang === 'zh-TW' ? 'zh-TW' : state.lang || 'en'
 }
@@ -581,7 +532,7 @@ function engineOptions(text = '') {
     srcConfig,
     sourceCurrencyConfig,
     currencyConfig,
-    industryMode: industryFromSrc(),
+    industryMode: 'auto',
     languages,
     timeZone,
     locationRegion,
@@ -622,7 +573,6 @@ function seedLocationFromLocale() {
     }
   }
   if (typeof window !== 'undefined') window.__cametricLocation = state.location
-  syncIndustryVisibility()
   return state.location
 }
 
@@ -663,7 +613,6 @@ async function refreshLocationRegion() {
     if (typeof window !== 'undefined') {
       window.__cametricLocation = resolved
     }
-    syncIndustryVisibility()
     return resolved
   } catch (err) {
     const fallback = {
@@ -691,7 +640,6 @@ async function refreshLocationRegion() {
     }
     state.location = fallback
     if (typeof window !== 'undefined') window.__cametricLocation = fallback
-    syncIndustryVisibility()
     return fallback
   }
 }
@@ -893,16 +841,12 @@ function bindPrefs() {
   if ($('srcConfig')) $('srcConfig').value = prefs.srcConfig || 'AUTO'
   populateCurrencySelect(prefs.currencyConfig || 'OFF')
   populateSourceCurrencySelect(prefs.sourceCurrencyConfig || 'OFF')
-  if ($('industryMode')) $('industryMode').value = prefs.industryMode || 'auto'
   if ($('langSelect')) $('langSelect').value = lang
-  syncIndustryVisibility()
 
   $('srcConfig')?.addEventListener('change', (e) => {
     writePrefs({ srcConfig: e.target.value })
     // Manual region lock / AUTO re-resolve GPS→IP→locale
-    void refreshLocationRegion().then(() => {
-      syncIndustryVisibility()
-    })
+    void refreshLocationRegion()
   })
   $('currencyConfig')?.addEventListener('change', (e) => {
     writePrefs({ currencyConfig: e.target.value })
@@ -922,16 +866,10 @@ function bindPrefs() {
     setStatus(t('currency_set', 'Currency updated'), 'currency_set')
     updateFxTimeLabel(state.fx)
   })
-  $('industryMode')?.addEventListener('change', (e) => {
-    // R16: only persist industry while US/CA/UK UI is visible
-    if (!isUscaukContext(gateOptionsForUi())) return
-    writePrefs({ industryMode: e.target.value })
-  })
   $('langSelect')?.addEventListener('change', async (e) => {
     const next = e.target.value
     writePrefs({ lang: next, langManual: true, langMigratedV2: true })
     await loadI18n(next) // applyI18n → refreshDynamicUiAfterLang
-    syncIndustryVisibility()
   })
 
   return lang

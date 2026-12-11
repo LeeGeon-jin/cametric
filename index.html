@@ -100,29 +100,11 @@
       </div>
     </header>
 
-    <!-- Industry mode (Q2) — US/CA/UK only (R16); Manual always available -->
+    <!-- Manual OCR entry (industry mode dropdown removed) -->
     <div
       id="industryBar"
-      class="shrink-0 px-2 sm:px-3 py-1.5 flex items-center gap-2 border-b border-slate-800 bg-slate-950/80 z-30"
+      class="shrink-0 px-2 sm:px-3 py-1.5 flex items-center justify-end gap-2 border-b border-slate-800 bg-slate-950/80 z-30"
     >
-      <div id="industryControls" class="flex items-center gap-2 flex-1 min-w-0">
-        <label for="industryMode" class="text-[11px] text-slate-400 shrink-0" data-i18n="industry_label"
-          >Industry</label
-        >
-        <select
-          id="industryMode"
-          class="flex-1 min-w-0 text-xs sm:text-sm bg-slate-800 border border-slate-600 rounded-md px-2 py-1.5"
-        >
-          <option value="auto" data-i18n="industry_auto">Auto</option>
-          <option value="baking" data-i18n="industry_baking">Baking</option>
-          <option value="grocery" data-i18n="industry_grocery">Grocery</option>
-          <option value="beverage" data-i18n="industry_beverage">Beverage</option>
-          <option value="apparel" data-i18n="industry_apparel">Apparel</option>
-          <option value="auto_repair" data-i18n="industry_auto_repair">Auto repair</option>
-          <option value="weather" data-i18n="industry_weather">Weather</option>
-          <option value="gas" data-i18n="industry_gas">Gas / fuel</option>
-        </select>
-      </div>
       <details id="manualPanel" class="relative shrink-0">
         <summary
           class="text-[10px] text-slate-300 cursor-pointer bg-slate-800 px-2 py-1.5 rounded border border-slate-600 list-none"

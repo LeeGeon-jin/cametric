@@ -255,15 +255,10 @@ test('9: currencyConfig Q7 wording keys exist in en pack', () => {
   assert.ok(app.includes('populateCurrencySelect'))
 })
 
-test('2: industryMode visible (not sr-only)', () => {
+test('2: industryMode dropdown removed; Manual panel remains', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
-  assert.ok(html.includes('id="industryMode"'))
-  const block = html.slice(
-    html.indexOf('id="industryMode"') - 200,
-    html.indexOf('id="industryMode"') + 200,
-  )
-  assert.ok(!block.includes('sr-only'), 'industryMode nearby markup must not be sr-only')
-  assert.ok(html.includes('data-i18n="industry_label"'))
+  assert.ok(!html.includes('id="industryMode"'))
+  assert.ok(html.includes('id="manualPanel"'))
 })
 
 test('10: install prompt at bottom with iOS guide + dismiss', () => {
