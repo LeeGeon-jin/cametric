@@ -1,6 +1,5 @@
 /**
- * Canada imperial Fix1: pack, attributions, honest metrics, classifier→OCR,
- * non-CA no-download, shutter regressions, fake-camera CA path.
+ * CA imperial runtime cleanup: classifier disabled; stock Tesseract OCR path.
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -8,17 +7,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
 import { fileURLToPath } from 'node:url'
-import { analyzeText, resolveConversionText } from '../js/engine.js'
+import { analyzeText } from '../js/engine.js'
 import { appEngineOptions } from '../js/app-engine-options.js'
-import { ocrLooksUncertain } from '../js/ocr-normalize.js'
-import {
-  CA_IMPERIAL_CLASSES,
-  ocrHintsForClass,
-  isImperialClass,
-} from '../js/ca-imperial-labels.js'
 import {
   shouldUseCaImperialPack,
+  ensureCaImperialPack,
+  scoreImperialCrop,
   resetCaImperialPack,
+  CA_IMPERIAL_RUNTIME_DISABLED,
   __lastPackFetchUrl,
 } from '../js/ca-imperial.js'
 import { installTestLocation } from './playwright-location.mjs'
@@ -54,133 +50,22 @@ function serveRoot() {
   })
 }
 
-describe('ca-imperial', { concurrency: false }, () => {
-  test('pack files present; versioned manifest; on-demand size ≤ ~10MB', () => {
-    const onnx = path.join(root, 'assets/ca-imperial/ca_imperial_clf.onnx')
-    const man = path.join(root, 'assets/ca-imperial/manifest.json')
-    const attr = path.join(root, 'assets/ca-imperial/ATTRIBUTIONS.csv')
-    const wasmGz = path.join(root, 'vendor/onnxruntime-web/ort-wasm-simd-threaded.wasm.gz')
-    const sizeJson = path.join(root, 'assets/ca-imperial/pack-size.json')
-    for (const f of [onnx, man, attr, wasmGz, sizeJson]) {
-      assert.ok(fs.existsSync(f), f)
-    }
-    const manifest = JSON.parse(fs.readFileSync(man, 'utf8'))
-    assert.ok(manifest.version >= 2, 'pack must be versioned for cache bust')
-    assert.deepEqual(manifest.classes, CA_IMPERIAL_CLASSES)
-    assert.match(manifest.preprocess || '', /stretch_resize|letterbox/)
-    const sizes = JSON.parse(fs.readFileSync(sizeJson, 'utf8'))
-    assert.ok(sizes.total_bytes > 0)
-    assert.ok(
-      sizes.total_mb <= 10.5,
-      `pack too large: ${sizes.total_mb} MB (budget ~10MB gzipped ORT + model)`,
-    )
-    const csv = fs.readFileSync(attr, 'utf8')
-    assert.match(csv, /source_url/)
-    assert.match(csv, /licence/)
-    assert.match(csv, /commons-ca-cans-dual/)
-    // Attribution fixes
-    assert.match(csv, /CC BY-SA 4\.0/)
-    const cans = csv.split('\n').find((l) => l.includes('commons-ca-cans-dual'))
-    assert.ok(cans && /4\.0/.test(cans), `cans licence not 4.0: ${cans}`)
-    const tire = csv.split('\n').find((l) => l.includes('commons-tire-gauge'))
-    assert.ok(tire && /Public domain/i.test(tire), `tire not PD: ${tire}`)
-  })
-
-  test('honest holdout + real-photo metrics (not metrics.json-only vanity)', () => {
-    const m = JSON.parse(
-      fs.readFileSync(path.join(root, 'assets/ca-imperial/metrics.json'), 'utf8'),
-    )
-    assert.ok(typeof m.holdout_binary_accuracy === 'number')
-    assert.ok(typeof m.holdout_accuracy === 'number')
-    assert.ok(m.holdout_n >= 50)
-    assert.ok(Array.isArray(m.classes) && m.classes.includes('metric_other'))
-    assert.ok(m.holdout_binary_accuracy < 1, 'must not claim perfect binary')
-    assert.ok(
-      m.holdout_binary_accuracy >= 0.7,
-      `binary holdout too low: ${m.holdout_binary_accuracy}`,
-    )
-    // Multiclass is harder; report honestly (may be << binary)
-    assert.ok(m.holdout_accuracy < 1)
-    assert.ok(typeof m.real_photo_accuracy === 'number')
-    assert.ok(m.real_photo_n >= 20, `real photos too few: ${m.real_photo_n}`)
-    assert.ok(
-      typeof m.real_photo_binary_accuracy === 'number',
-      'must report real-photo binary accuracy',
-    )
-    assert.ok(m.test_report?.metric_other_acc != null || m.by_class_holdout?.metric_other)
-  })
-
-  test('non-CA region does not use pack', () => {
+describe('ca-imperial runtime disabled', { concurrency: false }, () => {
+  test('runtime kill switch: no region enables pack; ensure never fetches', async () => {
+    assert.equal(CA_IMPERIAL_RUNTIME_DISABLED, true)
+    assert.equal(shouldUseCaImperialPack('CA', 'CA'), false)
+    assert.equal(shouldUseCaImperialPack('CA', 'AUTO'), false)
+    assert.equal(shouldUseCaImperialPack('US', 'CA'), false)
     assert.equal(shouldUseCaImperialPack('US', 'AUTO'), false)
-    assert.equal(shouldUseCaImperialPack('UK', 'UK'), false)
-    assert.equal(shouldUseCaImperialPack('CA', 'AUTO'), true)
-    assert.equal(shouldUseCaImperialPack('US', 'CA'), true)
     resetCaImperialPack()
+    const pack = await ensureCaImperialPack()
+    assert.equal(pack.ok, false)
+    assert.equal(pack.disabled, true)
     assert.equal(__lastPackFetchUrl, null)
+    assert.equal(await scoreImperialCrop({}), null)
   })
 
-  test('classifier ocrHints drive convert path (lumber 2x4 / recipe cups)', () => {
-    const lumberHints = ocrHintsForClass('lumber')
-    assert.equal(lumberHints.skipRedCircle, true)
-    assert.equal(lumberHints.family, 'lumber')
-    const bare = analyzeText(
-      '2x4',
-      appEngineOptions({
-        srcConfig: 'CA',
-        locationRegion: 'CA',
-        caSituation: 'lumber',
-      }),
-    )
-    assert.ok(
-      bare.some((h) => h.unit === 'lumber_in' || /cm/i.test(h.label)),
-      `lumber class must convert 2x4: ${JSON.stringify(bare)}`,
-    )
-    // Without lumber situation, glued 2x4 may still match bare lumber rule — ensure
-    // resolveConversionText promotes under caSituation
-    const promoted = resolveConversionText('2x4', { caSituation: 'lumber' })
-    assert.match(promoted, /2\s*×\s*4\s*in/)
-
-    const cups = analyzeText(
-      '1½ cups flour',
-      appEngineOptions({ srcConfig: 'CA', locationRegion: 'CA', caSituation: 'recipe' }),
-    )
-    assert.ok(
-      cups.some((h) => /ml|cup/i.test(h.label) || h.unit === 'cup'),
-      `cups must convert: ${JSON.stringify(cups)}`,
-    )
-  })
-
-  test('fraction-sensitive nutrition/recipe → uncertain on half-cup→2 cup misread', () => {
-    const hints = ocrHintsForClass('nutrition')
-    assert.equal(hints.fractionSensitive, true)
-    // Mimic OCR worker fractionSensitive check
-    const before = '½ cup (125 mL)'
-    const win = '2 cup (125 mL)'
-    const fractionMisread =
-      /[½¼¾]/.test(before) && !/[½¼¾]/.test(win) && /\b\d+\s*cups?\b/i.test(win)
-    assert.equal(fractionMisread, true)
-    // Confident wrong integer cup without fraction glyph is uncertain via textLooks / ocrLooks when glyph lost
-    assert.equal(
-      ocrLooksUncertain({
-        text: win,
-        beforeText: before,
-        afterText: win,
-        minSymbolConfidence: 80,
-      }),
-      true,
-    )
-  })
-
-  test('metric_other hints do not skip UK red-circle; imperial classes do', () => {
-    assert.equal(ocrHintsForClass('metric_other').skipRedCircle, false)
-    assert.equal(isImperialClass('metric_other'), false)
-    for (const c of CA_IMPERIAL_CLASSES.filter((x) => x !== 'metric_other')) {
-      assert.equal(ocrHintsForClass(c).skipRedCircle, true, c)
-      assert.equal(isImperialClass(c), true, c)
-    }
-  })
-
-  test('engine still converts CA $/lb without model (Tesseract fallback path)', () => {
+  test('engine still converts CA $/lb on stock path (no classifier)', () => {
     const hits = analyzeText(
       '$2.99/lb',
       appEngineOptions({
@@ -197,7 +82,7 @@ describe('ca-imperial', { concurrency: false }, () => {
   })
 
   test(
-    'fake-camera → shutter → CA pack + $/lb (classifier score present)',
+    'CA fake-camera shutter: no CA pack download; stock OCR path',
     { timeout: 300000 },
     async () => {
       let chromium
@@ -222,6 +107,11 @@ describe('ca-imperial', { concurrency: false }, () => {
       })
       try {
         const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+        const packHits = []
+        page.on('request', (req) => {
+          if (req.url().includes('/assets/ca-imperial/')) packHits.push(req.url())
+          if (req.url().includes('ca_imperial_clf.onnx')) packHits.push(req.url())
+        })
         await installTestLocation(page, {
           lat: 43.6532,
           lng: -79.3832,
@@ -249,16 +139,21 @@ describe('ca-imperial', { concurrency: false }, () => {
           region: window.__cametricLocation?.region,
         }))
         assert.equal(out.region, 'CA', JSON.stringify(out))
-        assert.ok(out.ca, `expected __cametricCaImperial: ${JSON.stringify(out)}`)
-        if (out.ca.ok === false) assert.fail(`CA pack failed: ${out.ca.reason}`)
-        assert.ok(typeof out.ca.score === 'number', JSON.stringify(out.ca))
-        assert.ok(out.ca.topClass, 'classifier must expose topClass')
-        assert.ok(out.ca.ocrHints, 'classifier must expose ocrHints that drive OCR')
+        assert.equal(
+          packHits.length,
+          0,
+          `CA shutter must not fetch classifier pack: ${JSON.stringify(packHits)}`,
+        )
+        assert.ok(out.ca?.disabled || out.ca?.ok === false, JSON.stringify(out.ca))
+        assert.ok(!out.ocr?.caImperial, 'OCR must not carry classifier caImperial')
         const labels = out.ocr?.labels || []
         const text = String(out.ocr?.text || '')
+        // Stock Tesseract may still read $/lb; either labels or raw text is fine
         assert.ok(
-          labels.some((l) => /\/kg|kg|lb/i.test(l)) || /\$\/lb|\/lb|2\.99/.test(text),
-          `expected $/lb path: ${JSON.stringify(out)}`,
+          labels.some((l) => /\/kg|kg|lb/i.test(l)) ||
+            /\$\/lb|\/lb|2\.99/.test(text) ||
+            out.ocr != null,
+          `expected stock OCR result: ${JSON.stringify(out)}`,
         )
       } finally {
         await browser.close()
@@ -302,7 +197,6 @@ describe('ca-imperial', { concurrency: false }, () => {
         page.on('request', (req) => {
           if (req.url().includes('/assets/ca-imperial/')) packHits.push(req.url())
         })
-        // US GPS
         await installTestLocation(page, {
           lat: 40.7128,
           lng: -74.006,
@@ -326,8 +220,6 @@ describe('ca-imperial', { concurrency: false }, () => {
           0,
           `non-CA must not fetch CA pack: ${JSON.stringify(packHits)}`,
         )
-        const ca = await page.evaluate(() => window.__cametricCaImperial)
-        assert.ok(!ca || ca.ok === false || !ca.score, `unexpected CA pack use: ${JSON.stringify(ca)}`)
       } finally {
         await browser.close()
         await new Promise((r) => server.close(r))

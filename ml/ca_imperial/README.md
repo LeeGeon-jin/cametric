@@ -1,8 +1,14 @@
 # Canada imperial pack (training)
 
-Situation codes **C1–C12** are data-collection priorities. The shipped model is a
-**13-way dual-head** classifier (`price_lb` … `misc_imperial` + `metric_other`)
-that **drives OCR whitelist/PSM** (not decorative).
+**Runtime disabled in the app** (`CA_IMPERIAL_RUNTIME_DISABLED`): shutter OCR is
+stock Tesseract only — no pack download/load, no whitelist/PSM/red-circle
+intervention from this classifier.
+
+Offline training notes below are retained for research; they are not wired into
+production OCR while the runtime kill switch is on.
+
+Situation codes **C1–C12** are data-collection priorities. The model is a
+**13-way dual-head** classifier (`price_lb` … `misc_imperial` + `metric_other`).
 
 ```bash
 python3 ml/ca_imperial/synthesize.py       # train/val/test; randomized text
