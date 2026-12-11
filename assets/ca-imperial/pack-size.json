@@ -1,10 +1,6 @@
 {
   "files": [
     {
-      "path": "assets/ca-imperial/ca_imperial_clf.onnx",
-      "bytes": 324325
-    },
-    {
       "path": "assets/ca-imperial/manifest.json",
       "bytes": 591
     },
@@ -21,6 +17,6 @@
       "bytes": 2961303
     }
   ],
-  "total_bytes": 3339613,
-  "total_mb": 3.185
+  "total_bytes": 3015288,
+  "total_mb": 2.876
 }

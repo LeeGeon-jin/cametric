@@ -193,17 +193,17 @@ test('r2-13: UK source → imperial gallon 4.546 L', () => {
   assert.ok(enriched.label.includes(expected.toFixed(2)))
 })
 
-test('r2-14: industry mode locks full unit pool', () => {
-  assert.equal(hitAllowedByIndustry({ kind: 'unit', unit: 'mph' }, 'apparel'), false)
+test('r2-14: industry unit-filtering disabled (all hits kept)', () => {
+  assert.equal(hitAllowedByIndustry({ kind: 'unit', unit: 'mph' }, 'apparel'), true)
   assert.equal(hitAllowedByIndustry({ kind: 'apparel', unit: 'us_shoe' }, 'apparel'), true)
-  assert.equal(hitAllowedByIndustry({ kind: 'unit', unit: 'mph' }, 'auto_repair'), true)
-  assert.equal(hitAllowedByIndustry({ kind: 'unit', unit: 'cup' }, 'baking'), true)
-  const apparelOnly = analyzeText('US 8 and 60 mph and 2 lb', {
+  const mixed = analyzeText('US 8 and 60 mph and 2 lb', {
     industryMode: 'apparel',
     targetCurrency: 'OFF',
+    srcConfig: 'US',
+    manualSrc: 'US',
   })
-  assert.ok(apparelOnly.every((h) => h.kind === 'apparel'))
-  assert.ok(!apparelOnly.some((h) => h.unit === 'mph'))
+  assert.ok(mixed.some((h) => h.kind === 'apparel' || h.unit === 'us_shoe'))
+  assert.ok(mixed.some((h) => h.unit === 'mph' || /km\/h/.test(h.label || '')))
 })
 
 test('r2-3/4: top bar responsive + manual panel not over status', () => {
