@@ -10,7 +10,7 @@ Saved verbatim mandate: Project store `internal/cametric-google-ai-full-spec.md`
 
 1.2 Technology Stack (No-Backend): runs entirely in browser.
 - Frontend: Vanilla HTML5 / Tailwind CSS via CDN (or Vite + Vanilla JS for production). Ultra-lightweight.
-- OCR: tesseract.js (v5+) run locally inside a Web Worker.
+- Recognition (v2): vision model through the `/api/recognize` Vercel proxy (OpenRouter); conversions stay local. (Local Tesseract OCR was removed.)
 - Offline & caching: Google Workbox via custom Service Worker (`sw.js`).
 - Storage: IndexedDB (native) for snapshots, exchange rates, scan histories.
 
@@ -25,12 +25,11 @@ cametric/
 ├── css/styles.css
 ├── js/app.js          # Main controller & UI orchestrator
 ├── js/camera.js       # Camera stream & canvas capturing
-├── js/ocr-worker.js   # Tesseract OCR wrapper
+├── js/recognize-client.js # /api/recognize client + overlay export
 ├── js/engine.js       # Regex patterns & conversion logic
 ├── js/storage.js      # IndexedDB wrapper for history and configurations
 ├── assets/icons/icon-192x192.png
 ├── assets/icons/icon-512x512.png
-├── assets/models/     # Tesseract traineddata for 100% offline
 └── i18n/*.json          # 35 UI languages (complete packs)
 ```
 
@@ -74,7 +73,7 @@ Keep zh + ja. EU-24 food-label official langs: bg, hr, cs, da, nl, en, et, fi, f
 
 ### sw.js (Workbox)
 
-- Strategy 1 Cache First: Tesseract language models (`.traineddata.gz`), local CSS/JS engine files, UI icons.
+- Strategy 1 Cache First: local CSS/JS engine files, UI icons.
 - Strategy 2 Network First with Cache Fallback: currency exchange rate API endpoint.
 - Intercept network fetches for offline operation.
 
@@ -138,13 +137,13 @@ Dual layer: video/frozen image + overlay bboxes from Tesseract.
 
 ## 3.4 Snapshot Workflow
 
-Snap → freeze frame to canvas → OCR (prefer `#focalBox` region) → engine regex → overlay tooltips → IndexedDB history (image base64 + metric JSON).
+Snap / auto-capture → freeze (≤1280px JPEG) → `/api/recognize` vision items → deterministic engine → in-place overlay at `box_2d` → IndexedDB history (image base64 + metric JSON).
 
 ## 4. UI/UX Layout (Q7 wins over Q6 where they conflict)
 
 - Body: `bg-slate-900 text-slate-100` Tailwind dark slate.
 - **Top bar:** logo ("CA" blue / "Metric" white) + green `networkStatus` · `srcConfig` (🇺🇸 US Imperial/USD, 🇬🇧 UK Imperial/GBP) · `langSelect` (zh/en/ja/es) far right.
-- **Main:** `#videoFeed`, `#focalBox` dashed align guide, `#overlayContainer`, `#frozenCanvasFrame`.
+- **Main:** `#videoFeed`, `#overlayContainer`, `#frozenCanvasFrame`.
 - **Footer:** `historyBtn` | `shutterBtn` | "货币转换" + `currencyConfig` OFF/CNY/JPY/EUR/TWD.
 
 First visit: `navigator.language` → zh|en|ja|es.
@@ -154,7 +153,7 @@ First visit: `navigator.language` → zh|en|ja|es.
 1. `index.html` (Tailwind CDN) + `manifest.json`
 2. `camera.js` + shutter freeze
 3. `engine.js` full regexes + FX
-4. `ocr-worker.js` focal-box OCR
+4. `recognize-client.js` vision recognition client
 5. `sw.js` Workbox offline
 6. i18n JSON packs
 7. Tests before push

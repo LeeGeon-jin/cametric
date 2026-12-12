@@ -31,15 +31,10 @@ if (typeof globalThis.localStorage === 'undefined') {
 test('r3-1: DOM chips are the single label set; canvas labels off by default', () => {
   const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
   const cam = fs.readFileSync(path.join(root, 'js/camera.js'), 'utf8')
-  assert.ok(app.includes('placeDomBubbles'))
-  assert.ok(
-    app.includes('Collision avoidance') ||
-      app.includes('clash') ||
-      app.includes('resolveBubbleLayout'),
-  )
-  assert.ok(app.includes('drawLabels: false'))
+  assert.ok(app.includes('renderInPlaceOverlay'))
+  assert.ok(app.includes("className =\n      'metric-chip"))
   assert.ok(!app.includes('synthesizeBoxesFromHits'))
-  assert.match(cam, /drawLabels\s*=\s*opts\.drawLabels\s*===\s*true/)
+  assert.ok(!/drawBBoxes/.test(cam))
 })
 
 test('r3-2: Manual Analyze is list-only (no fake overlay boxes)', () => {

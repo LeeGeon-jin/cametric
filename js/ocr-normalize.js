@@ -5,7 +5,7 @@
 
 const UNICODE_FRAC_CLASS = '\\u00bc-\\u00be\\u2150-\\u215e'
 
-/** Chars needed for grocery / road / recipe OCR (R14 #A1). Shared with ocr-worker. */
+/** Chars needed for grocery / road / recipe OCR (R14 #A1). */
 export const OCR_CHAR_WHITELIST =
   '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ' +
   "$£€¢°./\\-#'\"%() ,:" +

@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#3B82F6" />
     <meta
       name="description"
-      content="CAMetric — camera OCR for imperial units & price-to-metric conversion"
+      content="CAMetric — camera recognition for imperial units & price-to-metric conversion"
     />
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/icons/icon-192x192.png" sizes="192x192" />
@@ -100,9 +100,9 @@
       </div>
     </header>
 
-    <!-- Manual OCR entry (industry mode dropdown removed) -->
+    <!-- Manual text entry -->
     <div
-      id="industryBar"
+      id="manualBar"
       class="shrink-0 px-2 sm:px-3 py-1.5 flex items-center justify-end gap-2 border-b border-slate-800 bg-slate-950/80 z-30"
     >
       <details id="manualPanel" class="relative shrink-0">
@@ -139,26 +139,11 @@
         ></video>
         <img
           id="frozenCanvasFrame"
-          class="hidden absolute inset-0 w-full h-full object-contain bg-black brightness-50"
+          class="hidden absolute inset-0 w-full h-full object-contain bg-black"
           alt="Frozen capture"
           data-i18n-alt="frozen_alt"
         />
-        <canvas
-          id="bboxCanvas"
-          class="absolute inset-0 w-full h-full pointer-events-none"
-        ></canvas>
         <div id="overlayContainer" class="absolute inset-0 pointer-events-none"></div>
-
-        <div
-          id="focalBox"
-          class="absolute w-72 h-44 border-2 border-dashed border-blue-400/90 rounded-lg flex items-center justify-center pointer-events-none shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]"
-        >
-          <span
-            class="text-blue-100/90 text-xs sm:text-sm font-medium px-2 py-1 rounded bg-slate-950/50"
-            data-i18n="align_label"
-            >Align Target Label Here</span
-          >
-        </div>
 
         <div
           class="absolute left-0 right-0 bottom-0 p-2 bg-gradient-to-t from-slate-950/90 to-transparent pointer-events-none"
@@ -166,12 +151,12 @@
           <div class="flex items-center justify-between gap-2 pointer-events-auto">
             <p id="statusText" class="text-xs text-slate-300 truncate flex-1"></p>
             <button
-              id="resumeBtn"
+              id="retakeBtn"
               type="button"
-              class="text-xs px-2 py-1 rounded border border-slate-600 bg-slate-800/80"
-              data-i18n="resume"
+              class="hidden text-xs px-2 py-1 rounded border border-slate-600 bg-slate-800/80"
+              data-i18n="retake"
             >
-              Live
+              Retake
             </button>
           </div>
         </div>
@@ -206,14 +191,25 @@
       class="shrink-0 border-t border-slate-800 bg-slate-950 px-2 sm:px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 flex flex-col gap-1.5"
     >
       <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 sm:gap-2 min-h-[4.5rem]">
-        <button
-          id="historyBtn"
-          type="button"
-          class="justify-self-start flex flex-col items-center gap-1 text-slate-200"
-        >
-          <span class="text-xl" aria-hidden="true">📜</span>
-          <span class="text-[11px] sm:text-xs" data-i18n="history">History Log</span>
-        </button>
+        <div class="justify-self-start flex items-start gap-2 sm:gap-3">
+          <button
+            id="historyBtn"
+            type="button"
+            class="flex flex-col items-center gap-1 text-slate-200"
+          >
+            <span class="text-xl" aria-hidden="true">📜</span>
+            <span class="text-[11px] sm:text-xs" data-i18n="history">History Log</span>
+          </button>
+          <button
+            id="uploadBtn"
+            type="button"
+            class="flex flex-col items-center gap-1 text-slate-200"
+          >
+            <span class="text-xl" aria-hidden="true">🖼️</span>
+            <span class="text-[11px] sm:text-xs" data-i18n="upload_photo">Upload photo</span>
+          </button>
+          <input id="photoInput" type="file" accept="image/*" class="hidden" />
+        </div>
 
         <button
           id="shutterBtn"
@@ -225,7 +221,17 @@
           <span class="block w-8 h-8 sm:w-10 sm:h-10 mx-auto rounded-full bg-blue-500"></span>
         </button>
 
-        <div class="justify-self-end text-[10px] text-slate-500 leading-tight text-right max-w-[7.5rem] sm:max-w-[11rem] whitespace-normal break-words" id="fxTimeLabel"></div>
+        <div class="justify-self-end flex flex-col items-end gap-1 max-w-[7.5rem] sm:max-w-[11rem]">
+          <button
+            id="saveAlbumBtn"
+            type="button"
+            class="hidden flex flex-col items-center gap-1 text-slate-200"
+          >
+            <span class="text-xl" aria-hidden="true">💾</span>
+            <span class="text-[11px] sm:text-xs" data-i18n="save_album">Save to Album</span>
+          </button>
+          <div class="text-[10px] text-slate-500 leading-tight text-right whitespace-normal break-words" id="fxTimeLabel"></div>
+        </div>
       </div>
 
       <div
@@ -299,7 +305,6 @@
       <ul id="historyList" class="flex-1 overflow-y-auto p-3 space-y-3"></ul>
     </section>
 
-    <script src="./vendor/tesseract/tesseract.min.js"></script>
     <script type="module" src="./js/app.js"></script>
   </body>
 </html>

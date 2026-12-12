@@ -134,7 +134,7 @@ test('r2-8: migrate old auto-lang prefs so rematch as auto', () => {
 test('r2-9: double-tap only on camera view helpers', () => {
   const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
   assert.ok(app.includes('isCameraSnapTarget'))
-  assert.ok(app.includes('#resumeBtn'))
+  assert.ok(app.includes('#retakeBtn'))
   assert.ok(app.includes('#resultsList'))
 })
 
@@ -214,12 +214,10 @@ test('r2-3/4: top bar responsive + manual panel not over status', () => {
   assert.ok(!html.includes('top-[6.75rem]'))
 })
 
-test('r2-1: overlay labels beside bbox (app + camera)', () => {
+test('r2-1: v2 in-place overlay maps box_2d onto the frozen image', () => {
   const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
-  assert.ok(app.includes('word.x1') || app.includes('x1 ??'))
-  assert.ok(app.includes('placeDomBubbles'))
-  const cam = fs.readFileSync(path.join(root, 'js/camera.js'), 'utf8')
-  assert.ok(cam.includes('x + bw'))
+  assert.ok(app.includes('renderInPlaceOverlay'))
+  assert.ok(app.includes('box_2d'))
 })
 
 test('manual/demo harness synthesizes bboxes beside hits (not left stack)', () => {

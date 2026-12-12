@@ -1,10 +1,20 @@
 /**
- * Main UI orchestrator (PROMPT_SPEC + Q7 layout + fix-11).
+ * Main UI orchestrator (v2: OpenRouter vision via /api/recognize + deterministic local engine).
  */
 
 import { CameraController } from './camera.js'
-import { recognizeImage, mapBoxesToFullFrame } from './ocr-worker.js'
-import { textLooksOcrUncertain, ocrLooksUncertain } from './ocr-normalize.js'
+import { textLooksOcrUncertain } from './ocr-normalize.js'
+import {
+  RecognizeError,
+  canvasToJpegBlob,
+  canvasToJpegDataUrl,
+  compressToCanvas,
+  loadImageFile,
+  recognizeImage,
+  renderExportCanvas,
+  saveToAlbum,
+} from './recognize-client.js'
+import { convertRecognizedItems } from './recognize-items.js'
 import {
   analyzeText,
   resolveConversionText,
@@ -15,7 +25,6 @@ import {
   TARGET_FX_CURRENCIES,
   currencyOptionLabel,
   inferRegionPreset,
-  resolveBubbleLayout,
   resolveFxSourceOptions,
   sourceCurrency,
   isUscaukContext,
@@ -44,7 +53,11 @@ const state = {
   lang: 'en',
   lastResults: [],
   lastRawText: '',
-  lastBoxes: [],
+  /** v2 vision: sanitized API items, converted rows, frozen JPEG */
+  lastItems: [],
+  lastConverted: [],
+  frozenUrl: '',
+  country: 'OTHER',
   statusKey: null,
   /** R19: GPS → IP → locale resolved region { region, source, country } */
   location: null,
@@ -228,8 +241,14 @@ function refreshDynamicUiAfterLang() {
     )
   } else if (state.statusKey === 'done_none') {
     setStatus(t('done_none', 'Scan complete — no units found'), 'done_none')
-  } else if (state.statusKey === 'camera_ready') {
-    setStatus(t('camera_ready', 'Align label in the box, then snap'), 'camera_ready')
+  } else if (state.statusKey === 'auto_capture_ready') {
+    setStatus(t('auto_capture_ready'), 'auto_capture_ready')
+  } else if (state.statusKey === 'network_required') {
+    setStatus(t('network_required'), 'network_required')
+  } else if (state.statusKey === 'rate_limited') {
+    setStatus(t('rate_limited'), 'rate_limited')
+  } else if (state.statusKey === 'recognize_failed') {
+    setStatus(t('recognize_failed'), 'recognize_failed')
   } else if (state.statusKey === 'fx_ok' || state.statusKey === 'fx_stale') {
     // R12 #1: re-paint with dataDate/source — never raw `{d}` / `{s}`
     updateFxTimeLabel(state.fx)
@@ -244,13 +263,12 @@ function refreshDynamicUiAfterLang() {
   // Always refresh the dock FX chip on lang change
   updateFxTimeLabel(state.fx)
 
-  if (state.lastRawText) {
+  if (state.lastItems.length) {
+    applyRecognition(state.lastItems)
+  } else if (state.lastRawText) {
     const results = analyzeText(state.lastRawText, engineOptions(state.lastRawText))
     state.lastResults = results
     renderResultsList(results)
-    if (state.lastBoxes?.length && camera) {
-      placeDomBubbles(results, state.lastBoxes)
-    }
   } else if (state.lastResults?.length) {
     renderResultsList(state.lastResults)
   }
@@ -326,117 +344,50 @@ function escapeHtml(s) {
 function clearOverlayDom() {
   const overlay = $('overlayContainer')
   if (overlay) overlay.innerHTML = ''
-  camera?.clearOverlay()
 }
 
-function findBoxForHit(hit, fullBoxes) {
-  if (!fullBoxes?.length) return null
-  const raw = String(hit.raw || '').toLowerCase()
-  return (
-    fullBoxes.find(
-      (b) =>
-        raw &&
-        b.label &&
-        (raw.includes(String(b.label).toLowerCase()) ||
-          String(b.label).toLowerCase().includes(raw)),
-    ) || null
-  )
-}
-
-function rectsOverlap(a, b, pad = 4) {
-  return !(
-    a.right + pad <= b.left ||
-    a.left - pad >= b.right ||
-    a.bottom + pad <= b.top ||
-    a.top - pad >= b.bottom
-  )
-}
-
-function applyDraftPositions(drafts) {
-  for (const d of drafts) {
-    d.el.style.left = `${d.leftPct}%`
-    d.el.style.top = `${Math.min(88, d.topPct)}%`
-  }
-}
-
-/** Place DOM chips; Collision avoidance via measured rects; re-check after animation. */
-function placeDomBubbles(enriched, fullBoxes) {
+/** Paint metric chips in place over the frozen image at each item's box_2d. */
+function renderInPlaceOverlay(converted) {
   const container = $('overlayContainer')
   if (!container) return
   container.innerHTML = ''
-  state.lastBoxes = fullBoxes || []
-  const host = container.getBoundingClientRect()
-  const drafts = []
-
-  enriched.forEach((hit, i) => {
-    const bubble = document.createElement('div')
-    bubble.className =
-      'pointer-events-none absolute z-20 max-w-[70%] rounded-md bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-xs sm:text-sm font-semibold px-2 py-1 shadow-lg'
-    bubble.textContent = hit.label || hit.metricLabel || ''
-    bubble.style.visibility = 'hidden'
-    container.appendChild(bubble)
-
-    const word = findBoxForHit(hit, fullBoxes)
-    let leftPct
-    let topPct
-    if (word && camera) {
-      const p = camera.contentNormToElementNorm(
-        Math.min(0.92, (word.x1 ?? word.x0 ?? 0) + 0.012),
-        word.y0 ?? 0,
-      )
-      leftPct = p.x * 100
-      topPct = p.y * 100
-    } else {
-      leftPct = 52
-      topPct = 18 + i * 8
+  const lay = camera?.contentLayout()
+  if (!lay) return
+  for (const row of converted) {
+    const [ymin, xmin, ymax, xmax] = row.item.box_2d
+    const x = lay.offsetX + (xmin / 1000) * lay.dispW
+    const y = lay.offsetY + (ymin / 1000) * lay.dispH
+    const w = ((xmax - xmin) / 1000) * lay.dispW
+    const h = ((ymax - ymin) / 1000) * lay.dispH
+    const chip = document.createElement('div')
+    chip.className =
+      'metric-chip pointer-events-none absolute z-20 rounded-md bg-slate-950/95 border border-emerald-400/80 text-emerald-300 font-bold px-1 shadow-lg animate-pulse-once'
+    chip.textContent = row.label
+    chip.dataset.label = row.label
+    chip.style.visibility = 'hidden'
+    container.appendChild(chip)
+    let font = Math.max(11, Math.min(26, h * 0.8))
+    chip.style.fontSize = `${font}px`
+    const maxW = lay.hostW * 0.94
+    while (chip.offsetWidth > maxW && font > 9) {
+      font -= 1
+      chip.style.fontSize = `${font}px`
     }
-    bubble.style.left = `${leftPct}%`
-    bubble.style.top = `${topPct}%`
-    bubble.style.transform = 'translateY(-10%)'
-    void bubble.offsetWidth
-    const br = bubble.getBoundingClientRect()
-    drafts.push({
-      el: bubble,
-      leftPct,
-      topPct,
-      widthPx: br.width || 80,
-      heightPx: br.height || 28,
-    })
-  })
+    const cw = Math.max(w, chip.offsetWidth)
+    const ch = Math.max(h, chip.offsetHeight)
+    chip.style.width = `${cw}px`
+    chip.style.height = `${ch}px`
+    const left = Math.min(Math.max(0, x + w / 2 - cw / 2), Math.max(0, lay.hostW - cw))
+    const top = Math.min(Math.max(0, y + h / 2 - ch / 2), Math.max(0, lay.hostH - ch))
+    chip.style.left = `${left}px`
+    chip.style.top = `${top}px`
+    chip.style.visibility = 'visible'
+  }
+}
 
-  const hostBox = { width: host.width, height: host.height }
-  resolveBubbleLayout(drafts, hostBox)
-  applyDraftPositions(drafts)
-  for (const d of drafts) {
-    d.el.style.visibility = 'visible'
-    requestAnimationFrame(() => d.el.classList.add('animate-pulse-once'))
-  }
-
-  // After animation, remeasure real rects and re-resolve if anything still overlaps.
-  const recheck = () => {
-    const host2 = container.getBoundingClientRect()
-    for (const d of drafts) {
-      const br = d.el.getBoundingClientRect()
-      d.widthPx = br.width || d.widthPx
-      d.heightPx = br.height || d.heightPx
-      d.leftPct = (br.left - host2.left) / Math.max(1, host2.width) * 100
-      d.topPct = (br.top - host2.top) / Math.max(1, host2.height) * 100
-    }
-    resolveBubbleLayout(drafts, { width: host2.width, height: host2.height })
-    applyDraftPositions(drafts)
-  }
-  let pending = drafts.length
-  if (!pending) return
-  for (const d of drafts) {
-    const onEnd = () => {
-      d.el.removeEventListener('animationend', onEnd)
-      pending -= 1
-      if (pending <= 0) recheck()
-    }
-    d.el.addEventListener('animationend', onEnd)
-  }
-  // Fallback if animationend never fires
-  setTimeout(recheck, 800)
+function setFrozenUi(frozen) {
+  $('retakeBtn')?.classList.toggle('hidden', !frozen)
+  $('saveAlbumBtn')?.classList.toggle('hidden', !(frozen && state.lastConverted.length))
 }
 
 let camera
@@ -532,7 +483,6 @@ function engineOptions(text = '') {
     srcConfig,
     sourceCurrencyConfig,
     currencyConfig,
-    industryMode: 'auto',
     languages,
     timeZone,
     locationRegion,
@@ -645,136 +595,133 @@ async function refreshLocationRegion() {
 }
 
 
-async function onShutter() {
+/** Convert sanitized API items with the deterministic engine and paint list + in-place overlay. */
+function applyRecognition(items) {
+  const converted = convertRecognizedItems(items, {
+    country: state.country,
+    engineOptions: (text) => engineOptions(text),
+  })
+  state.lastItems = items
+  state.lastConverted = converted
+  state.lastResults = converted.map((r) => ({ ...r.hit, raw: r.item.raw_text, label: r.label }))
+  state.lastRawText = ''
+  renderResultsList(state.lastResults)
+  renderInPlaceOverlay(converted)
+  setFrozenUi(true)
+  return converted
+}
+
+function resetToLive({ keepStatus = false } = {}) {
+  clearOverlayDom()
+  state.lastRawText = ''
+  state.lastItems = []
+  state.lastConverted = []
+  state.frozenUrl = ''
+  renderResultsList([])
+  camera?.resumeLive()
+  camera?.resetMotionWatch()
+  setFrozenUi(false)
+  if (!keepStatus) {
+    setStatus(t('auto_capture_ready'), 'auto_capture_ready')
+  }
+}
+
+function recognitionErrorKey(err) {
+  if (err instanceof RecognizeError) {
+    if (err.code === 'rate_limited') return 'rate_limited'
+    if (err.code === 'network') return 'network_required'
+  }
+  return 'recognize_failed'
+}
+
+/** Freeze the (already ≤1280px) canvas, call /api/recognize, overlay converted values. */
+async function runRecognition(canvas, { auto = false } = {}) {
   if (state.busy) return
-  if (!camera) return
+  if (!navigator.onLine) {
+    setStatus(t('network_required'), 'network_required')
+    return
+  }
   state.busy = true
   $('shutterBtn')?.setAttribute('disabled', 'true')
-  setStatus(t('scanning', 'Scanning…'), 'scanning')
+  $('uploadBtn')?.setAttribute('disabled', 'true')
   clearOverlayDom()
-  // Daily FX: use cache; no snap force-refresh / 60s timer (R6)
-
+  state.lastItems = []
+  state.lastConverted = []
   try {
-    const { canvas: crop, full, offset } = camera.snapFocalRegion()
-    if (full) camera.setContentSize(full.width, full.height)
-    const frozenUrl = camera.showFrozen(full || crop)
-    setStatus(t('ocr_running', 'OCR running…'), 'ocr_running')
+    const dataUrl = canvasToJpegDataUrl(canvas)
+    state.frozenUrl = camera.showFrozen(dataUrl)
+    camera.setContentSize(canvas.width, canvas.height)
+    setFrozenUi(true)
+    setStatus(t('recognizing'), 'recognizing')
 
-    // CA imperial classifier runtime is disabled — stock Tesseract OCR only
-    // (no pack download/load, no whitelist/PSM/red-circle intervention from CA pack).
-    const prefsSnap = readPrefs()
-    if (typeof window !== 'undefined') {
-      window.__cametricCaImperial = {
-        ok: false,
-        disabled: true,
-        reason: 'ca_imperial_runtime_disabled',
-      }
-    }
-
-    const ocr = await recognizeImage(
-      crop,
-      (m) => {
-        if (m?.status === 'recognizing text' && m.progress != null) {
-          setStatus(
-            `${t('ocr_running', 'OCR running…')} ${Math.round(m.progress * 100)}%`,
-            'ocr_running',
-          )
-        }
-      },
-      {
-        lang: state.lang || prefsSnap.lang || 'en',
-      },
-    )
-
-    const fullBoxes = mapBoxesToFullFrame(ocr.boxes, offset)
-    const opts = {
-      ...engineOptions(ocr.text),
-      // R23: rule-layer posted-digit promotion when red-circle layout found
-      signLayout: ocr.signLayout || null,
-      redCircleSign: !!ocr.signLayout?.found,
-      incompletePostedDigit: !!ocr.incompletePostedDigit,
-      minSymbolConfidence: ocr.minSymbolConfidence ?? null,
-      minWordConfidence: ocr.minWordConfidence ?? null,
-    }
-    // R27: UI OCR text MUST equal the string used for conversion
-    const conversionText = resolveConversionText(ocr.text || '', opts)
-    const results = analyzeText(conversionText, opts)
-    state.lastRawText = conversionText
-    state.lastBoxes = fullBoxes
-    state.lastOcrMeta = {
-      rejected: !!ocr.rejected,
-      uncertain: !!ocr.uncertain,
-      signLayout: ocr.signLayout || null,
-      meanConfidence: ocr.meanConfidence ?? null,
-      minSymbolConfidence: ocr.minSymbolConfidence ?? null,
-      conversionText,
-    }
-    // R21/R27: expose last shutter OCR; text === conversion text
-    if (typeof window !== 'undefined') {
-      window.__cametricLastOcr = {
-        text: conversionText,
-        rejected: !!ocr.rejected,
-        uncertain: !!ocr.uncertain || !!ocr.incompletePostedDigit,
-        labels: results.map((r) => r.label),
-        signLayoutApplied: !!ocr.signLayoutApplied,
-        incompletePostedDigit: !!ocr.incompletePostedDigit,
-      }
-    }
-
-    // Canvas = rectangles only; DOM = single chip set (no duplicate labels)
-    const rectBoxes = results
-      .map((r) => findBoxForHit(r, fullBoxes))
-      .filter(Boolean)
-      .map((b) => ({ ...b, label: undefined }))
-    camera.drawBBoxes(rectBoxes.length ? rectBoxes : fullBoxes.map((b) => ({ ...b, label: undefined })), {
-      drawLabels: false,
-    })
-    placeDomBubbles(results, fullBoxes)
-    renderResultsList(results)
+    const country = resolvedSrcConfig('')
+    state.country = country
+    const items = await recognizeImage(dataUrl, country)
+    const converted = applyRecognition(items)
 
     await addHistoryEntry({
       ts: Date.now(),
-      text: conversionText,
-      results,
-      thumb: camera.thumbDataUrl(full || crop),
-      image: frozenUrl,
+      text: items.map((i) => i.raw_text).join(' | '),
+      results: state.lastResults,
+      thumb: camera.thumbDataUrl(canvas),
+      image: dataUrl,
     })
 
-    // R22/R27 C: per-char confidence / incomplete digits
-    const uncertain =
-      !!ocr.rejected ||
-      !!ocr.uncertain ||
-      !!ocr.incompletePostedDigit ||
-      ocrLooksUncertain({ ...ocr, text: conversionText })
-    if (uncertain) {
-      const hitBit = results.length
-        ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
+    setStatus(
+      converted.length
+        ? t('done_hits', `Found ${converted.length} conversion(s)`).replace(
             '{n}',
-            String(results.length),
-          ) + ' · '
-        : ''
-      setStatus(
-        hitBit + t('ocr_uncertain', 'OCR uncertain — retake or use Manual OCR'),
-        ocr.rejected ? 'ocr_rejected' : 'ocr_uncertain',
-      )
-    } else {
-      setStatus(
-        results.length
-          ? t('done_hits', `Found ${results.length} conversion(s)`).replace(
-              '{n}',
-              String(results.length),
-            )
-          : t('done_none', 'Scan complete — no units found'),
-        results.length ? 'done_hits' : 'done_none',
-      )
-    }
+            String(converted.length),
+          )
+        : t('done_none', 'Scan complete — no units found'),
+      converted.length ? 'done_hits' : 'done_none',
+    )
   } catch (err) {
     console.error(err)
-    setStatus(`${t('error', 'Error')}: ${err.message || err}`, 'error')
-    camera.resumeLive()
+    const key = recognitionErrorKey(err)
+    resetToLive({ keepStatus: true })
+    setStatus(t(key), key)
   } finally {
     state.busy = false
     $('shutterBtn')?.removeAttribute('disabled')
+    $('uploadBtn')?.removeAttribute('disabled')
+    void auto
+  }
+}
+
+async function onShutter({ auto = false } = {}) {
+  if (state.busy || !camera || camera.frozen) return
+  const video = $('videoFeed')
+  if (!video || video.readyState < 2) return
+  await runRecognition(compressToCanvas(video), { auto })
+}
+
+async function onPhotoPicked(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file || state.busy) return
+  try {
+    const img = await loadImageFile(file)
+    await runRecognition(compressToCanvas(img))
+  } catch (err) {
+    console.error(err)
+    setStatus(t('recognize_failed'), 'recognize_failed')
+  }
+}
+
+async function onSaveAlbum() {
+  if (!state.frozenUrl || !state.lastConverted.length) return
+  try {
+    const canvas = await renderExportCanvas(
+      state.frozenUrl,
+      state.lastConverted.map((r) => ({ label: r.label, box_2d: r.item.box_2d })),
+    )
+    const blob = await canvasToJpegBlob(canvas)
+    const outcome = await saveToAlbum(blob, `cametric-${Date.now()}.jpg`)
+    if (outcome !== 'cancelled') setStatus(t('album_saved'), 'album_saved')
+  } catch (err) {
+    console.error(err)
+    setStatus(`${t('error', 'Error')}: ${err.message || err}`, 'error')
   }
 }
 
@@ -907,10 +854,10 @@ function showInstallHint() {
 function isCameraSnapTarget(el) {
   if (!el || !el.closest) return false
   // Only camera media plane — not Live button, results list, or other chrome
-  if (el.closest('#resumeBtn, #resultsList, #statusText, button, a, select, details, summary, input, textarea, label')) {
+  if (el.closest('#retakeBtn, #resultsList, #statusText, button, a, select, details, summary, input, textarea, label')) {
     return false
   }
-  return !!(el.closest('#videoFeed, #frozenCanvasFrame, #focalBox, #bboxCanvas, #overlayContainer') ||
+  return !!(el.closest('#videoFeed, #frozenCanvasFrame, #overlayContainer') ||
     el.id === 'viewport')
 }
 
@@ -953,13 +900,14 @@ async function init() {
     setNetworkStatus(true, false)
     refreshFx()
   })
-  window.addEventListener('offline', () => setNetworkStatus(false, true))
+  window.addEventListener('offline', () => {
+    setNetworkStatus(false, true)
+    setStatus(t('network_required'), 'network_required')
+  })
 
   camera = new CameraController({
     video: $('videoFeed'),
-    overlay: $('bboxCanvas'),
     frozenImg: $('frozenCanvasFrame'),
-    focalBox: $('focalBox'),
     onError: (err) => {
       setStatus(
         t(
@@ -976,7 +924,12 @@ async function init() {
       $('videoFeed')?.videoWidth || 1280,
       $('videoFeed')?.videoHeight || 720,
     )
-    setStatus(t('camera_ready', 'Align label in the box, then snap'), 'camera_ready')
+    setStatus(t('auto_capture_ready'), 'auto_capture_ready')
+    camera.startMotionWatch(() => void onShutter({ auto: true }), {
+      onHold: () => {
+        if (!state.busy && !camera.frozen) setStatus(t('auto_capture_hold'), 'auto_capture_hold')
+      },
+    })
   }
 
   // R20: locale/TZ immediately; GPS/IP updates region later (never block shutter/manual)
@@ -987,21 +940,20 @@ async function init() {
   seedLocationFromLocale()
   void refreshLocationRegion()
 
-  $('shutterBtn')?.addEventListener('click', onShutter)
+  $('shutterBtn')?.addEventListener('click', () => void onShutter())
+  $('uploadBtn')?.addEventListener('click', () => $('photoInput')?.click())
+  $('photoInput')?.addEventListener('change', onPhotoPicked)
+  $('saveAlbumBtn')?.addEventListener('click', onSaveAlbum)
+  window.addEventListener('resize', () => {
+    if (state.lastConverted.length) renderInPlaceOverlay(state.lastConverted)
+  })
   $('historyBtn')?.addEventListener('click', openHistory)
   $('historyClose')?.addEventListener('click', closeHistory)
   $('historyClear')?.addEventListener('click', async () => {
     await clearHistory()
     openHistory()
   })
-  $('resumeBtn')?.addEventListener('click', () => {
-    clearOverlayDom()
-    state.lastRawText = ''
-    state.lastBoxes = []
-    renderResultsList([])
-    camera.resumeLive()
-    setStatus(t('camera_ready', 'Align label in the box, then snap'), 'camera_ready')
-  })
+  $('retakeBtn')?.addEventListener('click', () => resetToLive())
   $('installDismiss')?.addEventListener('click', () => {
     writePrefs({ installDismissed: true })
     $('installHint')?.classList.add('hidden')
@@ -1012,9 +964,11 @@ async function init() {
     const results = analyzeText(text, engineOptions(text))
     // Manual Analyze: list only — no fake overlay boxes
     state.lastRawText = text
-    state.lastBoxes = []
+    state.lastItems = []
+    state.lastConverted = []
     clearOverlayDom()
     renderResultsList(results)
+    setFrozenUi(!!camera?.frozen)
     const uncertain = textLooksOcrUncertain(text)
     const hitMsg = results.length
       ? t('done_hits', `Found ${results.length} conversion(s)`).replace(

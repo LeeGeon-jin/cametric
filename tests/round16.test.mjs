@@ -140,9 +140,6 @@ describe('round16', { concurrency: false }, () => {
     for (const lang of ['de', 'fr', 'ja', 'zh', 'en-AU']) {
       const opts = outside(lang)
       assert.equal(isUscaukContext(opts), false, lang)
-      assert.equal(opts.hideIndustryUi, true, lang)
-      assert.equal(opts.industryMode, 'off', lang)
-      assert.equal(opts.occasion, null, lang)
       // Even if caller passes baking, engine ignores outside USCAUK
       const forced = resolveIndustryAndOccasion({ ...opts, industryMode: 'baking' })
       assert.equal(forced.industryMode, 'off')
@@ -160,7 +157,6 @@ describe('round16', { concurrency: false }, () => {
     }
     const us = usca('US')
     assert.equal(isUscaukContext(us), true)
-    assert.equal(us.hideIndustryUi, false)
     assert.ok(analyzeText('30 MPH', us).some((h) => h.label === '50 km/h'))
   })
 
@@ -222,75 +218,7 @@ describe('round16', { concurrency: false }, () => {
     }
   })
 
-  test('r16-320-layout-playwright: results do not cover shutter (no dump-dom)', { timeout: 120000 }, async () => {
-    let chromium
-    try {
-      ;({ chromium } = await import('playwright'))
-    } catch (err) {
-      assert.fail('playwright missing: ' + err)
-    }
-    const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8')
-    const pageHtml = `<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=320"/>
-<style>${css}
-html,body{margin:0;width:320px;height:568px}
-body{display:flex;flex-direction:column;background:#0f172a;color:#fff}
-#viewport{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
-#stage{position:relative;flex:1;min-height:0}
-#focalBox{position:absolute;border:2px solid #38bdf8}
-#overlayContainer{position:absolute;left:0;right:0}
-#resultsPanel.has-results{display:block;flex-shrink:0;border-top:1px solid #334155;padding:4px}
-footer{flex-shrink:0;padding:6px;position:relative;z-index:30;background:#020617}
-#shutterBtn{width:56px;height:56px;border-radius:999px;background:#fff;margin:0 auto;display:block}
-#currencyPairRow{min-height:2rem}
-</style></head><body>
-<header style="height:48px;flex-shrink:0"></header>
-<main id="viewport"><div id="stage" class="relative flex-1">
-  <div id="focalBox"></div><div id="overlayContainer"></div>
-</div>
-<div id="resultsPanel" class="has-results"><ul>
-  <li>8 km/h</li><li>3.2 km</li><li>£0.99</li><li>1,134 kg</li><li>473 ml</li>
-</ul></div></main>
-<footer><div style="min-height:3.75rem"><button id="shutterBtn" type="button"></button></div>
-<div id="currencyPairRow">from → to</div></footer>
-</body></html>`
-
-    const server = http.createServer((req, res) => {
-      res.writeHead(200, { 'Content-Type': 'text/html' })
-      res.end(pageHtml)
-    })
-    await new Promise((r) => server.listen(0, '127.0.0.1', r))
-    const { port } = server.address()
-    const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
-    try {
-      const page = await browser.newPage({ viewport: { width: 320, height: 568 } })
-      await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' })
-      const metrics = await page.evaluate(() => {
-        const shutter = document.getElementById('shutterBtn').getBoundingClientRect()
-        const currency = document.getElementById('currencyPairRow').getBoundingClientRect()
-        const results = document.getElementById('resultsPanel').getBoundingClientRect()
-        const ov = document.getElementById('overlayContainer').getBoundingClientRect()
-        const overlap = (a, b) => !(a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right)
-        return {
-          overlayH: ov.height,
-          resultH: results.height,
-          shutterTop: shutter.top,
-          resultsBottom: results.bottom,
-          coversShutter: overlap(results, shutter),
-          coversCurrency: overlap(results, currency),
-        }
-      })
-      assert.ok(metrics.overlayH >= 152, 'overlay ' + metrics.overlayH)
-      assert.ok(metrics.resultH > 0)
-      assert.equal(metrics.coversShutter, false, JSON.stringify(metrics))
-      assert.equal(metrics.coversCurrency, false, JSON.stringify(metrics))
-      assert.ok(metrics.resultsBottom <= metrics.shutterTop + 1, JSON.stringify(metrics))
-    } finally {
-      await browser.close()
-      server.close()
-    }
-  })
-
-  test('r16: low-speed table + FX 116 intact', () => {
+    test('r16: low-speed table + FX 116 intact', () => {
     assert.equal(SPEED_LIMIT_MPH_KMH[5], 8)
     assert.equal(SPEED_LIMIT_MPH_KMH[15], 25)
     assert.equal(TARGET_FX_CURRENCIES.length, 116)

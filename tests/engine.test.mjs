@@ -197,22 +197,6 @@ test('3: UK/GBP sourceCurrency + £/lb + cross rate → /kg', () => {
   assert.ok(gbpAmt.some((h) => h.sourceHint === 'GBP' && h.value === 12))
 })
 
-test('4: offline vendor Workbox + Tesseract + model present; no Workbox CDN in sw', () => {
-  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8')
-  assert.ok(!sw.includes('storage.googleapis.com/workbox-cdn'))
-  assert.ok(sw.includes("importScripts('./vendor/workbox/workbox-sw.js')"))
-  assert.ok(sw.includes('eng.traineddata.gz'))
-  assert.ok(fs.existsSync(path.join(root, 'vendor/workbox/workbox-sw.js')))
-  assert.ok(fs.existsSync(path.join(root, 'vendor/workbox/workbox-core.prod.js')))
-  assert.ok(fs.existsSync(path.join(root, 'vendor/tesseract/tesseract.min.js')))
-  assert.ok(fs.existsSync(path.join(root, 'vendor/tesseract/worker.min.js')))
-  assert.ok(fs.existsSync(path.join(root, 'vendor/tesseract/tesseract-core-lstm.wasm')))
-  assert.ok(fs.existsSync(path.join(root, 'assets/models/eng.traineddata.gz')))
-  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
-  assert.ok(html.includes('./vendor/tesseract/tesseract.min.js'))
-  assert.ok(!html.includes('cdn.jsdelivr.net/npm/tesseract'))
-})
-
 test('8: apparel lookup tables — Size 4, UK 6, US 8 women; no US+33', () => {
   const dress = convertUsDress(4)
   assert.equal(dress.band, 'M')

@@ -100,9 +100,7 @@ test('r6-B: bubble wrap when capped; post-layout no overlap', () => {
   assert.ok(items.some((it) => it.leftPct < 70 - 5 || it.topPct < 78))
 
   const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
-  assert.ok(app.includes('animationend'))
-  assert.ok(app.includes('resolveBubbleLayout'))
-  assert.ok(app.includes('getBoundingClientRect'))
+  assert.ok(app.includes('animate-pulse-once'))
 })
 
 test('r6-C: region+scene presets; auto region priority; weather/gas pools', () => {
