@@ -120,7 +120,6 @@ export function defaultPrefs() {
     currencyConfig: 'OFF',
     sourceCurrencyConfig: 'OFF',
     srcConfig: 'AUTO',
-    industryMode: 'auto',
     installDismissed: false,
   }
 }

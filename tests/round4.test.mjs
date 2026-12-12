@@ -15,9 +15,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 test('r4-1: collision uses getBoundingClientRect actual sizes', () => {
   const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
-  assert.ok(app.includes('getBoundingClientRect'))
-  assert.ok(app.includes('resolveBubbleLayout') || app.includes('rectsOverlap'))
-  assert.ok(app.includes('placeDomBubbles'))
+  assert.ok(app.includes('offsetWidth'))
+  assert.ok(app.includes('contentLayout'))
 })
 
 test('r4-2/3: 320 zh/ja lang visible; src wraps; zh full 所在地 text', () => {

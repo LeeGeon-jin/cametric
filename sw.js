@@ -7,9 +7,9 @@ workbox.core.clientsClaim()
 
 workbox.core.setCacheNameDetails({ prefix: 'cametric' })
 
-const REV = 'v2.2.0-acebee47'
+const REV = 'v2.2.0-b677fbb7'
 
-// App shell + offline OCR model + local vendor libs
+// App shell + local vendor libs (recognition needs network: /api/recognize)
 workbox.precaching.precacheAndRoute([
   { url: './index.html', revision: REV },
   { url: './manifest.json', revision: REV },
@@ -51,8 +51,9 @@ workbox.precaching.precacheAndRoute([
   { url: './i18n/zh-TW.json', revision: REV },
   { url: './i18n/zh.json', revision: REV },
   { url: './js/app.js', revision: REV },
+  { url: './js/recognize-client.js', revision: REV },
+  { url: './js/recognize-items.js', revision: REV },
   { url: './js/camera.js', revision: REV },
-  { url: './js/ocr-worker.js', revision: REV },
   { url: './js/ocr-normalize.js', revision: REV },
   { url: './js/engine.js', revision: REV },
   { url: './js/currencies.js', revision: REV },
@@ -69,8 +70,6 @@ workbox.precaching.precacheAndRoute([
   { url: './js/storage.js', revision: REV },
   { url: './assets/icons/icon-192x192.png', revision: REV },
   { url: './assets/icons/icon-512x512.png', revision: REV },
-  // Precache OCR model on SW install (offline-first)
-  { url: './assets/models/eng.traineddata.gz', revision: REV },
   { url: './vendor/workbox/workbox-sw.js', revision: REV },
   { url: './vendor/workbox/workbox-core.prod.js', revision: REV },
   { url: './vendor/workbox/workbox-precaching.prod.js', revision: REV },
@@ -78,23 +77,18 @@ workbox.precaching.precacheAndRoute([
   { url: './vendor/workbox/workbox-strategies.prod.js', revision: REV },
   { url: './vendor/workbox/workbox-expiration.prod.js', revision: REV },
   { url: './vendor/workbox/workbox-cacheable-response.prod.js', revision: REV },
-  { url: './vendor/tesseract/tesseract.min.js', revision: REV },
-  { url: './vendor/tesseract/worker.min.js', revision: REV },
-  { url: './vendor/tesseract/tesseract-core-lstm.js', revision: REV },
-  { url: './vendor/tesseract/tesseract-core-lstm.wasm', revision: REV },
-  { url: './vendor/tesseract/tesseract-core-lstm.wasm.js', revision: REV },
-  { url: './vendor/tesseract/tesseract-core-simd-lstm.js', revision: REV },
-  { url: './vendor/tesseract/tesseract-core-simd-lstm.wasm', revision: REV },
-  { url: './vendor/tesseract/tesseract-core-simd-lstm.wasm.js', revision: REV },
 ])
 
-// Strategy 1: Cache First — models, CSS/JS, icons, local vendor
+// Never cache the recognition proxy.
+workbox.routing.registerRoute(
+  ({ url }) => url.pathname.startsWith('/api/'),
+  new workbox.strategies.NetworkOnly(),
+)
+
+// Strategy 1: Cache First — local vendor + static data
 workbox.routing.registerRoute(
   ({ url }) =>
-    url.pathname.includes('/assets/models/') ||
     url.pathname.includes('/assets/ca-imperial/') ||
-    url.pathname.endsWith('.traineddata') ||
-    url.pathname.endsWith('.traineddata.gz') ||
     url.pathname.endsWith('.wasm') ||
     url.pathname.endsWith('.wasm.gz') ||
     url.pathname.includes('/vendor/'),

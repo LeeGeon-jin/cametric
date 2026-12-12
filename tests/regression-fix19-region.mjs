@@ -60,7 +60,6 @@ export function policyProbe(region, locationRegion = region) {
     limit30,
     bare350Empty: bare350.length === 0,
     ozOk: oz.some((h) => h.unit === 'oz'),
-    hideIndustry: !!opts.hideIndustryUi,
   }
 }
 

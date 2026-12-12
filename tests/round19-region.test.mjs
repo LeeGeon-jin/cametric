@@ -63,7 +63,6 @@ describe('round19-region', { concurrency: false }, () => {
     const us = policyProbe('US')
     assert.equal(us.usca, true)
     assert.ok(us.limit30.includes('50 km/h'))
-    assert.equal(us.hideIndustry, false)
 
     const uk = policyProbe('UK')
     assert.equal(uk.usca, true)
@@ -71,7 +70,6 @@ describe('round19-region', { concurrency: false }, () => {
 
     const de = policyProbe('OTHER', 'OTHER')
     assert.equal(de.usca, false)
-    assert.equal(de.hideIndustry, true)
     // Outside: bare bake empty; explicit oz still converts
     assert.equal(de.bare350Empty, true)
     assert.equal(de.ozOk, true)

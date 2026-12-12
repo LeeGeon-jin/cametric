@@ -6,8 +6,6 @@
 import {
   resolveFxSourceOptions,
   getCrossRate,
-  resolveIndustryAndOccasion,
-  isUscaukContext,
 } from './engine.js'
 
 /**
@@ -21,7 +19,6 @@ export function appEngineOptions({
   srcConfig = 'US',
   sourceCurrencyConfig = 'OFF',
   currencyConfig = 'OFF',
-  industryMode = 'auto',
   languages = null,
   timeZone = '',
   locationRegion = '',
@@ -52,12 +49,6 @@ export function appEngineOptions({
   })
   const fxEnabled = currencyConfig !== 'OFF' && fxSrc.source !== 'OFF'
   const rate = fxEnabled ? getCrossRate(fxSrc.source, currencyConfig, fxCache) : null
-  // R16: outside US/CA/UK ignore industry prefs entirely
-  const occ = resolveIndustryAndOccasion({
-    ...gateOpts,
-    industryMode: isUscaukContext(gateOpts) ? industryMode : 'off',
-    text,
-  })
   return {
     text,
     targetCurrency: fxEnabled ? currencyConfig : 'OFF',
@@ -75,9 +66,6 @@ export function appEngineOptions({
     country: locationCountry || undefined,
     locationTerritory: locationTerritory ? true : undefined,
     territory: locationTerritory ? true : undefined,
-    industryMode: occ.industryMode,
-    occasion: occ.occasion,
-    hideIndustryUi: !!occ.hideIndustryUi,
     fxCache,
     exchangeRate: rate,
     includeCurrencyHits: fxEnabled,

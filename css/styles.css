@@ -14,16 +14,6 @@ body {
   background: var(--bg);
 }
 
-#focalBox {
-  left: 50%;
-  top: 42%;
-  transform: translate(-50%, -50%);
-}
-
-#bboxCanvas {
-  touch-action: none;
-}
-
 @keyframes pulse-once {
   0% {
     transform: scale(0.92);
@@ -71,13 +61,18 @@ body {
   text-overflow: unset;
 }
 
-/* Keep overlay chips clear of the in-viewport status strip + dual currency row.
-   Overlay bottom must leave room so chips stay ≥ the focal/viewfinder area.
-   R13 #4: at 320×568 measured overlay height must stay ≥152px (even with results). */
+/* Overlay matches the frozen image element exactly so box_2d maps in place. */
 #overlayContainer {
-  bottom: 5.5rem;
-  top: 0;
-  min-height: 152px;
+  inset: 0;
+}
+
+#overlayContainer .metric-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  line-height: 1;
 }
 
 #currencyPairRow {
@@ -155,12 +150,6 @@ body {
   #viewport > .relative.flex-1 {
     min-height: 36vh;
   }
-  /* R14: keep viewfinder fully visible; results fit ≥3 lines */
-  #focalBox {
-    max-width: calc(100% - 1.25rem);
-    width: min(16rem, calc(100% - 1.25rem));
-    height: 8.75rem;
-  }
   /* R20/R21 G: ≥3 full visible single-line result rows; clear shutter + currency */
   #resultsPanel.has-results {
     /* Keep bottom at footer — compact rows so 3 fit without growing past 100vh */
@@ -208,11 +197,6 @@ body {
   #installHintText {
     font-size: 10px;
     line-height: 1.25;
-  }
-  /* Dual selects: same row, compact type; overlay clears the dock but stays ≥152px */
-  #overlayContainer {
-    bottom: 5.75rem;
-    min-height: 152px;
   }
   footer {
     position: relative;
@@ -264,11 +248,4 @@ body {
 button,
 select {
   min-height: 2rem;
-}
-
-@media (max-height: 700px) {
-  #focalBox {
-    height: 9.5rem;
-    width: 16rem;
-  }
 }

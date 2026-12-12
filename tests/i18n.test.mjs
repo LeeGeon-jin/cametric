@@ -96,8 +96,6 @@ test('Russian matches ru', () => {
 
 test('5: remaining UI string keys present in all packs', () => {
   const required = [
-    'industry_label',
-    'industry_auto',
     'currency_off',
     'currency_cny',
     'src_us',

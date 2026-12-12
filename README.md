@@ -1,23 +1,24 @@
 # CAMetric
 
-Privacy-first **PWA**: point your phone camera at imperial labels / price tags, OCR on-device (Tesseract.js), overlay metric conversions and optional local-currency pricing.
+Privacy-first **PWA**: point your phone camera at imperial labels / price tags; a vision model (via a Vercel serverless proxy to OpenRouter) reads the photo, and **all conversion math stays local and deterministic**. Converted metric values and optional local-currency prices are drawn in place over the frozen photo.
 
 Spec: see [`PROMPT_SPEC.md`](./PROMPT_SPEC.md) (from Google AI Mode Q1–Q7).
 
 ## Features
 
-- Rear-camera preview + focal box + shutter snapshot workflow
-- On-device OCR (Tesseract): whitelist includes `€¢½¼¾…`; normalizes `Ib`/`Ibs`/`1b`→`lb` and `OZ`→`oz`; dual-pass contrast upsample; drops low-confidence / sanity-suspect readings (`2.500 lb`, absurd `215"`) instead of silent wrongs
-- Offline-capable Workbox service worker (models / CSS / JS cache-first; FX network-first)
+- Rear-camera preview with **auto-capture on steady aim**, an always-visible manual shutter, photo upload / album picker and retake. Photos are compressed client-side to a max 1280 px long-edge JPEG before upload
+- Vision recognition via `POST /api/recognize` (country context `US`/`CA`/`UK`/`OTHER`; no manual industry/occasion selection). The model only extracts `raw_text`, `value`, `unit`, `unit_implied`, `currency`, `box_2d`; it never does arithmetic. Outside US/CA/UK only **explicit** imperial unit symbols are extracted
+- **Save to Album:** frozen photo + overlay labels rendered to a JPEG; Web Share (files) on mobile, `<a download>` fallback
+- Internet is required for recognition (offline shows a localized message); the Workbox service worker still caches the app shell (never `/api/`)
 - **Region presets:** Auto (GPS → free IP country → language/timezone; manual lock unchanged) · US · UK · CA · other
-- **Scene / industry:** US/CA/UK only (same region gate as currency FX). Elsewhere the industry dropdown is hidden; only **explicit** imperial tokens convert (`12 oz`, `fl oz`, `gal`, `mph`, `°F`…) — no bare °/speed inference; `mph` stays precise (no limit table); `oz`→weight, `fl oz`/`gal`/`cup`→US customary. US/CA/UK keep AUTO industry + occasion infer.
+- **Region rules:** There is no industry/occasion picker. Outside US/CA/UK only **explicit** imperial tokens convert (`12 oz`, `fl oz`, `gal`, `mph`, `°F`…) — no bare °/speed inference; `mph` stays precise (no limit table); `oz`→weight, `fl oz`/`gal`/`cup`→US customary. US/CA/UK may infer implied imperial units.
 - Units: lb, oz / fl oz (beverage context), gal / pt / qt, cups (US cooking 236.59 ml · **FDA Nutrition Facts ≈240 ml** · UK/CA metric 250 ml), °F / bare °, mph / mpg (UK & CA use imperial gallon; **CA paint cans labeled “gallon” → US gal 3.785 L**), mi, sq ft, acre, psi, stone (+ `12 st 4 lb` merge), `7 lb 8 oz` merge, short/long/metric ton, hp, knots, bare inches (`12"`), clearance (`14'6"`), speed limits
 - **Explicit °C/°F always win** (`Oven 200°C` / `Oven 220C` stays °C). Bare oven °: **UK→°C**; CA ≤260→°C, ≥275→°F (`Roast 25 min at 400°` → 204.44 °C); US→°F. Thermostat/Fever ≥50 → °F. **Weather High/Low:** US→°F; CA/UK ≥50 → °F (`High 72°`), else °C (`High 5°`)
 - **Gas mark:** `Gas mark ½` / `Gas 4` / `GAS 6` → °C (**mark 3 = 160 °C**, standard UK gas mark table)
 - **US/UK speed limits:** posted mph→integer km/h table (5→8, 10→15, 15→25, 20→30, 30→50, 70→110, …) for sign contexts (`Speed limit`, all-caps `MAX SPEED`, bare `Max`/`Limit`/`LIMIT`/`MAXIMUM` N, zones, standalone single-line `N mph`/`N MPH`). Multiline uppercase `N MPH` lists are exact (35→56.33, 5→8.05) and do not inherit a sibling `MAX SPEED` table. Title-case `Max speed` is precise. Real UK red-circle plate layout (canvas) promotes bare OCR digits to `LIMIT N`; free-text “red circle” phrases are not limits. Outside table → nearest 5. CA limits stay km/h. Wind/Gusts/Walk/Hurricane/`Car max` stay precise. `Limit`/`Max` + imperial unit (gal/cups/psi/fl oz/lb…) convert; metric g/kg never emit same-value bubbles; per/each/items/pack/customer/household ≠ limit. Already `km/h` never re-converts. Bare digits alone are never limits. Road-sign **miles→km** to 1 decimal (2→3.2; 5→`8.0`)
 - **ft vs Ft:** lowercase `ft` / `feet` is always length; Hungarian forint is capital `Ft` only (`1 990 Ft`; `990 Ft/kg` keeps `/kg`)
 - Ranges as spans (`1-2 cups`, `65-70°F`, `$2-$3/lb` → lower–upper, never a leading minus); thousands (`12,500 miles`); English `.` decimal; `de`/`fr` `2.500 lb` → `1 134 kg` (English rejects ambiguous `2.500 lb`); `fr` space thousands (`2 500 lb`); large near-integers drop spare decimals
-- Price OCR: US/CA/UK auto keeps `$` / `US$` / `C$` / `CA$` / `£` / `p` / `¢` + ISO. **Short tokens never money** (`P` `D` `K` `L` `Q` `R` `Le` `MT` `Sr` `FG` `KM` `Br`…). `L`/`l` = litres (metric). Elsewhere: only after manual source currency; OFF → no currency bubbles
+- Prices: US/CA/UK auto keeps `$` / `US$` / `C$` / `CA$` / `£` / `p` / `¢` + ISO. **Short tokens never money** (`P` `D` `K` `L` `Q` `R` `Le` `MT` `Sr` `FG` `KM` `Br`…). `L`/`l` = litres (metric). Elsewhere: only after manual source currency; OFF → no currency bubbles
 - Cents / fractions / fr-CA: `99¢`, `79¢/lb`, `2½"`, `1½ cups`, `2,99 $/lb`; no cross-line pack merges (`$3.99/lb` + next-line `2 LB`)
 - Metric unit prices reuse distinctive symbols (`R$ 19,90/kg`, `¥500/kg`, `145.9p/litre`→£/L, `165.9 ¢/L`, `990 HUF/kg`, `99p/100g`) and keep the denominator after FX
 - i18n: 35 UI languages; currency dropdown names via `Intl.DisplayNames`
@@ -96,7 +97,7 @@ Aviation / screen sizes may follow international convention (knots, diagonal inc
 
 ## Language → countries → currencies
 
-Every UI language maps to the countries/regions it covers and their currencies. The Currency FX dropdown offers the **union** of these ISO codes (plus OFF). OCR recognizes codes/symbols (HK dollar as `HK` + `$ `, `NT$`, `R$`, `zł`, `Kč`, `₽`, `€`, `£`, `¥` / `￥`, `₦`, `KSh`, …) with disambiguation.
+Every UI language maps to the countries/regions it covers and their currencies. The Currency FX dropdown offers the **union** of these ISO codes (plus OFF). Recognized codes/symbols (HK dollar as `HK` + `$ `, `NT$`, `R$`, `zł`, `Kč`, `₽`, `€`, `£`, `¥` / `￥`, `₦`, `KSh`, …) with disambiguation.
 
 | Language | Countries / regions | Currencies |
 | --- | --- | --- |
@@ -153,9 +154,11 @@ Or open `index.html` behind HTTPS / localhost. Allow camera permission, align a 
 - `index.html` — shell UI
 - `js/app.js` — orchestrator
 - `js/engine.js` — detection + conversion + FX
-- `js/currencies.js` — language→currency table + OCR currency rules
-- `js/camera.js` — MediaStream + focal crop
-- `js/ocr-worker.js` — Tesseract worker wrapper
+- `js/currencies.js` — language→currency table + currency rules
+- `js/camera.js` — MediaStream + steady-aim motion watch
+- `js/recognize-client.js` — image compression, `/api/recognize` client, overlay export, Save to Album
+- `js/recognize-items.js` — schema sanitising, items → engine text, stability detector
+- `api/recognize.js` — Vercel serverless OpenRouter proxy (rate limited)
 - `js/storage.js` — prefs + IndexedDB history
 - `i18n/*.json` — 35 language packs
 - `sw.js` — Workbox precache / runtime
@@ -165,10 +168,18 @@ Or open `index.html` behind HTTPS / localhost. Allow camera permission, align a 
 
 ```bash
 npm install   # installs playwright (dependency) + Chromium via postinstall
-npm test      # ensure-playwright then full Node test suite (incl. OCR harness)
+npm test      # ensure-playwright then full Node test suite (API handler is tested with a mocked upstream)
 ```
 
-`playwright@1.49.1` is a runtime `dependency` (not only dev) so clean `npm ci` / production-style installs still get the module for `r15-ocr-playwright`. Browsers are fetched by `scripts/ensure-playwright.mjs` on `postinstall` and again at the start of `npm test` (no manual `npx playwright install` needed). Set `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` only if you intentionally skip browser fetch.
+## Deployment (Vercel)
+
+Set these environment variables (never commit them):
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `OPENROUTER_API_KEY` | yes | OpenRouter key, read only by `api/recognize.js` |
+| `OPENROUTER_MODEL` | no | default `meta/muse-ember-1.1:free` |
+| `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` | no | per-IP limit, default 20 requests / 10 min (best effort per warm instance) |
 
 ## License
 
