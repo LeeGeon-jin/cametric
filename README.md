@@ -1,5 +1,29 @@
 # CAMetric
 
+**Point your camera at imperial signs and price tags. See metric, right on the photo.**
+
+👉 **Try it now: https://cametric.vercel.app** — free, open source, no app download, no sign-up, no ads. Works in mobile and desktop browsers.
+
+CAMetric reads imperial numbers and units from a photo (gas station price boards, grocery price tags, road signs and more) and overlays the converted metric values right where they appear. You can also add live currency conversion across 116 currencies, or turn it off. The interface is available in 35 languages.
+
+| Gas prices: $/gal → €/L | Grocery: $/lb → €/kg | Speed limit: mph → km/h |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/01-gas-currency-metric.png" width="240" alt="US gas station prices converted to EUR per litre"> | <img src="docs/screenshots/02-grocery-currency-metric.png" width="240" alt="Canadian market prices per lb converted to EUR per kg"> | <img src="docs/screenshots/03-sign-metric.png" width="240" alt="Speed limit 55 converted to 90 km/h"> |
+
+<sub>Photos in the screenshots above are from Wikimedia Commons: [gas station](https://commons.wikimedia.org/wiki/File:High_fuel_prices_at_Miami_International_Airport_Chevron_station,_April_16,_2011.jpg) by Daniel Christensen ([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)); [market price tags](https://commons.wikimedia.org/wiki/File:Byward_Market_(35011596394).jpg) by Ross Dunn ([CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/)); [speed limit sign](https://commons.wikimedia.org/wiki/File:11_Speed_Limits_Of_Angeles_Crest_Highway_Are_55_MPH_%26_Under.jpg) by The Fun Chronicles ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).</sub>
+
+## Highlights
+
+- 📷 **Camera or upload:** auto-captures when you hold steady, or tap the shutter; or pick a photo from your album.
+- 🔍 **Reads the sign for you:** detects numbers and units. In the US, Canada and the UK it also understands implied imperial units (like $/gal on a gas price board or mph on a speed limit sign); elsewhere it converts clearly written imperial units.
+- 🧮 **Reliable math:** the vision model only reads the photo; all unit and currency conversion is done locally with fixed formulas.
+- 💱 **Optional live currency conversion:** 116 currencies, with daily rates; or switch it off for unit-only conversion.
+- 🖼️ **Results in place:** converted values are drawn over the original numbers, and you can save the converted photo.
+- 🌍 **35 UI languages.**
+- 🆓 **Free and open source** (Apache-2.0).
+
+---
+
 Privacy-first **PWA**: point your phone camera at imperial labels / price tags; a vision model (via a Vercel serverless proxy to OpenRouter) reads the photo, and **all conversion math stays local and deterministic**. Converted metric values and optional local-currency prices are drawn in place over the frozen photo.
 
 Spec: see [`PROMPT_SPEC.md`](./PROMPT_SPEC.md) (from Google AI Mode Q1–Q7).
@@ -178,9 +202,9 @@ Set these environment variables (never commit them):
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | yes | OpenRouter key, read only by `api/recognize.js` |
-| `OPENROUTER_MODEL` | no | default `meta/muse-ember-1.1:free` |
+| `OPENROUTER_MODEL` | no | default `meta/muse-ember-1.1` |
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` | no | per-IP limit, default 20 requests / 10 min (best effort per warm instance) |
 
 ## License
 
-MIT
+Apache-2.0
