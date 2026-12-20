@@ -103,8 +103,8 @@ export function engineCurrencyPrefix(code) {
 
 /**
  * Source currency to apply when a vision price has no USD/CAD/GBP tag.
- * Manual picker wins; else US/CA/UK auto / lock. Ignores the USD placeholder
- * appEngineOptions uses when source FX is OFF.
+ * Manual picker wins; else US/CA/UK auto / lock (including OTHER geo default).
+ * Ignores the USD placeholder appEngineOptions uses when source FX is OFF.
  */
 export function resolveRecognizeSourceCurrency(options = {}) {
   const manual = String(options.manualSourceCurrency || options.sourceCurrencyConfig || 'OFF').toUpperCase()

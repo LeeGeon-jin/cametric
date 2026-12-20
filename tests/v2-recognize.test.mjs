@@ -24,6 +24,9 @@ import {
 } from '../js/recognize-items.js'
 import { saveToAlbum } from '../js/recognize-client.js'
 import { appEngineOptions } from '../js/app-engine-options.js'
+import { resolveFxSourceOptions } from '../js/engine.js'
+import { countryLocalCurrency } from '../js/currencies.js'
+import { resolveAutoRegion } from '../js/region-locate.js'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8')
@@ -356,6 +359,124 @@ test('convertRecognizedItems: OTHER without source currency still drops untagged
     { country: 'OTHER', engineOptions: opts('OTHER') },
   )
   assert.equal(out.length, 0)
+})
+
+function otherGeoOpts(locationCountry, extra = {}) {
+  return (text) =>
+    appEngineOptions({
+      text,
+      lang: 'en',
+      srcConfig: 'AUTO',
+      manualSrc: 'AUTO',
+      sourceCurrencyConfig: 'OFF',
+      currencyConfig: 'CNY',
+      fxCache: FX_AUD,
+      locationCountry,
+      locationRegion: 'OTHER',
+      ...extra,
+    })
+}
+
+test('OTHER + no manual source + geolocated AU/JP converts with local currency', () => {
+  assert.equal(countryLocalCurrency('AU'), 'AUD')
+  assert.equal(countryLocalCurrency('JP'), 'JPY')
+  assert.equal(countryLocalCurrency('FR'), 'EUR')
+  assert.equal(countryLocalCurrency('NZ'), 'NZD')
+  assert.deepEqual(
+    resolveFxSourceOptions({
+      srcConfig: 'OTHER',
+      sourceCurrencyConfig: 'OFF',
+      locationRegion: 'OTHER',
+      locationCountry: 'AU',
+    }),
+    { source: 'AUD', lock: true, auto: false },
+  )
+
+  const au = convertRecognizedItems(
+    [item({ value: 4.5, unit: 'price', currency: null, raw_text: '$4.50' })],
+    { country: 'OTHER', engineOptions: otherGeoOpts('AU') },
+  )
+  assert.equal(au.length, 1)
+  assert.match(au[0].text, /^AUD 4\.50$/)
+  assert.match(au[0].label, /21\.60/)
+
+  const jp = convertRecognizedItems(
+    [item({ value: 500, unit: 'price', currency: null, raw_text: '¥500' })],
+    { country: 'OTHER', engineOptions: otherGeoOpts('JP') },
+  )
+  assert.equal(jp.length, 1)
+  assert.match(jp[0].text, /^JPY 500\.00$/)
+  assert.match(jp[0].label, /24\.00/)
+})
+
+test('OTHER + no manual source + unsupported currency or no location skips', () => {
+  assert.equal(countryLocalCurrency('IS'), null)
+  assert.equal(countryLocalCurrency('ET'), null)
+  assert.equal(countryLocalCurrency('AE'), null)
+
+  const iceland = convertRecognizedItems(
+    [item({ value: 4.5, unit: 'price', currency: null, raw_text: '$4.50' })],
+    { country: 'OTHER', engineOptions: otherGeoOpts('IS') },
+  )
+  assert.equal(iceland.length, 0)
+
+  const noLoc = convertRecognizedItems(
+    [item({ value: 4.5, unit: 'price', currency: null, raw_text: '$4.50' })],
+    { country: 'OTHER', engineOptions: otherGeoOpts('', { locationCountry: '' }) },
+  )
+  assert.equal(noLoc.length, 0)
+
+  assert.deepEqual(
+    resolveFxSourceOptions({
+      srcConfig: 'OTHER',
+      sourceCurrencyConfig: 'OFF',
+      locationRegion: 'OTHER',
+      lang: 'ja',
+    }),
+    { source: 'OFF', lock: true, auto: false },
+  )
+})
+
+test('OTHER manual source overrides geolocated default', () => {
+  const out = convertRecognizedItems(
+    [item({ value: 500, unit: 'price', currency: null, raw_text: '¥500' })],
+    {
+      country: 'OTHER',
+      engineOptions: otherGeoOpts('AU', { sourceCurrencyConfig: 'JPY' }),
+    },
+  )
+  assert.equal(out.length, 1)
+  assert.match(out[0].text, /^JPY 500\.00$/)
+  assert.match(out[0].label, /24\.00/)
+  assert.deepEqual(
+    resolveFxSourceOptions({
+      sourceCurrencyConfig: 'JPY',
+      locationRegion: 'OTHER',
+      locationCountry: 'AU',
+    }),
+    { source: 'JPY', lock: true, auto: false },
+  )
+})
+
+test('OTHER geo default stays off when target currency conversion is off', () => {
+  const out = convertRecognizedItems(
+    [item({ value: 4.5, unit: 'price', currency: null, raw_text: '$4.50' })],
+    { country: 'OTHER', engineOptions: otherGeoOpts('AU', { currencyConfig: 'OFF' }) },
+  )
+  assert.equal(out.length, 0)
+})
+
+test('GPS OTHER without ISO fills country from IP for geo currency', async () => {
+  const resolved = await resolveAutoRegion({
+    manualSrc: 'AUTO',
+    lat: -33.8688,
+    lng: 151.2093,
+    ipCountry: 'AU',
+    skipIp: false,
+  })
+  assert.equal(resolved.region, 'OTHER')
+  assert.equal(resolved.source, 'gps')
+  assert.equal(resolved.country, 'AU')
 })
 
 test('api prompt still tags only USD/CAD/GBP; AUD sanitizes to null', () => {

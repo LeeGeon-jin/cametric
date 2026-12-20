@@ -192,6 +192,31 @@ export async function detectIpCountry(opts = {}) {
   return { ok: false, reason: 'ip_fail', region: null, country: null }
 }
 
+/** Two-letter ISO country; rejects unit-region placeholders such as OTHER. */
+function isoCountryCode(country) {
+  const c = String(country || '')
+    .toUpperCase()
+    .trim()
+  return /^[A-Z]{2}$/.test(c) ? c : null
+}
+
+/**
+ * GPS polygons only classify US/CA/UK. When GPS lands on OTHER with no ISO,
+ * fill country from free IP so OTHER geo-currency can use AU/JP/FR/….
+ */
+async function countryForGpsOther(region, country, options = {}) {
+  const existing = isoCountryCode(country)
+  if (existing) return existing
+  const r = String(region || '').toUpperCase()
+  if (r === 'US' || r === 'CA' || r === 'UK' || r === 'GB') return r === 'GB' ? 'UK' : r
+  if (r !== 'OTHER') return existing
+  if (options.ipCountry) return isoCountryCode(options.ipCountry)
+  if (options.ipResult?.ok) return isoCountryCode(options.ipResult.country)
+  if (options.skipIp) return null
+  const ip = await detectIpCountry(options)
+  return ip.ok ? isoCountryCode(ip.country) : null
+}
+
 /**
  * Full cascade: manual → GPS → free IP → language/TZ.
  */
@@ -206,10 +231,11 @@ export async function resolveAutoRegion(options = {}) {
   }
 
   if (options.gpsResult?.ok && options.gpsResult.region) {
+    const region = options.gpsResult.region
     return {
-      region: options.gpsResult.region,
+      region,
       source: 'gps',
-      country: options.gpsResult.country || options.gpsResult.region,
+      country: await countryForGpsOther(region, options.gpsResult.country, options),
       territory: !!options.gpsResult.territory,
     }
   }
@@ -220,7 +246,7 @@ export async function resolveAutoRegion(options = {}) {
     return {
       region: classified.region,
       source: 'gps',
-      country: classified.country,
+      country: await countryForGpsOther(classified.region, classified.country, options),
       territory: !!classified.territory,
     }
   } else {
@@ -229,7 +255,7 @@ export async function resolveAutoRegion(options = {}) {
       return {
         region: gps.region,
         source: 'gps',
-        country: gps.country,
+        country: await countryForGpsOther(gps.region, gps.country, options),
         territory: !!gps.territory,
         lat: gps.lat,
         lng: gps.lng,

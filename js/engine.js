@@ -13,6 +13,7 @@ import {
   disambiguateCurrencySymbol,
   localeCurrencyHint,
   buildCurrencyDetectionRules,
+  countryLocalCurrency,
 } from './currencies.js'
 import { currencyHitAllowed } from './currency-guards.js'
 import { normalizeOcrText, ocrSanityCheck } from './ocr-normalize.js'
@@ -40,6 +41,7 @@ export {
   disambiguateCurrencySymbol,
   localeCurrencyHint,
   buildCurrencyDetectionRules,
+  countryLocalCurrency,
   currencyHitAllowed,
   REGION_OCCASION_MATRIX,
   OCCASIONS,
@@ -661,7 +663,37 @@ export function filterHitsForRegionPolicy(hits, text, options = {}) {
 }
 
 /**
- * Resolve FX source: manual picker wins; else US/CA/UK auto; else OFF (no FX).
+ * OTHER + no manual source: default to the geolocated country's local currency
+ * when that code is on the supported source list. Missing geo / unsupported
+ * tender → null (caller stays OFF; never guess USD). Territories stay manual.
+ */
+export function otherGeoSourceCurrency(options = {}) {
+  if (options.locationTerritory === true || options.territory === true) return null
+  const locCountry = String(
+    options.locationCountry || options.country || options.ipCountry || '',
+  )
+    .toUpperCase()
+    .trim()
+  if (!locCountry) return null
+  if (
+    /^(GU|VI|MP|AS|FK|SH|JE|GG|IM|KY|AI|MS|TC|PR|VG|IO|GI|BM|PN|UM|XQ|XA|XS|XR|XP|XG)$/.test(
+      locCountry,
+    )
+  ) {
+    return null
+  }
+  // Mainland US/CA/UK keep their own auto-source path.
+  if (locCountry === 'US' || locCountry === 'CA' || locCountry === 'GB' || locCountry === 'UK') {
+    return null
+  }
+  const loc = String(options.locationRegion || options.geoRegion || '').toUpperCase()
+  if (loc === 'US' || loc === 'UK' || loc === 'CA' || loc === 'GB') return null
+  return countryLocalCurrency(locCountry)
+}
+
+/**
+ * Resolve FX source: manual picker wins; else US/CA/UK auto; else OTHER geo
+ * local currency when supported; else OFF (no FX).
  * @returns {{ source: string, lock: boolean, auto: boolean }}
  */
 export function resolveFxSourceOptions(options = {}) {
@@ -686,6 +718,8 @@ export function resolveFxSourceOptions(options = {}) {
     }
     return { source: sourceCurrency(srcRegion), lock: false, auto: true }
   }
+  const geo = otherGeoSourceCurrency(options)
+  if (geo) return { source: geo, lock: true, auto: false }
   return { source: 'OFF', lock: true, auto: false }
 }
 
@@ -3608,6 +3642,7 @@ if (typeof window !== 'undefined') {
     CUP_L_FDA,
     localeCurrencyHint,
     shouldAutoSourceCurrency,
+    otherGeoSourceCurrency,
     resolveFxSourceOptions,
     mpgFactor,
     bareTonUnit,
