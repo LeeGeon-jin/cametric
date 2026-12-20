@@ -71,7 +71,7 @@ export function buildPrompt(country) {
     region === 'OTHER'
       ? [
           'Country context: OTHER (outside US/CA/UK).',
-          'Extract ONLY values that have an explicit, visible imperial unit symbol or word (oz, lb, ft, in, mph, °F, gal, fl oz, ...). NEVER infer a unit for a bare number; unit_implied must be false for every item.',
+          'Extract ONLY values that have an explicit, visible imperial unit symbol or word (oz, lb, ft, in, mph, °F, gal, fl oz, ...), plus ordinary prices that clearly show a visible currency symbol or currency code (e.g. $4.50, AUD $12.90, A$12.90, €9.99, ¥500). Use unit "price" for those prices. Set currency to null unless the currency is USD, CAD or GBP. NEVER infer a unit for a bare number; unit_implied must be false for every item.',
         ]
       : [
           `Country context: ${region}.`,
