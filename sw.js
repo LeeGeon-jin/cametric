@@ -7,7 +7,7 @@ workbox.core.clientsClaim()
 
 workbox.core.setCacheNameDetails({ prefix: 'cametric' })
 
-const REV = 'v2.2.0-b677fbb7'
+const REV = 'v2.2.0-a93ce947'
 
 // App shell + local vendor libs (recognition needs network: /api/recognize)
 workbox.precaching.precacheAndRoute([

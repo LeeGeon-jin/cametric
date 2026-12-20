@@ -89,6 +89,32 @@ const PRICE_PER_TOKEN = {
 
 const CURRENCY_PREFIX = { USD: '$', CAD: 'CA$', GBP: '£' }
 
+/**
+ * Prefix the engine can parse for a source currency.
+ * USD/CAD/GBP keep the historical symbols so US/CA/UK output is unchanged.
+ * Other codes use a trailing-space ISO prefix (`AUD `) that currency rules already match.
+ */
+export function engineCurrencyPrefix(code) {
+  const c = String(code || '').toUpperCase()
+  if (CURRENCY_PREFIX[c]) return CURRENCY_PREFIX[c]
+  if (/^[A-Z]{3}$/.test(c) && c !== 'OFF') return `${c} `
+  return null
+}
+
+/**
+ * Source currency to apply when a vision price has no USD/CAD/GBP tag.
+ * Manual picker wins; else US/CA/UK auto / lock. Ignores the USD placeholder
+ * appEngineOptions uses when source FX is OFF.
+ */
+export function resolveRecognizeSourceCurrency(options = {}) {
+  const manual = String(options.manualSourceCurrency || options.sourceCurrencyConfig || 'OFF').toUpperCase()
+  if (/^[A-Z]{3}$/.test(manual) && manual !== 'OFF') return manual
+  const src = String(options.sourceCurrency || '').toUpperCase()
+  if (!/^[A-Z]{3}$/.test(src) || src === 'OFF') return null
+  if (options.autoCurrencyRegion === true || options.lockSourceCurrency === true) return src
+  return null
+}
+
 export function normalizeCountry(country) {
   const c = String(country || '').toUpperCase()
   if (c === 'GB') return 'UK'
@@ -148,8 +174,10 @@ function fmtValue(value, { price = false } = {}) {
 /**
  * Canonical text fed to the deterministic engine for one recognized item.
  * Returns null when the item must not be converted (OTHER-region rule, metric, unknown).
+ * When a price has no USD/CAD/GBP tag, fall back to `sourceCurrency` so OTHER
+ * regions (AUD, JPY, EUR, …) still convert after the user picks a source.
  */
-export function itemToEngineText(item, country = 'OTHER') {
+export function itemToEngineText(item, country = 'OTHER', sourceCurrency = null) {
   const region = normalizeCountry(country)
   const unit = item?.unit
   if (!unit || unit === 'other') return null
@@ -159,7 +187,7 @@ export function itemToEngineText(item, country = 'OTHER') {
   if (!inUsCaUk && implied && unit !== 'price') return null
 
   if (unit === 'price') {
-    const prefix = CURRENCY_PREFIX[item.currency]
+    const prefix = CURRENCY_PREFIX[item.currency] || engineCurrencyPrefix(sourceCurrency)
     if (!prefix) return null
     return `${prefix}${fmtValue(item.value, { price: true })}`
   }
@@ -167,6 +195,7 @@ export function itemToEngineText(item, country = 'OTHER') {
   if (PRICE_PER_TOKEN[unit]) {
     const prefix =
       CURRENCY_PREFIX[item.currency] ||
+      engineCurrencyPrefix(sourceCurrency) ||
       (region === 'UK' ? '£' : inUsCaUk ? '$' : null)
     if (!prefix) return null
     return `${prefix}${fmtValue(item.value, { price: true })}/${PRICE_PER_TOKEN[unit]}`
@@ -191,8 +220,10 @@ export function itemToEngineText(item, country = 'OTHER') {
  */
 export function convertRecognizedItems(items, { country = 'OTHER', engineOptions } = {}) {
   const out = []
+  const sampleOpts = typeof engineOptions === 'function' ? engineOptions('') : engineOptions || {}
+  const sourceCurrency = resolveRecognizeSourceCurrency(sampleOpts)
   for (const item of items || []) {
-    const text = itemToEngineText(item, country)
+    const text = itemToEngineText(item, country, sourceCurrency)
     if (!text) continue
     const opts = typeof engineOptions === 'function' ? engineOptions(text) : {}
     const hits = analyzeText(text, opts)

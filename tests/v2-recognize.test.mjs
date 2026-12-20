@@ -15,9 +15,11 @@ import {
   box2dToRect,
   convertRecognizedItems,
   createStabilityDetector,
+  engineCurrencyPrefix,
   fitLongEdge,
   frameDifference,
   itemToEngineText,
+  resolveRecognizeSourceCurrency,
   sanitizeItems,
 } from '../js/recognize-items.js'
 import { saveToAlbum } from '../js/recognize-client.js'
@@ -199,6 +201,45 @@ test('itemToEngineText: country rules', () => {
   assert.equal(itemToEngineText(item({ value: 0.91, unit: 'price', currency: 'GBP' }), 'UK'), '£0.91')
 })
 
+test('itemToEngineText: null currency falls back to source currency', () => {
+  assert.equal(itemToEngineText(item({ value: 4.5, unit: 'price', currency: null }), 'OTHER'), null)
+  assert.equal(
+    itemToEngineText(item({ value: 4.5, unit: 'price', currency: null }), 'OTHER', 'AUD'),
+    'AUD 4.50',
+  )
+  assert.equal(
+    itemToEngineText(item({ value: 12.9, unit: 'price', currency: null }), 'OTHER', 'AUD'),
+    'AUD 12.90',
+  )
+  assert.equal(
+    itemToEngineText(item({ value: 3.99, unit: 'price_per_lb', currency: null }), 'OTHER', 'AUD'),
+    'AUD 3.99/lb',
+  )
+  assert.equal(
+    itemToEngineText(item({ value: 4.5, unit: 'price', currency: null }), 'OTHER', 'EUR'),
+    'EUR 4.50',
+  )
+  assert.equal(
+    itemToEngineText(item({ value: 3.99, unit: 'price_per_lb', currency: null }), 'OTHER', 'JPY'),
+    'JPY 3.99/lb',
+  )
+  assert.equal(
+    itemToEngineText(item({ value: 0.99, unit: 'price', currency: null }), 'US', 'USD'),
+    '$0.99',
+  )
+  assert.equal(engineCurrencyPrefix('AUD'), 'AUD ')
+  assert.equal(engineCurrencyPrefix('USD'), '$')
+  assert.equal(resolveRecognizeSourceCurrency({ sourceCurrency: 'USD', sourceCurrencyConfig: 'OFF' }), null)
+  assert.equal(
+    resolveRecognizeSourceCurrency({
+      sourceCurrency: 'AUD',
+      sourceCurrencyConfig: 'AUD',
+      lockSourceCurrency: true,
+    }),
+    'AUD',
+  )
+})
+
 function opts(country, extra = {}) {
   const src = { US: 'US', CA: 'CA', UK: 'UK', OTHER: 'AUTO' }[country]
   return (text) =>
@@ -233,6 +274,95 @@ test('convertRecognizedItems: OTHER never converts implied units', () => {
     { country: 'OTHER', engineOptions: opts('OTHER') },
   )
   assert.equal(out.length, 0)
+})
+
+const FX_AUD = { rates: { USD: 1, AUD: 1.5, EUR: 0.9, JPY: 150, CNY: 7.2 }, base: 'USD' }
+
+function otherFxOpts(source, extra = {}) {
+  return (text) =>
+    appEngineOptions({
+      text,
+      lang: 'en',
+      srcConfig: 'AUTO',
+      manualSrc: 'AUTO',
+      sourceCurrencyConfig: source,
+      currencyConfig: 'CNY',
+      fxCache: FX_AUD,
+      locationCountry: 'AU',
+      locationRegion: 'OTHER',
+      ...extra,
+    })
+}
+
+test('convertRecognizedItems: OTHER + AUD source converts plain and /lb prices', () => {
+  const engineOptions = otherFxOpts('AUD')
+  const plain = convertRecognizedItems(
+    [
+      item({ value: 4.5, unit: 'price', currency: null, raw_text: '$4.50' }),
+      item({ value: 12.9, unit: 'price', currency: null, raw_text: 'AUD $12.90' }),
+    ],
+    { country: 'OTHER', engineOptions },
+  )
+  assert.equal(plain.length, 2)
+  assert.match(plain[0].text, /^AUD 4\.50$/)
+  assert.match(plain[0].label, /21\.60/)
+  assert.match(plain[1].label, /61\.92/)
+
+  const perLb = convertRecognizedItems(
+    [item({ value: 3.99, unit: 'price_per_lb', currency: null, raw_text: '$3.99 / lb' })],
+    { country: 'OTHER', engineOptions },
+  )
+  assert.equal(perLb.length, 1)
+  assert.match(perLb[0].text, /^AUD 3\.99\/lb$/)
+  assert.match(perLb[0].label, /\/kg/)
+  assert.match(perLb[0].label, /42\.22/)
+
+  const perGal = convertRecognizedItems(
+    [item({ value: 3.99, unit: 'price_per_gal', currency: null, raw_text: '$3.99 / gal' })],
+    { country: 'OTHER', engineOptions },
+  )
+  assert.equal(perGal.length, 1)
+  assert.match(perGal[0].text, /^AUD 3\.99\/gal$/)
+  assert.match(perGal[0].label, /\/L/)
+})
+
+test('convertRecognizedItems: OTHER + EUR/JPY source converts prices and imperial unit prices', () => {
+  const eur = convertRecognizedItems(
+    [
+      item({ value: 4.5, unit: 'price', currency: null, raw_text: '€4.50' }),
+      item({ value: 3.99, unit: 'price_per_lb', currency: null, raw_text: '€3.99/lb' }),
+    ],
+    { country: 'OTHER', engineOptions: otherFxOpts('EUR') },
+  )
+  assert.equal(eur.length, 2)
+  assert.match(eur[0].label, /36\.00/)
+  assert.match(eur[1].label, /\/kg/)
+
+  const jpy = convertRecognizedItems(
+    [
+      item({ value: 500, unit: 'price', currency: null, raw_text: '¥500' }),
+      item({ value: 399, unit: 'price_per_lb', currency: null, raw_text: '¥399/lb' }),
+    ],
+    { country: 'OTHER', engineOptions: otherFxOpts('JPY') },
+  )
+  assert.equal(jpy.length, 2)
+  assert.match(jpy[0].label, /24\.00/)
+  assert.match(jpy[1].label, /\/kg/)
+})
+
+test('convertRecognizedItems: OTHER without source currency still drops untagged prices', () => {
+  const out = convertRecognizedItems(
+    [item({ value: 4.5, unit: 'price', currency: null, raw_text: '$4.50' })],
+    { country: 'OTHER', engineOptions: opts('OTHER') },
+  )
+  assert.equal(out.length, 0)
+})
+
+test('api prompt still tags only USD/CAD/GBP; AUD sanitizes to null', () => {
+  assert.match(buildPrompt('OTHER'), /"USD", "CAD" or "GBP"/)
+  assert.doesNotMatch(buildPrompt('OTHER'), /\bAUD\b/)
+  const cleaned = sanitizeItems([item({ value: 4.5, unit: 'price', currency: 'AUD' })])
+  assert.equal(cleaned[0].currency, null)
 })
 
 test('geometry helpers', () => {

@@ -1150,6 +1150,39 @@ export function convertUnit(rawValue, unitType, options = {}) {
 const MONEY_PREFIX =
   '(?:(?:USD|US\\$|GBP)\\s*|[£$]\\s*)'
 
+const ISO_IMPERIAL_MONEY = `(?:(?:${TARGET_FX_CURRENCIES.join('|')})\\s*|[€¥￥]\\s*)`
+const ISO_IMPERIAL_NUM = '(\\d+(?:,\\d{3})*(?:\\.\\d+)?)'
+
+/** Fallback imperial unit-price rules for ISO / euro / yen prefixes. */
+function isoImperialUnitPriceRules() {
+  const unit = (kind, unitName, unitRe) => ({
+    kind,
+    unit: unitName,
+    sourceHint: null,
+    regex: new RegExp(
+      `${ISO_IMPERIAL_MONEY}${ISO_IMPERIAL_NUM}\\s*(?:\\/|\\bper\\b)\\s*(?:${unitRe})\\b`,
+      'g',
+    ),
+  })
+  return [
+    unit('price_per_weight', 'lb', 'lbs?\\.?|pounds?\\b'),
+    unit('price_per_weight', 'oz', 'ozs?\\.?|ounces?\\b'),
+    unit('price_per_volume', 'gal', 'gals?\\.?|gallons?\\b'),
+    unit('price_per_volume', 'pint', 'pints?|pts?\\.?'),
+    unit('price_per_volume', 'quart', 'quarts?|qts?\\.?'),
+    unit('price_per_volume', 'fl_oz', 'fl\\.?\\s*ozs?\\.?|fluid\\s*ounces?|flozs?'),
+    {
+      kind: 'price_per_area',
+      unit: 'sq_ft',
+      sourceHint: null,
+      regex: new RegExp(
+        `${ISO_IMPERIAL_MONEY}${ISO_IMPERIAL_NUM}\\s*(?:\\/|\\bper\\b)\\s*(?:sq\\.?\\s*fts?\\.?|sqfts?|square\\s*feets?|ft²|ft2)(?![A-Za-z0-9])`,
+        'g',
+      ),
+    },
+  ]
+}
+
 /**
  * FULL robust regex catalog. More specific patterns first.
  */
@@ -1519,6 +1552,10 @@ export const DETECTION_RULES = [
     sourceHint: 'HUF',
     regex: /(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+(?:[.,]\d+)?)\s*HUF\s*(?:\/|\bper\b)\s*kg\b/gi,
   },
+  // ISO / € / ¥ imperial unit prices (AUD 3.99/oz, EUR 3.99/lb, …).
+  // After USD/CAD/GBP/AUD-specific rules so US/CA/UK matches stay first; before
+  // bare ISO currency so "AUD 3.99/oz" is a unit price, not a plain amount.
+  ...isoImperialUnitPriceRules(),
   ...buildCurrencyDetectionRules(),
   // Explicit °C / °F BEFORE bare oven temps (R9 #1). Ranges first via NUMBER_CAPTURE.
   // Also `Oven 220C` / `180C` without degree mark (word-boundary so Cups/Calorie safe).

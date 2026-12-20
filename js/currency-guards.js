@@ -362,7 +362,9 @@ export function currencyHitAllowed(hit, options = {}, text = '') {
       if (src === 'GTQ' && /\bQ\d\b/i.test(raw)) return false
       // Foreign ISO unit under a different lock — allow shared `$` / `£` / yen glyphs
       // when the locked currency lists that bare symbol (R22 locked-symbol).
-      if (unit && /^[A-Z]{3}$/.test(unit) && unit !== src) {
+      // price_per_* hits store the imperial measure in `unit` (`gal` → `GAL`);
+      // that is not a currency code, so only apply this check to currency hits.
+      if (hit.kind === 'currency' && unit && /^[A-Z]{3}$/.test(unit) && unit !== src) {
         const dollarFamily = syms.some((sy) => sy === '$' || sy === '＄')
         const bareDollar = /(?<![A-Za-z])(?:\$|＄)/.test(raw) && !/[A-Za-z](?:\$|＄)/.test(raw)
         const poundFamily = syms.some((sy) => sy === '£') && unit === 'GBP' && /£/.test(raw)
