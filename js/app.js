@@ -42,6 +42,7 @@ import {
   mapNavigatorLanguages,
   SUPPORTED_LANGS,
 } from './storage.js'
+import { isNativeApp } from './native-platform.js'
 
 export { appEngineOptions } from './app-engine-options.js'
 export { formatFxStatusMessage as formatFxStatusMessageForTest } from './fx-status.js'
@@ -624,6 +625,7 @@ function resetToLive({ keepStatus = false } = {}) {
   if (!keepStatus) {
     setStatus(t('auto_capture_ready'), 'auto_capture_ready')
   }
+  void restoreLostCamera()
 }
 
 function recognitionErrorKey(err) {
@@ -826,7 +828,7 @@ function showInstallHint() {
   const hint = $('installHint')
   const text = $('installHintText')
   if (!hint || !text) return
-  if (readPrefs().installDismissed) {
+  if (isNativeApp() || readPrefs().installDismissed) {
     hint.classList.add('hidden')
     return
   }
@@ -887,7 +889,30 @@ function bindDoubleSnap() {
   )
 }
 
+async function startCamera() {
+  const ok = await camera.start()
+  if (!ok) return
+  camera.setContentSize(
+    $('videoFeed')?.videoWidth || 1280,
+    $('videoFeed')?.videoHeight || 720,
+  )
+  setStatus(t('auto_capture_ready'), 'auto_capture_ready')
+  camera.startMotionWatch(() => void onShutter({ auto: true }), {
+    onHold: () => {
+      if (!state.busy && !camera.frozen) setStatus(t('auto_capture_hold'), 'auto_capture_hold')
+    },
+  })
+}
+
+/** Reopen the camera after Android took it away in the background; a frozen result stays up. */
+async function restoreLostCamera() {
+  if (!isNativeApp() || state.busy || document.hidden) return
+  if (!camera || camera.frozen || !camera.streamLost()) return
+  await startCamera()
+}
+
 async function init() {
+  document.documentElement.classList.toggle('native-app', isNativeApp())
   const lang = bindPrefs()
   try {
     await loadI18n(lang)
@@ -918,19 +943,8 @@ async function init() {
     },
   })
 
-  const ok = await camera.start()
-  if (ok) {
-    camera.setContentSize(
-      $('videoFeed')?.videoWidth || 1280,
-      $('videoFeed')?.videoHeight || 720,
-    )
-    setStatus(t('auto_capture_ready'), 'auto_capture_ready')
-    camera.startMotionWatch(() => void onShutter({ auto: true }), {
-      onHold: () => {
-        if (!state.busy && !camera.frozen) setStatus(t('auto_capture_hold'), 'auto_capture_hold')
-      },
-    })
-  }
+  await startCamera()
+  document.addEventListener('visibilitychange', () => void restoreLostCamera())
 
   // R20: locale/TZ immediately; GPS/IP updates region later (never block shutter/manual)
   if (typeof window !== 'undefined') {
@@ -995,7 +1009,8 @@ async function init() {
   showInstallHint()
   await refreshFx({ force: false })
 
-  if ('serviceWorker' in navigator) {
+  // The APK already ships these files; a service worker would serve stale ones after an app update.
+  if ('serviceWorker' in navigator && !isNativeApp()) {
     try {
       await navigator.serviceWorker.register('./sw.js')
     } catch (err) {

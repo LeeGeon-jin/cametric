@@ -82,6 +82,7 @@ const hashFiles = [
   'js/ca-imperial-labels.js',
   'js/camera.js',
   'js/storage.js',
+  'js/native-platform.js',
   'js/recognize-client.js',
   'js/recognize-items.js',
   'js/ocr-normalize.js',

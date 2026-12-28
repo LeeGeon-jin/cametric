@@ -21,6 +21,9 @@ export const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
 export const DEFAULT_MODEL = 'meta/muse-ember-1.1:free'
 export const MAX_IMAGE_BYTES = 3_500_000
 
+/** Capacitor Android WebView origin (`androidScheme: https`). The web app is same-origin. */
+export const CORS_ORIGINS = ['https://localhost']
+
 const DATA_URL_RE = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/
 
 export const RESPONSE_SCHEMA = {
@@ -171,6 +174,24 @@ function sendError(res, status, code, message, headers) {
   sendJson(res, status, { error: { code, message } }, headers)
 }
 
+/** @returns {boolean} whether the request comes from an allowed cross-origin client */
+function applyCors(req, res) {
+  res.setHeader('Vary', 'Origin')
+  const origin = req.headers?.origin
+  if (!CORS_ORIGINS.includes(origin)) return false
+  res.setHeader('Access-Control-Allow-Origin', origin)
+  res.setHeader('Access-Control-Expose-Headers', 'Retry-After')
+  return true
+}
+
+function sendPreflight(res) {
+  res.statusCode = 204
+  res.setHeader('Access-Control-Allow-Methods', 'POST')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+  res.setHeader('Access-Control-Max-Age', '86400')
+  res.end()
+}
+
 async function readBody(req) {
   if (req.body !== undefined && req.body !== null) {
     if (typeof req.body === 'string') return JSON.parse(req.body)
@@ -190,6 +211,9 @@ async function readBody(req) {
 export default async function handler(req, res, deps = {}) {
   const fetchImpl = deps.fetch || globalThis.fetch
   const rate = deps.limiter || limiter()
+
+  const corsAllowed = applyCors(req, res)
+  if (req.method === 'OPTIONS' && corsAllowed) return sendPreflight(res)
 
   if (req.method !== 'POST') {
     return sendError(res, 405, 'method_not_allowed', 'Use POST.', { Allow: 'POST' })
