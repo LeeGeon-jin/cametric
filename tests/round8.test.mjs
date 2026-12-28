@@ -236,6 +236,7 @@ test('r8-10: npm build stamps SW REV from content hash; CSS rebuild path', () =>
     'js/ca-imperial-labels.js',
     'js/camera.js',
     'js/storage.js',
+    'js/native-platform.js',
     'js/recognize-client.js',
     'js/recognize-items.js',
     'js/ocr-normalize.js',

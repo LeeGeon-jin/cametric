@@ -8,6 +8,7 @@ import {
   fitLongEdge,
   sanitizeItems,
 } from './recognize-items.js'
+import { apiUrl, nativePlugin } from './native-platform.js'
 
 export class RecognizeError extends Error {
   constructor(code, message, status = 0) {
@@ -53,7 +54,7 @@ export function loadImageFile(file) {
  * POST the compressed JPEG data URL to the serverless proxy.
  * @returns {Promise<object[]>} sanitized items
  */
-export async function recognizeImage(imageDataUrl, country, { endpoint = '/api/recognize', fetchImpl } = {}) {
+export async function recognizeImage(imageDataUrl, country, { endpoint = apiUrl('/api/recognize'), fetchImpl } = {}) {
   const doFetch = fetchImpl || globalThis.fetch.bind(globalThis)
   let res
   try {
@@ -152,12 +153,27 @@ export function canvasToJpegBlob(canvas, quality = 0.92) {
   })
 }
 
+async function blobToBase64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  }
+  return btoa(bin)
+}
+
 /**
- * Save to photo album: Web Share with files on supporting (mobile) browsers,
+ * Save to photo album: device gallery in the Android app (its WebView supports neither
+ * Web Share nor blob downloads), Web Share with files on supporting (mobile) browsers,
  * else a plain <a download> JPEG.
- * @returns {Promise<'shared'|'downloaded'|'cancelled'>}
+ * @returns {Promise<'saved'|'shared'|'downloaded'|'cancelled'>}
  */
 export async function saveToAlbum(blob, filename = 'cametric.jpg', nav = globalThis.navigator) {
+  const album = nativePlugin('PhotoAlbum')
+  if (album) {
+    await album.saveJpeg({ filename, data: await blobToBase64(blob) })
+    return 'saved'
+  }
   const file = new File([blob], filename, { type: 'image/jpeg' })
   if (nav?.share && nav.canShare && nav.canShare({ files: [file] })) {
     try {

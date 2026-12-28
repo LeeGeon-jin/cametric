@@ -249,3 +249,22 @@ button,
 select {
   min-height: 2rem;
 }
+
+/* Android app draws edge to edge: keep the chrome clear of the status bar and gesture area. */
+.native-app {
+  --inset-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --inset-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+.native-app header {
+  min-height: calc(3.5rem + var(--inset-top));
+  padding-top: calc(0.375rem + var(--inset-top));
+}
+.native-app #historyPanel {
+  padding-top: var(--inset-top);
+  padding-bottom: var(--inset-bottom);
+}
+@media (max-width: 400px) {
+  .native-app #manualPanel[open] > div {
+    top: calc(4.25rem + var(--inset-top));
+  }
+}

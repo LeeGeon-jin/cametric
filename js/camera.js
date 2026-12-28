@@ -49,7 +49,9 @@ export class CameraController {
       }
       try {
         this.stream = await navigator.mediaDevices.getUserMedia(constraints)
-      } catch {
+      } catch (err) {
+        // Retrying a refusal re-prompts, and Android blocks the permission for good after two denials.
+        if (err?.name === 'NotAllowedError') throw err
         this.stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: { facingMode: { ideal: 'environment' } },
@@ -71,6 +73,12 @@ export class CameraController {
       this.stream = null
     }
     if (this.video) this.video.srcObject = null
+  }
+
+  /** True when a stream that was running has been cut off (Android does this to backgrounded apps). */
+  streamLost() {
+    const tracks = this.stream?.getVideoTracks() || []
+    return tracks.length > 0 && tracks.every((t) => t.readyState === 'ended')
   }
 
   /** Element-normalized (0–1) position for DOM bubbles, letterbox-aware. */

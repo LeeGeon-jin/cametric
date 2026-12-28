@@ -7,7 +7,7 @@ workbox.core.clientsClaim()
 
 workbox.core.setCacheNameDetails({ prefix: 'cametric' })
 
-const REV = 'v2.2.0-760cacf0'
+const REV = 'v2.2.0-323b2379'
 
 // App shell + local vendor libs (recognition needs network: /api/recognize)
 workbox.precaching.precacheAndRoute([
@@ -51,6 +51,7 @@ workbox.precaching.precacheAndRoute([
   { url: './i18n/zh-TW.json', revision: REV },
   { url: './i18n/zh.json', revision: REV },
   { url: './js/app.js', revision: REV },
+  { url: './js/native-platform.js', revision: REV },
   { url: './js/recognize-client.js', revision: REV },
   { url: './js/recognize-items.js', revision: REV },
   { url: './js/camera.js', revision: REV },

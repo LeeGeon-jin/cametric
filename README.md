@@ -183,6 +183,8 @@ Or open `index.html` behind HTTPS / localhost. Allow camera permission, align a 
 - `js/recognize-client.js` — image compression, `/api/recognize` client, overlay export, Save to Album
 - `js/recognize-items.js` — schema sanitising, items → engine text, stability detector
 - `api/recognize.js` — Vercel serverless OpenRouter proxy (rate limited)
+- `js/native-platform.js` — Android app detection, API base URL, native plugin access
+- `android/`, `capacitor.config.json` — Capacitor Android project
 - `js/storage.js` — prefs + IndexedDB history
 - `i18n/*.json` — 35 language packs
 - `sw.js` — Workbox precache / runtime
@@ -204,6 +206,40 @@ Set these environment variables (never commit them):
 | `OPENROUTER_API_KEY` | yes | OpenRouter key, read only by `api/recognize.js` |
 | `OPENROUTER_MODEL` | no | default `meta/muse-ember-1.1` |
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` | no | per-IP limit, default 20 requests / 10 min (best effort per warm instance) |
+
+## Android app (Capacitor)
+
+`android/` wraps the same web app in a Capacitor shell (`io.github.leegeonjin.cametric`, Android 7.0+). The UI and conversion code are shared; only `js/native-platform.js` knows about the app:
+
+- Recognition calls go to `https://cametric.vercel.app/api/recognize`. The API allows the app's WebView origin `https://localhost` (`CORS_ORIGINS` in `api/recognize.js`), so the deployed API must include that change for the app to work.
+- **Save to Album** writes to `Pictures/CAMetric` through the native `PhotoAlbum` plugin.
+- No service worker: the APK already contains the app shell.
+
+Build a debug APK (needs Node 22+, JDK 21 and the Android SDK, with `ANDROID_HOME` set):
+
+```bash
+npm install
+npm run android:sync            # allow-listed web files -> dist/android-web -> android/
+cd android && ./gradlew assembleDebug
+# android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Run `npm run android:sync` again after every web change. After changing `assets/icons/icon-512x512.png`, run `npm run android:icons` and commit the result.
+
+### Signed releases
+
+Pushing a tag like `v2.3.0` runs [`android-release.yml`](./.github/workflows/android-release.yml). It builds a signed `cametric-v2.3.0.apk` and uploads it to the GitHub Release for that tag (creating the Release if there is none). `versionName` is the tag without `v`; `versionCode` is `major * 1000000 + minor * 1000 + patch`.
+
+Repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 release.keystore` |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore password |
+| `ANDROID_KEY_ALIAS` | key alias |
+| `ANDROID_KEY_PASSWORD` | key password |
+
+Create the key once with `keytool -genkeypair -v -keystore release.keystore -alias cametric -keyalg RSA -keysize 4096 -validity 10000`. Keep a backup: Android only installs updates signed with the same key. Never commit it.
 
 ## License
 

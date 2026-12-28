@@ -1,0 +1,15 @@
+{
+  "appId": "io.github.leegeonjin.cametric",
+  "appName": "CAMetric",
+  "webDir": "dist/android-web",
+  "backgroundColor": "#020617",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
